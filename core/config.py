@@ -1,0 +1,180 @@
+"""Every constant, endpoint and credential WorldMax uses.
+
+Two ideas live here:
+
+* the **render contract** — every clip must be exactly the same size, rate and
+  frame count, or the film cannot be concatenated without rescaling. MiniMax-H3
+  needs one 121-frame window (5.042 s) per pass, so a shot is 2 windows = 242 frames.
+* the **settings object** — one place that resolves gateway URL, model names and
+  credentials from environment variables, then ``configs/worldmax.local.yaml``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from dataclasses import dataclass, fields
+from fractions import Fraction
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# Encoding uses options that only exist in ffmpeg >= 5.1 (-fps_mode). A machine
+# often has several ffmpeg builds; these let the user name the right one.
+FFMPEG = os.environ.get("WORLDMAX_FFMPEG") or "ffmpeg"
+FFPROBE = os.environ.get("WORLDMAX_FFPROBE") or "ffprobe"
+
+# --------------------------------------------------------------------------- render contract
+# Shared by the world coder, the reference stage, the video stage and ffmpeg.
+#
+# A shot is 242 frames (10.08 s). The video model was trained on 121-frame clips
+# (5.04 s), so the video stage renders each shot as two of those in a row: proxy
+# window 0, then window 1 starting from window 0's real last frame. Keeping the
+# model inside its trained length is why a shot is an even number of windows.
+WIDTH, HEIGHT, FPS = 960, 544, 24
+CLIP_FRAMES = 121            # what MiniMax-H3 renders in one pass
+WINDOWS = 2                  # clips per shot
+FRAMES = CLIP_FRAMES * WINDOWS
+DURATION = FRAMES / FPS
+CLIP_SECONDS = CLIP_FRAMES / FPS
+STEPS, KEEP_STEPS, SEED = 20, 5, 42
+REFERENCE_SIZE = (1536, 864)
+
+# --------------------------------------------------------------------------- defaults
+DEFAULT_BASE_URL = "https://geekai.co/api/v1"
+DEFAULT_TEXT_MODEL = "deepseek-flash"
+DEFAULT_IMAGE_MODEL = "doubao-seedream-5.0-pro"
+DEFAULT_VIDEO_MODEL = "minimax-h3"
+DEFAULT_CODER_MODEL = "deepseek-flash"
+
+
+class ConfigError(RuntimeError):
+    """A required setting is missing; raised before any paid call is made."""
+
+
+@dataclass(slots=True)
+class Settings:
+    base_url: str = DEFAULT_BASE_URL
+    text_model: str = DEFAULT_TEXT_MODEL
+    image_model: str = DEFAULT_IMAGE_MODEL
+    video_model: str = DEFAULT_VIDEO_MODEL
+    coder_model: str = DEFAULT_CODER_MODEL
+    api_key: str = ""
+
+    # Video: "local" runs the MiniMax-H3 ref2va checkpoint (proxy + reference
+    # image conditioning); "api" posts the same request to the gateway, which
+    # only accepts keyframe conditioning. See core/video.py.
+    video_backend: str = "local"
+    video_base_url: str = ""
+    video_api_key: str = ""
+    model_root: Path = ROOT / "models/MiniMax-H3-ref2va"
+    text_device: str = "cuda:1"
+    generation_device: str = "cuda:0"
+    keep_steps: int = KEEP_STEPS
+    seed: int = SEED
+
+    # Coding agent: the `copilot` CLI with a BYOK provider pointing at the gateway.
+    coder_provider_wire_api: str = "responses"
+    coding_timeout: int = 7200
+    # Extra sessions the coder gets to fix what verification found (world and each shot).
+    coder_repairs: int = 2
+    clip_retries: int = 2
+    # Concurrent image calls when building the reference library and shot references.
+    image_workers: int = 4
+
+    @classmethod
+    def load(cls, workspace_root: str | Path | None = None) -> "Settings":
+        """Environment variables win, then ``configs/worldmax.local.yaml``."""
+        root = Path(workspace_root or ROOT).resolve()
+        file_values = _read_config(root / "configs" / "worldmax.local.yaml")
+        values = {}
+        for item in fields(cls):
+            name = item.name
+            env = os.environ.get("WORLDMAX_" + name.upper())
+            if env not in (None, ""):
+                values[name] = env
+            elif name in file_values and file_values[name] not in (None, ""):
+                values[name] = file_values[name]
+        settings = cls(**values)
+        # A relative checkpoint path means "inside WorldMax", not "wherever I was started".
+        settings.model_root = Path(settings.model_root).expanduser()
+        if not settings.model_root.is_absolute():
+            settings.model_root = ROOT / settings.model_root
+        for name in ("keep_steps", "seed", "coding_timeout", "coder_repairs", "clip_retries",
+                     "image_workers"):
+            setattr(settings, name, int(getattr(settings, name)))
+        if settings.video_backend not in ("local", "api"):
+            raise ConfigError(f"video_backend must be 'local' or 'api', got {settings.video_backend!r}")
+        return settings
+
+    @property
+    def video_endpoint(self) -> tuple[str, str]:
+        """``(base_url, api_key)`` for the API video backend; falls back to the gateway's."""
+        return (self.video_base_url or self.base_url,
+                self.video_api_key or self.require_key("the video API"))
+
+    def require_key(self, what: str = "the gateway") -> str:
+        """The API key, or a message naming the file/env var that fills it."""
+        if self.api_key:
+            return self.api_key
+        raise ConfigError(
+            f"No API key for {what}. Set WORLDMAX_API_KEY, or put `api_key:` in "
+            f"{ROOT / 'configs' / 'worldmax.local.yaml'} (start from worldmax.example.yaml)."
+        )
+
+
+def _read_config(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(payload, dict):
+        raise ConfigError(f"{path} must be a YAML mapping")
+    return payload
+
+
+# --------------------------------------------------------------------------- video inspection
+
+
+def probe(path: str | Path) -> dict:
+    """ffprobe's JSON for ``path``, with frame counts."""
+    try:
+        raw = subprocess.check_output(
+            [FFPROBE, "-v", "error", "-count_frames", "-show_streams", "-of", "json", str(path)],
+            stderr=subprocess.PIPE,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(f"ffprobe failed on {path}: {exc.stderr.decode()[:400]}") from exc
+    return json.loads(raw)
+
+
+def check_video(path: str | Path, *, frames: int = FRAMES, audio: bool | None = None) -> dict:
+    """Hold a clip to the render contract, or raise naming the mismatch.
+
+    ``audio=None`` only requires that a single video stream exists; ``True``/
+    ``False`` additionally require audio to be present/absent.
+    """
+    info = probe(path)
+    videos = [s for s in info["streams"] if s["codec_type"] == "video"]
+    sounds = [s for s in info["streams"] if s["codec_type"] == "audio"]
+    if len(videos) != 1:
+        raise ValueError(f"Expected exactly one video stream in {path}, found {len(videos)}")
+    if audio is not None and len(sounds) != int(audio):
+        raise ValueError(f"Expected {'an' if audio else 'no'} audio stream in {path}")
+    stream = videos[0]
+    counted = int(stream["nb_read_frames"])
+    rate = Fraction(stream["avg_frame_rate"])
+    size = (stream["width"], stream["height"])
+    if size != (WIDTH, HEIGHT) or counted != frames:
+        raise ValueError(
+            f"Expected {WIDTH}x{HEIGHT}, {frames} frames in {path}; got {size}, {counted} frames")
+    # A joined film's average rate drifts by a fraction of a frame per shot
+    # (audio packets at a join sit slightly past the last video frame). Under 1%
+    # is that arithmetic; more means something is actually wrong.
+    if abs(float(rate) - FPS) > FPS * 0.01:
+        raise ValueError(f"Expected about {FPS} fps in {path}; got {float(rate):.4f}")
+    if stream["codec_name"] != "h264" or stream["pix_fmt"] != "yuv420p":
+        raise ValueError(f"Expected H.264/yuv420p in {path}; got {stream['codec_name']}/{stream['pix_fmt']}")
+    return stream

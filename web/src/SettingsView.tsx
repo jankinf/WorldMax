@@ -1,0 +1,127 @@
+import {useEffect, useState} from 'react';
+import {Save, X} from 'lucide-react';
+import type {Config} from './types';
+
+const GROUPS: {title: string; note: string; fields: {key: string; label: string; hint: string; secret?: boolean; type?: 'text' | 'number'}[]}[] = [
+  {
+    title: '网关与模型',
+    note: '所有模型都走同一个 OpenAI 兼容网关。',
+    fields: [
+      {key: 'base_url', label: 'Base URL', hint: '默认 https://geekai.co/api/v1'},
+      {key: 'api_key', label: 'API Key', hint: '文本、图像、视频与 coding agent 共用；留空表示沿用已保存的 key', secret: true},
+      {key: 'text_model', label: '文本模型', hint: '情节链、剧本、分镜'},
+      {key: 'image_model', label: '图像模型', hint: '资产库与参考帧'},
+      {key: 'video_model', label: '视频模型（api 后端）', hint: '网关上的视频模型'},
+      {key: 'coder_model', label: 'Coding agent 模型', hint: '通过 copilot CLI 写世界代码'},
+    ],
+  },
+  {
+    title: '世界与视频',
+    note: '本地后端用 GPU 跑 MiniMax-H3，质量最好。',
+    fields: [
+      {key: 'video_backend', label: '视频后端', hint: 'local 或 api'},
+      {key: 'model_root', label: 'Checkpoint 路径', hint: 'MiniMax-H3-ref2va 目录'},
+      {key: 'text_device', label: '文本编码 GPU', hint: '例如 cuda:1'},
+      {key: 'generation_device', label: '生成 GPU', hint: '例如 cuda:0'},
+      {key: 'keep_steps', label: 'proxy 约束步数', hint: '0–20；越大越贴合 proxy 的运动', type: 'number'},
+      {key: 'seed', label: '随机种子', hint: '同一份输入可复现', type: 'number'},
+    ],
+  },
+  {
+    title: '运行',
+    note: '影响耗时与花费。',
+    fields: [
+      {key: 'coder_repairs', label: 'coder 修复轮次', hint: '世界或镜头验证失败后再修几次', type: 'number'},
+      {key: 'image_workers', label: '图像并发', hint: '同时画几张参考图', type: 'number'},
+      {key: 'coding_timeout', label: '单次 coding 超时（秒）', hint: '超时视为本次失败', type: 'number'},
+      {key: 'clip_retries', label: '视频重试次数', hint: '每段镜头失败后重试几次', type: 'number'},
+    ],
+  },
+];
+
+export function SettingsView({config, onSaved, onClose}: {
+  config: Config;
+  onSaved: (config: Config) => void;
+  onClose: () => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const group of GROUPS) for (const field of group.fields) initial[field.key] = String(config.config[field.key] ?? '');
+    return initial;
+  });
+  const [status, setStatus] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, saving]);
+
+  async function save() {
+    setSaving(true);
+    setStatus('');
+    try {
+      const response = await fetch('/api/config', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(values),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'save failed');
+      onSaved(payload);
+      setStatus('已保存到 configs/worldmax.local.yaml');
+      setValues((current) => ({...current, api_key: ''}));
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <header className="dialog-head">
+          <div className="dialog-copy">
+            <h2 id="settings-title">设置</h2>
+            <p>{config.repo_root} · 运行用 {config.python}</p>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="关闭"><X size={18} /></button>
+        </header>
+        <div className="settings-body">
+          {GROUPS.map((group) => (
+            <section className="config-group" key={group.title}>
+              <header><h3>{group.title}</h3><p>{group.note}</p></header>
+              {group.fields.map((field) => (
+                <label key={field.key}>
+                  <span>
+                    {field.label}
+                    {field.secret && <i className={config.has_api_key ? 'is-on' : ''}>{config.has_api_key ? '已配置' : '未配置'}</i>}
+                  </span>
+                  <input
+                    type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}
+                    value={values[field.key] ?? ''}
+                    placeholder={field.secret ? '留空 = 不修改' : ''}
+                    autoComplete="off"
+                    onChange={(event) => setValues((current) => ({...current, [field.key]: event.target.value}))}
+                  />
+                  <small>{field.hint}</small>
+                </label>
+              ))}
+            </section>
+          ))}
+        </div>
+        <footer className="dialog-actions">
+          {status && <span className={status.startsWith('已保存') ? 'save-ok' : 'save-error'}>{status}</span>}
+          <button type="button" onClick={onClose} disabled={saving}>关闭</button>
+          <button type="button" className="primary" onClick={() => void save()} disabled={saving}>
+            <Save size={15} /> {saving ? '保存中…' : '保存'}
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}

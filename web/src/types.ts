@@ -1,0 +1,213 @@
+export type Stage = {
+  key: string;
+  label: string;
+  agent: string;
+  desc: string;
+};
+
+export type Genre = {key: string; label: string; hint: string};
+export type Style = {key: string; label: string; hint: string; swatch: string[]};
+
+export type Catalog = {
+  genres: Genre[];
+  styles: Style[];
+  stages: Stage[];
+  limits: {plots: [number, number]; shots: [number, number]; shotSeconds: number; idea: number};
+  plotStages: Record<string, string>;
+  atmospheres: Record<string, string>;
+  shotSizes: Record<string, string>;
+  cameraMoves: Record<string, string>;
+  relationshipTypes: Record<string, string>;
+};
+
+export type StaleEntry = {reason: string; at: string; shots?: number[]; source?: string};
+export type Intake = {mode: 'text' | 'json'; status?: string; at?: string};
+
+export type Params = {
+  plots: number;
+  shots: number;
+  shots_limit: number | null;
+  genre: string;
+  style: string;
+  keywords: string[];
+  protagonist: string;
+  extra: string;
+  video_backend: 'local' | 'api';
+};
+
+export type StageStatus = {finished?: string; started?: string; error?: string;
+  progress?: {done: number; total: number | null; detail: string}; [key: string]: unknown};
+
+export type JobStatus = {state?: 'running' | 'done' | 'failed' | 'interrupted';
+  stage?: string; detail?: string; updated?: string};
+
+export type JobSummary = {
+  id: string;
+  title: string;
+  idea: string;
+  created: string;
+  params: Partial<Params>;
+  stages: Record<string, StageStatus>;
+  status?: JobStatus;
+  stale?: Record<string, StaleEntry>;
+  intake?: Intake | null;
+  running: boolean;
+  queued: number;
+  error: string;
+};
+
+export type Shot = {
+  idx: number;
+  plotId: number;
+  location: string;
+  shotSize: string;
+  cameraMove: string;
+  cameraPreset: string;
+  camIdx: number;
+  continuesPrevious?: boolean;
+  startTime: number;
+  ffDesc: string;
+  motionDesc: string;
+  cast: string[];
+  props: string[];
+  dialogue: {character: string; line: string}[];
+  audioDesc?: string;
+  marks: Record<string, string>;
+  locationState?: string;
+  timeOfDay?: string;
+  propStates?: Record<string, string>;
+  files: {proxy: string; reference: string; video: string; preview: string};
+};
+
+export type Chain = {
+  script: {
+    title: string;
+    logline: string;
+    toneAndTheme?: string;
+    stylePrompt: string;
+    visualStyle: string;
+    genre: string;
+    aspectRatio?: string;
+    globalCharacters: {name: string; role: string; appearance: string; personality?: string}[];
+    globalLocations: {name: string; description: string}[];
+    globalProps: {name: string; description: string}[];
+  };
+  storyArc: Record<string, string>;
+  plots: {
+    plotId: number;
+    title: string;
+    actionPrompt: string;
+    location: string;
+    timeOfDay?: string;
+    involvedCharacters: string[];
+    plotStage: string;
+    atmosphere: string;
+    emotionalIntensity: number;
+    keyProps: string[];
+    locationState?: string;
+    propStates?: Record<string, string>;
+    goal: string;
+    obstacle: string;
+    choice: string;
+    consequence: string;
+    dialogueHint?: string;
+    visualBeat?: string;
+  }[];
+  relationships: {fromPlotId: number; toPlotId: number; type: string; note: string}[];
+};
+
+export type Screenplay = {
+  title: string;
+  logline: string;
+  genreNote: string;
+  characters: {name: string; role: string; appearance: string}[];
+  scenes: {
+    plotId: number;
+    sceneHeading: string;
+    synopsis: string;
+    actionBlock: string;
+    dialogues: {character: string; line: string; parenthetical?: string}[];
+  }[];
+};
+
+export type World = {
+  units: string;
+  up: string;
+  locations: {name: string; module: string; bounds: number[][]; marks: {id: string; position: number[]; note?: string}[]; cameras: {id: string; fov: number; note?: string}[]; states: string[]; timesOfDay: string[]}[];
+  characters: {name: string; height: number}[];
+  props: {name: string; size: number[]; states: string[]}[];
+  storyStates?: {locations: Record<string, {states: {id: string; text: string}[]; timesOfDay: string[]}>; props: Record<string, {states: {id: string; text: string}[]}>};
+  history?: {shot: number; added: string[]; reasons?: string[]}[];
+};
+
+export type Library = {
+  characters: {name: string; front: string; closeup: string; description: string}[];
+  locations: {name: string; base: string; description: string; variants: {key: string; path: string; timeOfDay: string; state: string}[]}[];
+  props: {name: string; base: string; description: string; states: {id: string; path: string; text: string}[]}[];
+};
+
+export type AssetOverride = {description?: string; promptExtra?: string; updated?: string};
+
+export type JobDetail = {
+  id: string;
+  meta: {idea: string; title: string; created: string; params: Partial<Params>;
+    stages: Record<string, StageStatus>; status?: JobStatus;
+    stale?: Record<string, StaleEntry>; intake?: Intake | null; scriptMode?: string};
+  running: boolean;
+  error: string;
+  chain: Chain | null;
+  screenplay: Screenplay | null;
+  world: World | null;
+  shots: Shot[] | null;
+  assets: Library | null;
+  assetOverrides: Record<string, AssetOverride>;
+  log: string[];
+};
+
+export type RebuildCounts = {
+  shots_restaged: number;
+  image_calls: number;
+  video_clips: number;
+  coder_sessions: number;
+  estimate_minutes: number;
+};
+
+export type RebuildPlan = {
+  ok: boolean;
+  label: string;
+  action: {type: string; stage?: string; shots?: number[]};
+  stages: {stage: string; shots?: number[]}[];
+  keep: string[];
+  counts: RebuildCounts;
+  archived?: string | null;
+};
+
+export type EditResult = {
+  ok: boolean;
+  error?: string;
+  warnings?: string[];
+  stale?: Record<string, StaleEntry>;
+  affectedShots?: number[];
+  affected_shots?: number[];
+  rebuild?: Record<string, unknown>;
+  screenplayValid?: boolean | null;
+  storyboardValid?: boolean | null;
+  worldChanged?: boolean;
+  assetsChanged?: boolean;
+  worldProblems?: string[];
+};
+
+export type Config = {
+  config: Record<string, string | number | boolean>;
+  has_api_key: boolean;
+  catalog: Catalog;
+  python: string;
+  repo_root: string;
+  checkpoint: string;
+};
+
+export type RunEvent =
+  | {type: 'log'; job: string; line: string}
+  | {type: 'progress'; job: string; stage: string; detail: string}
+  | {type: 'jobs_changed'}
+  | {type: 'hello'};

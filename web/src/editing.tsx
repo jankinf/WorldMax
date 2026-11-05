@@ -1,0 +1,97 @@
+import type {ReactNode} from 'react';
+import {Loader2, Pencil, Save, X} from 'lucide-react';
+
+export function EditButton({onClick, disabled, label = '编辑'}: {
+  onClick: () => void; disabled?: boolean; label?: string;
+}) {
+  return (
+    <button type="button" className="ghost-button" onClick={onClick} disabled={disabled}>
+      <Pencil size={13} /> {label}
+    </button>
+  );
+}
+
+export function SaveBar({busy, error, onCancel, onSave, saveLabel = '保存'}: {
+  busy: boolean; error: string; onCancel: () => void; onSave: () => void; saveLabel?: string;
+}) {
+  return (
+    <div className="edit-actions">
+      <span className="edit-error" role="alert">{error}</span>
+      <button type="button" className="ghost-button" onClick={onCancel} disabled={busy}>取消</button>
+      <button type="button" className="primary-button" onClick={onSave} disabled={busy}>
+        {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} {saveLabel}
+      </button>
+    </div>
+  );
+}
+
+export function Field({label, hint, children, wide}: {
+  label: string; hint?: string; children: ReactNode; wide?: boolean;
+}) {
+  return (
+    <label className={`field${wide ? ' is-wide' : ''}`}>
+      <span>{label}</span>
+      {children}
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+export function TextInput({value, onChange, placeholder, disabled, type = 'text'}: {
+  value: string | number; onChange: (value: string) => void; placeholder?: string;
+  disabled?: boolean; type?: 'text' | 'number';
+}) {
+  return (
+    <input type={type} value={value} placeholder={placeholder} disabled={disabled}
+      onChange={(event) => onChange(event.target.value)} />
+  );
+}
+
+export function TextArea({value, onChange, rows = 3, placeholder, disabled}: {
+  value: string; onChange: (value: string) => void; rows?: number; placeholder?: string; disabled?: boolean;
+}) {
+  return (
+    <textarea rows={rows} value={value} placeholder={placeholder} disabled={disabled}
+      onChange={(event) => onChange(event.target.value)} />
+  );
+}
+
+export function Select({value, options, onChange, disabled}: {
+  value: string; options: Record<string, string> | {value: string; label: string}[];
+  onChange: (value: string) => void; disabled?: boolean;
+}) {
+  const rows = Array.isArray(options)
+    ? options
+    : Object.entries(options).map(([key, label]) => ({value: key, label}));
+  return (
+    <select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
+      {rows.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
+    </select>
+  );
+}
+
+export function ToggleChips({options, value, onChange, empty = '无可选项'}: {
+  options: string[]; value: string[]; onChange: (next: string[]) => void; empty?: string;
+}) {
+  if (options.length === 0) return <span className="muted">{empty}</span>;
+  const toggle = (name: string) => {
+    onChange(value.includes(name) ? value.filter((item) => item !== name) : [...value, name]);
+  };
+  return (
+    <div className="chip-picker">
+      {options.map((name) => (
+        <button type="button" key={name}
+          className={`chip-toggle${value.includes(name) ? ' is-selected' : ''}`}
+          onClick={() => toggle(name)}>{name}</button>
+      ))}
+    </div>
+  );
+}
+
+export function CloseIcon({onClick, disabled}: {onClick: () => void; disabled?: boolean}) {
+  return (
+    <button type="button" className="icon-button" onClick={onClick} disabled={disabled} aria-label="关闭">
+      <X size={16} />
+    </button>
+  );
+}

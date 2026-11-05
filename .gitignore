@@ -1,0 +1,15 @@
+# 不上传：论文与 pilot 实验目录
+paper/
+pilot/
+
+# 依赖与构建缓存
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 系统杂项
+.DS_Store
+outputs/
+web/dist/
+configs/worldmax.local.yaml

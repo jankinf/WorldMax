@@ -1,0 +1,53 @@
+{
+  "genres": [
+    {"key": "modern_urban", "label": "现代都市", "hint": "职场、阶层、家庭里的结构性冲突"},
+    {"key": "sci_fi", "label": "科幻未来", "hint": "只可能发生在那个世界里的困境"},
+    {"key": "suspense_thriller", "label": "悬疑推理", "hint": "信息落差，答案只在反转处揭晓"},
+    {"key": "fantasy", "label": "奇幻魔法", "hint": "有规则、有代价的超自然"},
+    {"key": "martial_arts_xianxia", "label": "古装武侠", "hint": "门派、忠义与情理之间"},
+    {"key": "post_apocalyptic", "label": "末日生存", "hint": "资源稀缺，信任最贵"},
+    {"key": "military_realism", "label": "军事写实", "hint": "情报、编成与时间窗的博弈"},
+    {"key": "military_action", "label": "军事动作", "hint": "交战本身就是叙事"},
+    {"key": "romance", "label": "浪漫爱情", "hint": "关系的推进、决裂与和解"},
+    {"key": "comedy", "label": "喜剧搞笑", "hint": "认真对待荒诞处境"}
+  ],
+  "styles": [
+    {"key": "cinematic_realism", "label": "写实电影感", "hint": "35mm 胶片、自然光", "swatch": ["#2b2a27", "#8a6f4d", "#d9c3a0"]},
+    {"key": "retro_film", "label": "复古胶片", "hint": "颗粒、偏暖、褪色", "swatch": ["#4a3526", "#b07a45", "#e8cf9f"]},
+    {"key": "3d_animation", "label": "3D 动画", "hint": "皮克斯式的柔和体积", "swatch": ["#2d4f8c", "#f2a65a", "#fbe7c6"]},
+    {"key": "2d_anime", "label": "2D 日系动漫", "hint": "赛璐璐、干净线条", "swatch": ["#30476e", "#f28fad", "#fff1dc"]},
+    {"key": "chinese_ink", "label": "水墨国风", "hint": "留白、墨色晕染", "swatch": ["#1c1c1c", "#6b6b66", "#efe9dc"]},
+    {"key": "cyberpunk", "label": "赛博朋克", "hint": "霓虹、雨夜、高反差", "swatch": ["#120b2e", "#ff2e88", "#19e6ff"]},
+    {"key": "dark_fantasy", "label": "暗黑奇幻", "hint": "低饱和、压抑的光", "swatch": ["#14110f", "#4b3b52", "#9c8a6a"]},
+    {"key": "minimalist_illustration", "label": "极简插画", "hint": "平涂、几何、少色", "swatch": ["#f4efe6", "#e07a5f", "#3d405b"]}
+  ],
+  "stages": [
+    {"key": "script", "label": "剧本", "agent": "script_writer", "desc": "情节链与剧本"},
+    {"key": "world", "label": "世界", "agent": "world_coder", "desc": "建出整部片子共用的三维世界"},
+    {"key": "storyboard", "label": "分镜", "agent": "storyboard", "desc": "在世界地图上切 5 秒镜头"},
+    {"key": "assets", "label": "资产库", "agent": "reference_assets", "desc": "从世界拍摄并重绘参考图"},
+    {"key": "shots", "label": "镜头编排", "agent": "world_coder", "desc": "逐镜头在世界里排练出 proxy"},
+    {"key": "references", "label": "参考帧", "agent": "reference_assets", "desc": "每个镜头的真实感首帧"},
+    {"key": "video", "label": "视频生成", "agent": "video_producer", "desc": "MiniMax-H3 逐镜头生成"},
+    {"key": "final", "label": "成片", "agent": "video_producer", "desc": "拼接为长视频"}
+  ],
+  "limits": {"plots": [5, 20], "shots": [5, 120], "shotSeconds": 10.083333333333334, "idea": 2000},
+  "plotStages": {
+    "setup": "起因/铺垫", "rising": "发展/升级", "midpoint": "中点/转折",
+    "climax": "高潮/决战", "resolution": "结局/尾声"
+  },
+  "atmospheres": {
+    "bright_warm": "明亮温馨", "dark_oppressive": "阴暗压抑", "tense_exciting": "紧张刺激",
+    "mysterious_eerie": "神秘诡异", "sad_desolate": "悲伤凄凉",
+    "aesthetic_romantic": "唯美浪漫", "epic_majestic": "史诗壮丽"
+  },
+  "shotSizes": {
+    "extreme_wide": "大远景", "wide": "远景", "full": "全景", "medium": "中景",
+    "medium_close": "近景", "close_up": "特写", "extreme_close_up": "大特写", "over_the_shoulder": "过肩"
+  },
+  "cameraMoves": {
+    "static": "固定", "dolly_in": "推", "dolly_out": "拉", "pan": "横摇",
+    "tilt": "纵摇", "track": "跟拍", "arc": "环绕", "crane": "升降", "handheld": "手持"
+  },
+  "relationshipTypes": {"setup_payoff": "伏笔回收", "causes": "因果承接", "reversal": "认知反转"}
+}

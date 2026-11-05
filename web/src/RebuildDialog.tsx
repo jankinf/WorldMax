@@ -1,0 +1,106 @@
+import {useEffect, useState} from 'react';
+import {Clapperboard, Loader2, RotateCcw, X} from 'lucide-react';
+import {postJson} from './api';
+import type {JobDetail, RebuildPlan} from './types';
+
+const STAGE_LABELS: Record<string, string> = {
+  screenplay: '剧本', world: '世界', storyboard: '分镜', assets: '资产库',
+  shots: '镜头编排', references: '参考帧', video: '视频', final: '成片',
+};
+
+export function describeStale(stale: Record<string, {reason?: string}> | undefined): string {
+  const keys = Object.keys(stale || {});
+  return keys.map((key) => STAGE_LABELS[key] || key).join('、');
+}
+
+export function RebuildDialog({job, request, onClose, onStarted}: {
+  job: JobDetail;
+  request: Record<string, unknown> | null;
+  onClose: () => void;
+  onStarted: (plan: RebuildPlan) => void;
+}) {
+  const [plan, setPlan] = useState<RebuildPlan | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!request) {
+      setPlan(null);
+      setError('');
+      return;
+    }
+    let alive = true;
+    setPlan(null);
+    setError('');
+    void postJson<RebuildPlan>('/api/rebuild/plan', {job: job.id, ...request})
+      .then((result) => alive && setPlan(result))
+      .catch((exc) => alive && setError(exc instanceof Error ? exc.message : String(exc)));
+    return () => { alive = false; };
+  }, [job.id, request]);
+
+  if (!request) return null;
+  const start = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await postJson<RebuildPlan>('/api/rebuild', {job: job.id, ...request});
+      onStarted(result);
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : String(exc));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !busy && onClose()}>
+      <section className="project-dialog" role="dialog" aria-modal="true" aria-labelledby="rebuild-title">
+        <header className="dialog-head">
+          <span className="dialog-icon"><RotateCcw size={18} /></span>
+          <div className="dialog-copy">
+            <h2 id="rebuild-title">重新生成</h2>
+            <p>{plan?.label || '正在计算受影响的范围…'}</p>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label="关闭"><X size={16} /></button>
+        </header>
+
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {!plan && !error && <p className="hint"><Loader2 size={14} className="spin" /> 读取本次修改影响到的阶段…</p>}
+        {plan && (
+          <>
+            <div className="plan-counts">
+              <span><b>{plan.counts.shots_restaged}</b> 个镜头重排</span>
+              <span><b>{plan.counts.image_calls}</b> 张参考帧</span>
+              <span><b>{plan.counts.video_clips}</b> 段视频</span>
+              <span>约 <b>{plan.counts.estimate_minutes}</b> 分钟</span>
+            </div>
+            <div className="plan-columns">
+              <div>
+                <h3>会重做</h3>
+                <ul className="plan-list">
+                  {plan.stages.map((stage, index) => (
+                    <li key={`${stage.stage}-${index}`}>
+                      {STAGE_LABELS[stage.stage] || stage.stage}
+                      {stage.shots?.length ? ` · 镜头 ${stage.shots.map((idx) => idx + 1).join('、')}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3>会保留</h3>
+                <ul className="plan-list is-keep">{plan.keep.map((item) => <li key={item}>{item}</li>)}</ul>
+              </div>
+            </div>
+            <p className="hint"><Clapperboard size={13} /> 旧文件会移到项目的 archive/，不会删除。开始后按流水线日志显示进度。</p>
+          </>
+        )}
+
+        <div className="dialog-actions">
+          <button type="button" onClick={onClose} disabled={busy}>取消</button>
+          <button type="button" className="primary" onClick={() => void start()} disabled={busy || !plan}>
+            {busy ? <><Loader2 size={14} className="spin" /> 开始中…</> : '开始重建'}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

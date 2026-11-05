@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 256">
+<g>
+  <defs>
+    <linearGradient id="wmbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18233d"/><stop offset="1" stop-color="#0a0f1d"/></linearGradient>
+    <linearGradient id="wmw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#2f8fe6"/></linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#wmbg)"/>
+  <circle cx="128" cy="134" r="80" fill="none" stroke="#56b4ff" stroke-opacity="0.16" stroke-width="3"/>
+  <ellipse cx="128" cy="134" rx="36" ry="80" fill="none" stroke="#56b4ff" stroke-opacity="0.12" stroke-width="3"/>
+  <g transform="rotate(-14 128 146)"><path d="M18 146 A110 32 0 0 1 238 146" fill="none" stroke="#56b4ff" stroke-opacity="0.35" stroke-width="5"/></g>
+  <path d="M50 70 L90 188 L128 106 L166 188 L206 70" fill="none" stroke="url(#wmw)" stroke-width="25" stroke-linejoin="miter" stroke-linecap="square"/>
+  <g transform="rotate(-14 128 146)"><path d="M18 146 A110 32 0 0 0 238 146" fill="none" stroke="#9be7ff" stroke-width="6"/>
+    <circle cx="238" cy="146" r="18" fill="#9be7ff" fill-opacity="0.2"/><circle cx="238" cy="146" r="9.5" fill="#e6f8ff"/></g></g>
+  <text x="296" y="150" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-size="108" font-weight="700" letter-spacing="-3" fill="#141a24">World<tspan fill="#2f8fe6">Max</tspan></text>
+  <text x="300" y="204" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="500" letter-spacing="5" fill="#6b7380">ONE WORLD · ENDLESS FILM</text>
+</svg>

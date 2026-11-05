@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# WorldMax launcher. `./worldmax web` serves the workspace; `./worldmax "idea"` runs headless.
+set -euo pipefail
+cd "$(dirname "$0")"
+PY="${WORLDMAX_PYTHON:-python3}"
+case "${1:-}" in
+  web)
+    shift
+    if [ "${1:-}" = "--dev" ]; then
+      cd web && exec node server.mjs --dev
+    fi
+    if [ ! -d web/dist ]; then
+      echo "building the web app (first run)…"
+      (cd web && npm install --no-audit --no-fund && npm run build)
+    fi
+    exec node web/server.mjs
+    ;;
+  ""|-h|--help)
+    cat <<'USAGE'
+WorldMax
+  ./worldmax web [--dev]     open the web workspace (http://127.0.0.1:4174)
+  ./worldmax "idea" [flags]  run the pipeline headless; any flag after the idea
+                             is passed to python -m agents.pipeline
+
+  ./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 5 --shots 6
+  ./worldmax --job outputs/20261031-001613-倒走的钟     resume a job
+USAGE
+    ;;
+  *)
+    exec "$PY" -m agents.pipeline "$@"
+    ;;
+esac

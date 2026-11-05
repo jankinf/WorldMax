@@ -1,0 +1,266 @@
+"""Offline test of the pipeline's orchestration.
+
+No model is called: every agent stage is replaced by a stub that writes the
+files the next stage reads. What is exercised is the pipeline itself — the
+stage ledger, the status machine, failure recording, resume-after-failure, and
+the final join — which is the part that has to be trustworthy when nobody is
+watching.
+
+    python3 tests/test_pipeline.py
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import types
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from PIL import Image  # noqa: E402
+
+import agents.pipeline as pipeline  # noqa: E402
+import agents.reference_assets as reference_assets  # noqa: E402
+import agents.script_writer as script_writer  # noqa: E402
+import agents.storyboard as storyboard  # noqa: E402
+import agents.video_producer as video_producer  # noqa: E402
+import agents.world_coder as world_coder  # noqa: E402
+from core import ffmpeg  # noqa: E402
+from core.config import FRAMES, Settings, check_video  # noqa: E402
+from core.job import Job  # noqa: E402
+
+BEATS = [
+    (1, "setup", "钟表店", "清晨"),
+    (2, "midpoint", "钟表店", "正午"),
+    (3, "resolution", "钟表店", "深夜"),
+]
+
+
+def chain_payload() -> dict:
+    return {
+        "script": {
+            "title": "测试片", "logline": "一个测试", "toneAndTheme": "", "stylePrompt": "cinematic realism",
+            "visualStyle": "cinematic_realism", "genre": "modern_urban", "aspectRatio": "16:9",
+            "globalCharacters": [{"name": "老周", "role": "主角", "appearance": "六十岁，灰外套", "personality": "沉默"}],
+            "globalLocations": [{"name": "钟表店", "description": "木柜台，挂钟墙"}],
+            "globalProps": [{"name": "怀表", "description": "黄铜怀表"}],
+        },
+        "storyArc": {key: "x" for key in ("protagonist", "goal", "motivation", "conflict", "stakes",
+                                          "turningPoint", "centralChoice", "characterArc", "ending")},
+        "plots": [{
+            "plotId": pid, "title": f"情节{pid}", "actionPrompt": "事件", "location": "钟表店",
+            "timeOfDay": time_of_day, "involvedCharacters": ["老周"], "plotStage": stage,
+            "atmosphere": "mysterious_eerie", "dialogueHint": "", "visualBeat": "",
+            "emotionalIntensity": 5, "keyProps": ["怀表"], "propStates": {},
+            "locationState": "", "goal": "g", "obstacle": "o", "choice": "c", "consequence": "r",
+        } for pid, stage, _, time_of_day in BEATS],
+        "relationships": [
+            {"fromPlotId": 1, "toPlotId": 2, "type": "causes", "note": ""},
+            {"fromPlotId": 2, "toPlotId": 3, "type": "causes", "note": ""},
+            {"fromPlotId": 1, "toPlotId": 2, "type": "setup_payoff", "note": ""},
+            {"fromPlotId": 1, "toPlotId": 3, "type": "setup_payoff", "note": ""},
+        ],
+    }
+
+
+def make_clip(path: Path) -> Path:
+    """A real 242-frame, 960x544 clip with audio — what a proxy or a rendered shot looks like."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    seconds = f"{FRAMES / 24:.3f}"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-y",
+        "-f", "lavfi", "-i", f"testsrc2=size=960x544:rate=24:duration={seconds}",
+        "-f", "lavfi", "-i", f"anullsrc=r=32000:cl=mono:d={seconds}",
+        "-map", "0:v", "-map", "1:a", "-frames:v", str(FRAMES), "-t", seconds,
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "32000", "-ac", "1", str(path),
+    ], check=True)
+    check_video(path)
+    return path
+
+
+# ----------------------------------------------------------------------------- stubs
+
+
+def stub_script(job, **_):
+    from agents.script_writer.plot_models import PlotChain
+    from core.jsonutil import write_json
+
+    chain = PlotChain.from_dict(chain_payload())
+    write_json(job.plot_chain_path, chain.to_dict())
+    screenplay = types.SimpleNamespace(scenes=[
+        {"plotId": plot["plotId"], "sceneHeading": "内景", "synopsis": "s", "actionBlock": "走。",
+         "dialogues": []} for plot in chain.plots])
+    write_json(job.screenplay_path, {"title": chain.title, "logline": chain.script["logline"],
+                                     "genreNote": "", "characters": chain.characters,
+                                     "scenes": screenplay.scenes})
+    job.mark("script", beats=len(chain.plots))
+    return chain, screenplay
+
+
+def stub_world(job, chain, settings, report):
+    from core.jsonutil import write_json
+    write_json(job.world_manifest_path, {"units": "metres", "up": "y", "locations": [], "characters": [],
+                                         "props": []})
+    job.mark("world", modules=3)
+    return {"locations": [], "characters": [], "props": []}
+
+
+def stub_storyboard(job, chain, screenplay, world, *, target_shots, settings, report):
+    from core.jsonutil import write_json
+    shots = []
+    for index in range(3):
+        plot = chain.plots[index]
+        shots.append({"idx": index, "plotId": plot["plotId"], "location": plot["location"],
+                      "shotSize": "wide", "cameraMove": "static", "cameraPreset": "establishing",
+                      "camIdx": 0, "ffDesc": "f", "motionDesc": "m", "cast": ["老周"],
+                      "props": ["怀表"], "dialogue": [], "marks": {}, "continuesPrevious": False})
+    write_json(job.shots_path, {"shots": shots})
+    job.mark("storyboard", shots=len(shots))
+    return types.SimpleNamespace(shots=shots)
+
+
+def stub_assets(settings, job, chain, world, report):
+    job.mark("assets", characters=1)
+    return {"characters": {}, "locations": {}, "props": {}}
+
+
+def stub_code_shots(job, chain, shot_list, settings, *, limit=None, report=print):
+    for shot in shot_list.shots:
+        if limit is not None and shot["idx"] >= limit:
+            break
+        job.progress("shots", shot["idx"], len(shot_list.shots))
+        make_clip(job.shot_dir(shot["idx"]) / "proxy.mp4")
+    job.mark("shots", coded=len(shot_list.shots))
+    return [{"idx": shot["idx"]} for shot in shot_list.shots]
+
+
+def stub_references(settings, job, chain, shot_list, lib, report=print):
+    ready = [shot for shot in shot_list.shots if (job.shot_dir(shot["idx"]) / "proxy.mp4").is_file()]
+    for shot in ready:
+        Image.new("RGB", (64, 36), "gray").save(job.shot_dir(shot["idx"]) / "reference.png")
+    job.mark("references", done=len(ready))
+    return []
+
+
+def stub_video(settings, job, chain, shot_list, *, partial=False, report=print):
+    records = []
+    for shot in shot_list.shots:
+        out = job.shot_dir(shot["idx"])
+        if not (out / "proxy.mp4").is_file():
+            if partial:
+                continue
+            raise RuntimeError(f"shot {shot['idx']} has no proxy")
+        (out / "video.mp4").write_bytes((out / "proxy.mp4").read_bytes())
+        records.append({"idx": shot["idx"]})
+    job.mark("video", done=len(records))
+    return records
+
+
+def install_stubs() -> None:
+    script_writer.run = stub_script
+    world_coder.build_world = stub_world
+    storyboard.run = stub_storyboard
+    reference_assets.build_library = stub_assets
+    world_coder.code_shots = stub_code_shots
+    reference_assets.run = stub_references
+    video_producer.run = stub_video
+    pipeline.preflight = lambda settings: []
+
+
+# ----------------------------------------------------------------------------- tests
+
+
+def test_happy_path(outputs: Path, settings: Settings) -> Job:
+    final = pipeline.run("测试创意", settings=settings, outputs=outputs,
+                         params={"plots": 3, "shots": 3}, report=lambda line: None)
+    check_video(final, frames=FRAMES * 3)
+    chain = json.loads((final.parents[1] / "script" / "plot_chain.json").read_text(encoding="utf-8"))
+    assert len(chain["plots"]) == 3
+    job = Job.open(final.parents[1])
+    assert job.status["state"] == "done", job.status
+    for stage in ("script", "world", "storyboard", "assets", "shots", "references", "video", "final"):
+        assert job.done(stage), f"{stage} did not finish"
+    print("happy path: 8 stages, 726-frame film, status done")
+    return job
+
+
+def test_failure_and_resume(job: Job, settings: Settings) -> None:
+    """A stage fails: the job records it, nothing downstream runs, and a resume finishes."""
+    # Simulate a fresh run that dies in the shots stage by archiving shots and failing once.
+    job.archive("shots")
+    calls = {"n": 0}
+
+    def failing(job, chain, shot_list, settings, *, limit=None, report=print):
+        calls["n"] += 1
+        job.progress("shots", 1, 3, "shot 001")
+        raise RuntimeError("coder session lost")
+
+    world_coder.code_shots = failing
+    try:
+        pipeline.run(job=job, settings=settings, report=lambda line: None)
+        raise AssertionError("the run should have failed")
+    except RuntimeError as exc:
+        assert "coder session lost" in str(exc)
+    meta = job.meta
+    assert meta["status"]["state"] == "failed", meta["status"]
+    assert meta["status"]["stage"] == "shots", meta["status"]
+    assert "resume with" in meta["status"]["detail"]
+    assert not job.done("shots") and not job.done("video"), "a failed stage must not look finished"
+    assert not job.lock_path.exists(), "the run lock must be released"
+    assert not job.done("final")
+    print("failure: stage recorded, downstream not run, lock released")
+
+    world_coder.code_shots = stub_code_shots
+    final = pipeline.run(job=job, settings=settings, report=lambda line: None)
+    check_video(final, frames=FRAMES * 3)
+    assert job.status["state"] == "done", job.status
+    assert calls["n"] == 1
+    print("resume: failed stage redone, film completed")
+
+
+def test_shot_limit_and_completion(outputs: Path, settings: Settings) -> Job:
+    final = pipeline.run("试跑", settings=settings, outputs=outputs,
+                         params={"plots": 3, "shots": 3, "shots_limit": 2}, report=lambda line: None)
+    check_video(final, frames=FRAMES * 2)
+    job = Job.open(final.parents[1])
+    assert job.params["shots_limit"] == 2
+    print("shots-limit: film joined from 2 clips")
+
+    job.update_params({**job.params, "shots_limit": None})
+    final = pipeline.run(job=job, settings=settings, report=lambda line: None)
+    check_video(final, frames=FRAMES * 3)
+    print("shots-limit cleared: film completed with the third shot")
+    return job
+
+
+def test_dry_run(settings: Settings) -> None:
+    resolved = pipeline.resolve_params({"plots": 3, "shots": 3}, {"shots": 4, "genre": None})
+    assert resolved["shots"] == 4 and resolved["genre"] == "modern_urban"
+    try:
+        pipeline.resolve_params(None, {"plots": 2})
+        raise AssertionError("two beats must be rejected")
+    except ValueError:
+        pass
+    print("dry-run: parameter precedence and bounds")
+
+
+def main() -> int:
+    settings = Settings.load()
+    settings.video_backend = "api"  # never touches a GPU in this test
+    install_stubs()
+    with tempfile.TemporaryDirectory(prefix="worldmax-test-") as tmp:
+        outputs = Path(tmp)
+        job = test_happy_path(outputs, settings)
+        test_failure_and_resume(job, settings)
+        test_shot_limit_and_completion(outputs, settings)
+    test_dry_run(settings)
+    print("ALL PIPELINE TESTS PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
