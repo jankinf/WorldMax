@@ -27,6 +27,7 @@ export type Params = {
   plots: number;
   shots: number;
   shots_limit: number | null;
+  shot_seconds: 5 | 10 | 15;
   genre: string;
   style: string;
   keywords: string[];
@@ -62,17 +63,17 @@ export type Shot = {
   location: string;
   shotSize: string;
   cameraMove: string;
-  cameraPreset: string;
-  camIdx: number;
+  lens?: number;
+  cameraNote?: string;
+  beats?: {t0: number; t1: number; action: string; camera?: string}[];
   continuesPrevious?: boolean;
   startTime: number;
   ffDesc: string;
-  motionDesc: string;
+  motionDesc?: string;
   cast: string[];
   props: string[];
   dialogue: {character: string; line: string}[];
   audioDesc?: string;
-  marks: Record<string, string>;
   locationState?: string;
   timeOfDay?: string;
   propStates?: Record<string, string>;
@@ -159,6 +160,7 @@ export type JobDetail = {
   screenplay: Screenplay | null;
   world: World | null;
   shots: Shot[] | null;
+  shotTiming: {frames: number; seconds: number; requested: number; count: number; beats: number} | null;
   assets: Library | null;
   assetOverrides: Record<string, AssetOverride>;
   log: string[];

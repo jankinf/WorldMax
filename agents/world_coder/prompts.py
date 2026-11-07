@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 
-from core.config import DURATION, FPS, FRAMES, HEIGHT, WIDTH
+from core.config import FPS, HEIGHT, WIDTH, shot_timing
 
 from . import contract
 
@@ -31,7 +31,8 @@ export function build(ctx) {          // ctx = { THREE, scene, renderer, camera,
     setState(id) {},                   // locations/props with states: id or null
     setTimeOfDay(label) {},            // locations with timesOfDay: label or null
     rig,                               // characters: named joints (root, hips, spine, head,
-                                       //   upperArmL/R, forearmL/R, thighL/R, shinL/R)
+                                       //   upperArmL/R, forearmL/R, thighL/R, shinL/R); a
+                                       //   cylinder figure points the limb names at empty groups
   };
 }
 ```
@@ -82,9 +83,10 @@ A place has to read as that place by its **proportions and layout** at
   id and time-of-day label under *Story states* as a **visibility toggle or a
   colour change** on one of those boxes (debris appears, a window goes dark);
   never as new geometry.
-- Characters: box figures at their real height with the named `rig` joints and
-  the facing that matters, per the skill. Silhouette and build from the
-  appearance text; face and clothing detail are not modelled.
+- Characters: a cylinder body with a sphere head and a small nose box at their
+  real height, with the named `rig` joints and the facing that matters, per the
+  skill. Build (shoulder width) from the appearance text; limbs, face and
+  clothing detail are not modelled.
 - Props: real size, centred on their own origin, one to three primitives, with
   their state ids as visibility or colour changes.
 - `case/main.js` and `case/index.html` as described above.
@@ -110,11 +112,31 @@ A place has to read as that place by its **proportions and layout** at
 @STATES@
 ```
 
+## The shots this world must serve
+Each shot is staged later inside this world. For every row below, the place must
+contain everything the shot needs: the set dressing the beat touches, the room the
+camera move needs, and a registered camera that realises that framing. Register one
+camera per shot named `shot_<idx padded to 3 digits>` (and keep `establishing`).
+```json
+@SHOTS@
+```
+
 ## Before you finish
-`python render.py preview` and `python render.py still` (writes `views/*.png`).
-Look at both once: is every location recognisable by its layout and proportions?
-Is every character the right height and facing? Are the two regions apart?
-Fix only that. Then deliver.
+The world's marks and cameras will be used to frame every shot, so verify them
+numerically. You cannot view images in this session: do not read the PNGs as if
+you could see them and do not write your own inspection scripts. Use
+`python tools/probe.py`:
+
+- For every location, project each character's head and feet, and the centre of
+  each mark, from that location's `establishing` camera and from each other
+  registered camera: `python tools/probe.py project --camera ... --target ...
+  --fov ... --points "head=x,y,z;feet=x,y,z;mark=x,y,z"`. A mark that leaves the
+  frame from every camera is unusable for staging.
+- Characters stand at their real `height`; a figure occupying under ~25% of the
+  frame height in the closest usable camera is too small for its action to read.
+- Regions must not overlap, and no camera may point through a wall.
+
+Fix only what these checks and `world.json`'s schema report. Then deliver.
 
 ## Budget
 Write every module first, then render and look at each view **once**, fix only
@@ -135,6 +157,9 @@ You are in a copy of the world as it stands after shot @PREV@. The world's files
 are frozen: the pipeline hashed them before you started and fails the shot if
 one byte changed. You write one new file.
 
+**Read `.github/skills/blockout/SKILL.md` (in this directory) before writing the
+shot program; it states what the proxy must carry and how to verify it.**
+
 @RUNTIME@
 
 ## What to write
@@ -152,7 +177,8 @@ export function apply(ctx, t, local) {
 `apply` runs after the world was reset, so set everything this shot needs on
 every call: visibility, transforms, joint rotations, states, camera. Characters
 stand on the location's marks or on paths between them; the camera starts from a
-named camera when `cameraPreset` gives one, then moves as `cameraMove` says.
+registered camera named `shot_<idx padded to 3 digits>` when it exists; the shot's
+`cameraMove` and `cameraNote` say how it should move.
 
 This directory renders film time `[@T0@, @T1@)` as a clip of exactly @FRAMES@
 frames at @FPS@ fps (`settings.json` carries the offset; `python render.py
@@ -161,6 +187,12 @@ video` handles it).
 ## This shot
 ```json
 @SHOT@
+```
+
+`beats` is the timing contract: them in order, and make every start and stop
+happen at the stated second (`t0`/`t1` are clip-local).
+```json
+@BEATS@
 ```
 
 ## The beat it belongs to
@@ -187,16 +219,29 @@ in `patch.json` as `{"ops": [{"op": "add", "path": "case/world/props/<name>.js",
 "reason": "..."}]}`; the pipeline adds it to the world for later shots.
 
 ## Before you finish
-`python render.py video`, then look at `proxy_preview.png`: does frame 0 match
-`ffDesc`? Does the motion match `motionDesc`? Are faces turned the way the beat
-needs, is nobody clipping through furniture, is the subject readable at
-@WIDTH@x@HEIGHT@? Fix and re-render. Write `result.json` with
-`"status": "candidate"` and the passes you made.
+Render with `python render.py video`, then verify numerically with
+`python tools/probe.py`. You cannot view images in this session, so do not write
+your own pixel, tile-map or projection scripts and do not spend passes reading
+`proxy_preview.png` as if you could see it; use the tool.
+
+1. **Framing over the beat.** Write the camera and the key points of each beat
+   (heads, feet, the prop being handled) into a `beats.json` and run
+   `python tools/probe.py beats --file beats.json`. Every point must be inside
+   @WIDTH@x@HEIGHT@; a head within 12 px of the top edge will be cropped in the
+   generated clip.
+2. **Temporal integrity.** `python tools/probe.py video proxy.mp4`: no run of
+   identical frames (a frozen shot) and no jump cut unless the shot asks for one.
+3. **The four checks in the skill**: depth direction, start/stop times,
+   crossings, the camera's travel amount.
+
+Fix what fails and re-render. Write `result.json` with `"status": "candidate"`,
+the beats you probed, the probe output summary, and anything you could not fix.
 
 ## Budget
-Write the shot program, render, look at the contact sheet, fix what is clearly
-wrong, render once more, and deliver. Two renders is the limit; if something
-still reads wrong, deliver and note it in `result.json`.
+One render, one probe pass, at most one repair render. Do not build tooling: the
+projection tool above already exists. If something still reads wrong, deliver it
+and record it under `"limits"` in `result.json` — an honest limit is worth more
+than a third pass.
 
 ## MAY EDIT
 - `case/shots/shot_@IDXPAD@/` (new)
@@ -231,7 +276,17 @@ def _json(payload) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
-def world_brief(chain, entries: list[dict], states: dict) -> str:
+def _shot_requirement(shot: dict) -> dict:
+    return {
+        "idx": shot["idx"], "location": shot["location"], "shotSize": shot.get("shotSize"),
+        "cameraMove": shot.get("cameraMove"), "lens": shot.get("lens"),
+        "cameraNote": shot.get("cameraNote"), "cameraId": f"shot_{shot['idx']:03d}",
+        "cast": shot.get("cast", []), "props": shot.get("props", []),
+        "beats": [f"{b['t0']:.2f}-{b['t1']:.2f}s {b['action']}" for b in shot.get("beats", [])],
+    }
+
+
+def world_brief(chain, entries: list[dict], states: dict, shots=None) -> str:
     catalog = {
         "title": chain.title,
         "stylePrompt": chain.script["stylePrompt"],
@@ -247,12 +302,15 @@ def world_brief(chain, entries: list[dict], states: dict) -> str:
         "RUNTIME": _runtime(), "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
         "SCHEMA": _json(SCHEMA), "MARKS": str(contract.MIN_MARKS), "CAMERAS": str(contract.MIN_CAMERAS),
         "CATALOG": _json(catalog), "STATES": _json(states),
+        "SHOTS": _json([_shot_requirement(shot) for shot in (shots or [])]),
     })
 
 
-def shot_brief(chain, shot: dict, world: dict, *, continuity: str) -> str:
+def shot_brief(chain, shot: dict, world: dict, *, continuity: str,
+               shot_seconds: int) -> str:
     plot = chain.plots[shot["plotId"] - 1]
-    t0, t1 = contract.shot_window(shot["idx"])
+    timing = shot_timing(shot_seconds)
+    t0, t1 = contract.shot_window(shot["idx"], shot_seconds)
     beat = {key: plot.get(key) for key in (
         "plotId", "title", "location", "timeOfDay", "locationState", "atmosphere", "involvedCharacters",
         "keyProps", "propStates", "actionPrompt", "visualBeat", "choice", "consequence")}
@@ -261,9 +319,10 @@ def shot_brief(chain, shot: dict, world: dict, *, continuity: str) -> str:
     return _fill(SHOT, {
         "RUNTIME": _runtime(), "IDX": str(shot["idx"]), "IDXPAD": f"{shot['idx']:03d}",
         "PREV": str(shot["idx"] - 1) if shot["idx"] else "none (this is the first shot)",
-        "T0": f"{t0:.6f}", "T1": f"{t1:.6f}", "DURATION": f"{DURATION:.6f}",
-        "FRAMES": str(FRAMES), "FPS": str(FPS), "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
+        "T0": f"{t0:.6f}", "T1": f"{t1:.6f}", "DURATION": f"{timing.duration:.6f}",
+        "FRAMES": str(timing.frames), "FPS": str(FPS), "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
         "SHOT": _json(shot), "BEAT": _json(beat),
+        "BEATS": _json(shot.get("beats", [])),
         "LOCATION": _json({k: place.get(k) for k in ("name", "bounds", "marks", "cameras", "states", "timesOfDay")}),
         "CAST": _json(cast), "CONTINUITY": continuity,
     })

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable
 
 from core import ffmpeg, video
-from core.config import DURATION, FPS, FRAMES, Settings, check_video
+from core.config import DEFAULT_SHOT_SECONDS, FPS, Settings, check_video, shot_timing
 from core.jsonutil import read_json, write_json
 
 STAGE = "video"
@@ -42,7 +42,7 @@ class VideoWorker:
             self.runner.close()
             self.runner = None
 
-    def render(self, job, shot: dict, style: str = "") -> dict:
+    def render(self, job, shot: dict, style: str = "", film_prompt: str = "") -> dict:
         """Render one shot's clip from its proxy and reference."""
         idx = shot["idx"]
         out = job.shot_dir(idx)
@@ -57,7 +57,7 @@ class VideoWorker:
         if not reference.is_file():
             raise FileNotFoundError(f"shot {idx} has no reference.png; run the references stage first")
 
-        prompt = prompt_for(shot, style)
+        prompt = prompt_for(shot, style, film_prompt)
         attempts = self.settings.clip_retries + 1
         last: Exception | None = None
         for attempt in range(1, attempts + 1):
@@ -67,15 +67,31 @@ class VideoWorker:
             try:
                 result = video.generate(self.settings, proxy=proxy, reference=reference,
                                         prompt=prompt, output=clip, seed=seed, runner=self.runner)
+            except video.RetryableError as exc:
+                # A billed task is in flight or unrecoverable-but-alive: resuming it
+                # costs nothing, so wait instead of paying for a new render.
+                last = exc
+                self.report(f"[video] shot {idx:03d}: {type(exc).__name__}: {exc}; resuming the "
+                            f"same task (no new render)")
+                continue
+            except video.TaskFailedError as exc:
+                # The provider itself reported the render failed; only here is a new
+                # task justified, and the stale id must not be resumed.
+                last = exc
+                self.report(f"[video] shot {idx:03d}: the provider reported a failed render: {exc}")
+                clip.with_suffix(".task.json").unlink(missing_ok=True)
+                clip.unlink(missing_ok=True)
+                continue
             except (RuntimeError, ValueError, TimeoutError) as exc:
                 last = exc
                 self.report(f"[video] shot {idx:03d}: {type(exc).__name__}: {exc}")
                 clip.unlink(missing_ok=True)
                 continue
-            check_video(clip)  # a clip that drifted in length would break the join
+            check_video(clip, frames=shot_timing(self.settings.shot_seconds).frames)  # length drift breaks the join
             record = {"idx": idx, "clip": str(clip), "backend": result.backend,
                       "degraded": result.degraded, "detail": result.detail,
-                      "frames": FRAMES, "fps": FPS, "seconds": DURATION,
+                      "frames": shot_timing(self.settings.shot_seconds).frames, "fps": FPS,
+                      "seconds": shot_timing(self.settings.shot_seconds).duration,
                       "prompt": prompt, "seed": seed, "attempts": attempt}
             write_json(out / "video.json", record)
             ffmpeg.contact_sheet(clip, out / "video_preview.png")
@@ -85,13 +101,41 @@ class VideoWorker:
         raise RuntimeError(f"shot {idx:03d} failed after {attempts} attempts: {last}")
 
 
-def prompt_for(shot: dict, style: str = "") -> str:
-    """The text the video model reads: what happens, how it looks, and what it must not change."""
-    lines = [shot["motionDesc"].strip()]
+SHOT_SIZE_NAMES = {"extreme_wide": "extreme wide", "wide": "wide", "full": "full",
+                   "medium": "medium", "medium_close": "medium close", "close_up": "close-up",
+                   "extreme_close_up": "extreme close-up", "over_the_shoulder": "over-the-shoulder"}
+CAMERA_MOVE_NAMES = {"static": "static", "dolly_in": "dolly in", "dolly_out": "dolly out",
+                     "pan": "pan", "tilt": "tilt", "track": "tracking", "arc": "arc",
+                     "crane": "crane", "handheld": "handheld"}
+
+
+def prompt_for(shot: dict, style: str = "", film_prompt: str = "") -> str:
+    """The text the video model reads: the film's own description, this shot's grammar,
+    then each two-second beat with its time codes, then sound and the fixed conditions."""
+    lines: list[str] = []
+    if film_prompt:
+        lines.append(film_prompt.strip())
     if style:
         lines.append(f"Visual style: {style}")
     if shot.get("timeOfDay") or shot.get("locationState"):
         lines.append("Setting: " + "; ".join(p for p in (shot.get("timeOfDay"), shot.get("locationState")) if p))
+    size = SHOT_SIZE_NAMES.get(shot.get("shotSize", ""), shot.get("shotSize", ""))
+    move = CAMERA_MOVE_NAMES.get(shot.get("cameraMove", ""), shot.get("cameraMove", ""))
+    grammar = f"Shot: {size}; camera: {move}"
+    if shot.get("lens"):
+        grammar += f"; {shot['lens']}mm"
+    if shot.get("cameraNote"):
+        grammar += f" — {shot['cameraNote']}"
+    lines.append(grammar)
+    beats = shot.get("beats") or []
+    if beats:
+        for beat in beats:
+            text = f"{beat['t0']:.2f}-{beat['t1']:.2f}s: {beat['action']}"
+            if beat.get("camera"):
+                text += f" (camera: {beat['camera']})"
+            lines.append(text)
+    elif shot.get("motionDesc"):
+        lines.append(shot["motionDesc"].strip())
     if shot.get("audioDesc"):
         lines.append(f"Audio: {shot['audioDesc']}")
     if shot.get("dialogue"):
@@ -132,7 +176,8 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                 failed.append(shot["idx"])
                 continue
             try:
-                records.append(worker.render(job, shot, style))
+                records.append(worker.render(job, shot, style,
+                                            getattr(shot_list, "film_prompt", "")))
             except Exception as exc:
                 report(f"[video] shot {shot['idx']:03d} failed: {type(exc).__name__}: {exc}")
                 failed.append(shot["idx"])
@@ -166,8 +211,9 @@ def assemble(job, shot_list, *, partial: bool = False, report: Callable[[str], N
     report(f"[final] joining {len(clips)} of {len(shot_list.shots)} clips")
     final = ffmpeg.concat(clips, job.final_video_path, report=report)
     ffmpeg.contact_sheet(final, job.final_dir / "final.png", count=8)
-    job.mark("final", clips=len(clips), total=len(shot_list.shots), frames=len(clips) * FRAMES,
-             seconds=round(len(clips) * DURATION, 3), path=str(final))
+    timing = shot_timing(int((job.params or {}).get("shot_seconds") or DEFAULT_SHOT_SECONDS))
+    job.mark("final", clips=len(clips), total=len(shot_list.shots), frames=len(clips) * timing.frames,
+             seconds=round(len(clips) * timing.duration, 3), path=str(final))
     return final
 
 

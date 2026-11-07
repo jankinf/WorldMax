@@ -36,12 +36,35 @@ FFPROBE = os.environ.get("WORLDMAX_FFPROBE") or "ffprobe"
 # model inside its trained length is why a shot is an even number of windows.
 WIDTH, HEIGHT, FPS = 960, 544, 24
 CLIP_FRAMES = 121            # what MiniMax-H3 renders in one pass
-WINDOWS = 2                  # clips per shot
+WINDOWS = 2                  # clips per shot (default)
 FRAMES = CLIP_FRAMES * WINDOWS
 DURATION = FRAMES / FPS
 CLIP_SECONDS = CLIP_FRAMES / FPS
 STEPS, KEEP_STEPS, SEED = 20, 5, 42
 REFERENCE_SIZE = (1536, 864)
+
+# A shot is an integer number of model windows. The user picks 5, 10 or 15 s;
+# 5 s is one pass, 10 s two, 15 s three (the real durations are 5.042/10.083/15.125 s).
+SHOT_SECONDS_CHOICES = (5, 10, 15)
+DEFAULT_SHOT_SECONDS = 10
+
+
+@dataclass(frozen=True, slots=True)
+class Timing:
+    """How many model windows one shot of this job has."""
+    seconds: int
+    windows: int
+    frames: int
+    duration: float
+
+
+def shot_timing(seconds: int | None = None) -> Timing:
+    seconds = int(seconds or DEFAULT_SHOT_SECONDS)
+    if seconds not in SHOT_SECONDS_CHOICES:
+        raise ValueError(f"shot length must be one of {SHOT_SECONDS_CHOICES} seconds, got {seconds}")
+    windows = max(1, round(seconds / CLIP_SECONDS))
+    frames = CLIP_FRAMES * windows
+    return Timing(seconds=seconds, windows=windows, frames=frames, duration=frames / FPS)
 
 # --------------------------------------------------------------------------- defaults
 DEFAULT_BASE_URL = "https://geekai.co/api/v1"
@@ -70,11 +93,18 @@ class Settings:
     video_backend: str = "local"
     video_base_url: str = ""
     video_api_key: str = ""
+    # Gateway backend: "reference" sends the proxy video (motion carried, needs a
+    # model that accepts a reference video, e.g. wan3.0-video-prime); "keyframes"
+    # sends only the first/last photoreal frames.
+    video_reference: str = "reference"
+    video_resolution: str = "720P"
     model_root: Path = ROOT / "models/MiniMax-H3-ref2va"
     text_device: str = "cuda:1"
     generation_device: str = "cuda:0"
     keep_steps: int = KEEP_STEPS
     seed: int = SEED
+    # Length of one shot in seconds: 5, 10 or 15 (one, two or three H3 windows).
+    shot_seconds: int = DEFAULT_SHOT_SECONDS
 
     # Coding agent: the `copilot` CLI with a BYOK provider pointing at the gateway.
     coder_provider_wire_api: str = "responses"
@@ -104,8 +134,14 @@ class Settings:
         if not settings.model_root.is_absolute():
             settings.model_root = ROOT / settings.model_root
         for name in ("keep_steps", "seed", "coding_timeout", "coder_repairs", "clip_retries",
-                     "image_workers"):
+                     "image_workers", "shot_seconds"):
             setattr(settings, name, int(getattr(settings, name)))
+        if settings.shot_seconds not in SHOT_SECONDS_CHOICES:
+            raise ConfigError(f"shot_seconds must be one of {SHOT_SECONDS_CHOICES}, "
+                              f"got {settings.shot_seconds!r}")
+        if settings.video_reference not in ("reference", "keyframes"):
+            raise ConfigError("video_reference must be 'reference' or 'keyframes', "
+                              f"got {settings.video_reference!r}")
         if settings.video_backend not in ("local", "api"):
             raise ConfigError(f"video_backend must be 'local' or 'api', got {settings.video_backend!r}")
         return settings

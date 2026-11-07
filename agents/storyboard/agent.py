@@ -1,4 +1,8 @@
-"""The storyboard agent: screenplay + the world's map in, a fixed-length shot list out."""
+"""The storyboard agent: screenplay in, a shot list with two-second beats out.
+
+The world does not exist yet when this runs: the shot list describes places by
+name and positions in prose, and the world coder builds the world from it.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,7 @@ from .prompts import messages, repair
 STAGE = "storyboard"
 
 
-def plan(settings: Settings, chain, screenplay, world: dict, *, target_shots: int,
+def plan(settings: Settings, chain, screenplay, *, target_shots: int, shot_seconds: int,
          report: Callable[[str], None] = print) -> ShotList:
     beats = len(chain.plots)
     if target_shots < beats:
@@ -22,19 +26,23 @@ def plan(settings: Settings, chain, screenplay, world: dict, *, target_shots: in
     tolerance = max(2, target_shots // 5)
 
     def accept(payload: dict) -> ShotList:
-        shots = validate(payload, chain, world)
+        shots = validate(payload, chain, shot_seconds)
         if abs(shots.count - target_shots) > tolerance:
             raise ValueError(f"{shots.count} shots; the target is {target_shots} (±{tolerance})")
         return shots
 
-    report(f"[storyboard] planning ~{target_shots} shots for {beats} beats with {settings.text_model}")
-    return chat_json(settings, messages(chain, screenplay, world, target_shots=target_shots), accept,
-                     attempts=3, repair=repair,
+    report(f"[storyboard] planning ~{target_shots} shots of {shot_seconds}s "
+           f"for {beats} beats with {settings.text_model}")
+    return chat_json(settings, messages(chain, screenplay, target_shots=target_shots,
+                                        shot_seconds=shot_seconds),
+                     accept, attempts=3, repair=repair,
                      on_attempt=lambda attempt, note: report(f"[storyboard] {note}"))
 
 
-def run(job, chain, screenplay, world: dict, *, target_shots: int = 16, settings: Settings | None = None,
+def run(job, chain, screenplay, *, target_shots: int = 16, settings: Settings | None = None,
         report: Callable[[str], None] = print) -> ShotList:
+    settings = settings or Settings.load()
+    shot_seconds = int(settings.shot_seconds)
     if job.shots_path.is_file():
         # Reuse the plan, but mark the stage: a crash between writing the file and
         # marking it must not leave the stage looking unfinished forever.
@@ -43,8 +51,8 @@ def run(job, chain, screenplay, world: dict, *, target_shots: int = 16, settings
         job.mark(STAGE, shots=shots.count, seconds=round(shots.seconds, 3),
                  target=target_shots, kept=True)
         return shots
-    settings = settings or Settings.load()
-    shots = plan(settings, chain, screenplay, world, target_shots=target_shots, report=report)
+    shots = plan(settings, chain, screenplay, target_shots=target_shots,
+                 shot_seconds=shot_seconds, report=report)
     write_json(job.shots_path, shots.to_dict())
     for warning in shots.warnings:
         report(f"[storyboard] note: {warning}")

@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 import {Download, ExternalLink, Play, ScrollText, Film, MapPin, Users} from 'lucide-react';
 import {artifactUrl} from './api';
 import {AssetDialog, type AssetTarget} from './AssetDialog';
@@ -226,40 +226,99 @@ function StoryboardView({job, catalog, onSaved}: {
 }) {
   const [editing, setEditing] = useState(false);
   const shots = job.shots;
-  if (!shots || shots.length === 0) return <Empty>分镜还没有做（世界建好之后才会做）。</Empty>;
+  if (!shots || shots.length === 0) return <Empty>分镜还没有做。</Empty>;
   if (editing) {
     return <StoryboardEditor key={job.id} job={job} catalog={catalog}
       onSaved={(result, message) => { setEditing(false); onSaved(result, message); }}
       onCancel={() => setEditing(false)} />;
   }
+  const timing = job.shotTiming;
+  const beatSlots = Math.max(timing?.beats || 0, ...shots.map((shot) => (shot.beats || []).length), 1);
+  const beatHeaders = Array.from({length: beatSlots}, (_, index) => {
+    const first = shots.find((shot) => (shot.beats || [])[index])?.beats?.[index];
+    return first ? `${first.t0.toFixed(0)}–${first.t1.toFixed(0)}s` : `第 ${index + 1} 拍`;
+  });
+  const plotRows = shots.reduce<{plotId: number; location: string; start: number; count: number}[]>(
+    (rows, shot, index) => {
+      const last = rows[rows.length - 1];
+      if (last && last.plotId === shot.plotId && last.location === shot.location) last.count += 1;
+      else rows.push({plotId: shot.plotId, location: shot.location, start: index, count: 1});
+      return rows;
+    }, []);
   return (
     <div className="artifact-stack">
       <header className="artifact-head">
-        <div><h2>分镜</h2><p>{shots.length} 个镜头 · 每个 {shots[0] ? '5.04' : ''} 秒 · 共约 {Math.round(shots.length * 5.0416)} 秒</p></div>
+        <div>
+          <h2>分镜</h2>
+          <p>
+            {shots.length} 个镜头 · 每镜 {timing ? timing.seconds.toFixed(2) : '—'} 秒
+            （{timing?.requested ? `${timing.requested} 秒档，` : ''}{timing?.beats || 0} 拍/镜）
+            · 共约 {timing ? Math.round(shots.length * timing.seconds) : '—'} 秒
+          </p>
+        </div>
         <div className="artifact-actions">
-          <EditButton onClick={() => setEditing(true)} disabled={job.running || !job.world} />
+          <EditButton onClick={() => setEditing(true)} disabled={job.running} />
         </div>
       </header>
-      <table className="shot-table">
-        <thead><tr><th>#</th><th>情节</th><th>景别 / 运镜</th><th>机位</th><th>画面</th></tr></thead>
-        <tbody>
-          {shots.map((shot) => (
-            <tr key={shot.idx}>
-              <td>{shot.idx}</td>
-              <td>{shot.plotId} · {shot.location}</td>
-              <td>{shot.shotSize}<br /><small>{shot.cameraMove}</small></td>
-              <td>{shot.cameraPreset}<br /><small>{shot.continuesPrevious ? '延续上一镜' : '新机位'}</small></td>
-              <td>
-                <p>{shot.ffDesc}</p>
-                <p className="muted">{shot.motionDesc}</p>
-                {(shot.cast.length > 0 || shot.props.length > 0) && (
-                  <small>人物：{shot.cast.join('、') || '无'}{shot.props.length ? ` · 道具：${shot.props.join('、')}` : ''}</small>
-                )}
-              </td>
+      <div className="shot-plan-wrap">
+        <table className="shot-plan">
+          <thead>
+            <tr>
+              <th rowSpan={2}>#</th>
+              <th rowSpan={2}>情节 / 地点</th>
+              <th rowSpan={2}>景别 · 运镜 · 焦距</th>
+              <th colSpan={beatSlots}>逐拍动作（每拍约 2 秒）</th>
+              <th rowSpan={2}>人物 / 道具</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+            <tr>{beatHeaders.map((label, index) => <th key={index} className="beat-slot">{label}</th>)}</tr>
+          </thead>
+          <tbody>
+            {plotRows.map((row) => (
+              <Fragment key={`${row.plotId}-${row.location}-${row.start}`}>
+                {shots.slice(row.start, row.start + row.count).map((shot, offset) => {
+                  const beatCells = Array.from({length: beatSlots}, (_, index) => (shot.beats || [])[index]);
+                  const rowSpan = row.count;
+                  return (
+                    <tr key={shot.idx} className={offset === 0 ? 'plot-start' : undefined}>
+                      <td className="idx-cell">{shot.idx + 1}</td>
+                      {offset === 0 && (
+                        <td rowSpan={rowSpan} className="plot-cell">
+                          <b>情节 {row.plotId}</b>
+                          <span>{row.location}</span>
+                          <small>{row.count} 镜</small>
+                        </td>
+                      )}
+                      <td className="shot-grammar">
+                        <b>{shot.shotSize}</b>
+                        <span>{shot.cameraMove}{shot.lens ? ` · ${shot.lens}mm` : ''}</span>
+                        {shot.cameraNote && <small>{shot.cameraNote}</small>}
+                      </td>
+                      {beatCells.map((beat, index) => (
+                        <td key={index} className="beat-cell">
+                          {beat ? (
+                            <>
+                              <p>{beat.action}</p>
+                              {beat.camera && <small>相机：{beat.camera}</small>}
+                            </>
+                          ) : <span className="muted">—</span>}
+                        </td>
+                      ))}
+                      <td className="cast-cell">
+                        <small>人物：{shot.cast.join('、') || '无'}</small>
+                        {shot.props.length > 0 && <small>道具：{shot.props.join('、')}</small>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <details className="history">
+        <summary>首帧描述（{shots.length}）</summary>
+        <ul>{shots.map((shot) => <li key={shot.idx}>镜头 {shot.idx + 1}：{shot.ffDesc}</li>)}</ul>
+      </details>
     </div>
   );
 }
@@ -440,14 +499,16 @@ function ShotsView({job, onRequestRebuild}: {
           </div>
           <dl className="shot-fields">
             <div><dt>首帧</dt><dd>{current.ffDesc}</dd></div>
-            <div><dt>运动</dt><dd>{current.motionDesc}</dd></div>
+            <div><dt>机位</dt><dd>{[current.shotSize, current.cameraMove, current.lens ? `${current.lens}mm` : '',
+              current.cameraNote].filter(Boolean).join(' · ')}</dd></div>
+            {(current.beats || []).length > 0 && (
+              <div><dt>逐拍</dt><dd>{(current.beats || []).map((beat) =>
+                `${beat.t0.toFixed(2)}–${beat.t1.toFixed(2)}s ${beat.action}`).join('；')}</dd></div>
+            )}
             {current.dialogue.length > 0 && (
               <div><dt>台词</dt><dd>{current.dialogue.map((line) => `${line.character}：${line.line}`).join(' / ')}</dd></div>
             )}
             <div><dt>人物</dt><dd>{current.cast.join('、') || '无'}</dd></div>
-            {Object.entries(current.marks || {}).length > 0 && (
-              <div><dt>站位</dt><dd>{Object.entries(current.marks).map(([name, mark]) => `${name} → ${mark}`).join('，')}</dd></div>
-            )}
           </dl>
         </div>
       )}

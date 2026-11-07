@@ -1,62 +1,67 @@
-"""Prompts for the shot list, written against the world's own map."""
+"""Prompts for the shot list, written from the script before any world exists."""
 
 from __future__ import annotations
 
 import json
 
-from core.config import DURATION
+from core.config import shot_timing
 
-from .models import CAMERA_MOVES, CUSTOM_CAMERA, MAX_LINE_LENGTH, MAX_LINES_PER_SHOT, MAX_SHOTS_PER_PLOT, SHOT_SIZES
+from .models import (CAMERA_MOVES, MAX_LINE_LENGTH, MAX_LINES_PER_SHOT, MAX_SHOTS_PER_PLOT,
+                     MIN_BEAT_SECONDS, SHOT_SIZES, beat_count)
 
-SYSTEM = f"""你是一位电影分镜师，负责把剧本切成固定长度的镜头。
+SYSTEM = """你是一位电影分镜师，负责把剧本切成镜头，并把每个镜头拆成约两秒一拍。
 
-【硬约束：每个镜头正好 {DURATION:.2f} 秒，首尾相接】
-视频模型每段长度固定，所以镜头数就是片长。你不写时间码，程序按顺序自动累加。
-每个情节 1 到 {MAX_SHOTS_PER_PLOT} 个镜头，镜头顺序跟着情节走，不能跳过或回到前面的情节。
+【镜头长度由程序给定，你不写时间码】
+每个镜头的秒数固定（见用户消息），镜头数就是片长。每镜内部按约 2 秒一拍拆分，
+拍数的目标值也由用户消息给出。t0/t1 从 0 开始，首尾相接，最后一拍到该镜结束。
 
-【这个世界已经建好了，你在它里面取景】
-每个场景都已经是一个三维空间，给你的是它的「地图」：
-- marks：可以站人的点位（门口、桌边、窗前），用 id 指代；
-- cameras：已经摆好的机位（establishing 是全景机位），每个有位置、朝向和视角。
-所以：
-- cameraPreset 填这一镜开始时用的机位 id；只有现有机位都拍不出你要的角度时才写 "{CUSTOM_CAMERA}"，
-  并在 ffDesc 里把机位写清楚（在哪、朝哪、多高）；
-- marks 写这一镜里每个可见角色站在哪个点位上（运动镜头写起始点位，终点写进 motionDesc）；
-- 同一个情节里尽量复用同一机位（camIdx 相同表示同一机位的延续），只有景别或角度明显不同时才换。
-  同一机位、同一情节的相邻两镜会被当成「同一时刻的延续」来拍。
+【分镜必须具体】
+proxy 只承载需要“算准”的量（米、秒、角度可以概括），其余一切都要写清楚：
+- 每一拍里，每个角色在做什么、朝哪、身体姿态如何；
+- 从画面的哪一侧走到哪一侧、走近还是走远、从第几秒开始动、第几秒停；
+- 和谁交错、谁在前、各自停在哪里；
+- 道具怎么被拿起、换手、放下或掉落；
+- 相机这一拍怎么动（推、拉、摇、移、跟、环绕），以及景别变化。
+反例（不合格）："两人对视。" "他走过去。"
+正例（合格）："老周从柜台后向左走两步，在第 2 秒停住并转身面向门口，右臂抬起指向门外；
+小林从右侧入画，走到他身前 0.8 米处停下，两人正面相对。"
 
-【每一镜写什么】
-- ffDesc：第一帧的静态快照：景别、机位、构图、每个角色的位置/朝向/姿态、光线。不写进行中的动作。
-- motionDesc：这 {DURATION:.2f} 秒里发生的一切：镜头运动（推拉摇移跟）和画面内运动（谁走到哪、转向谁、拿起什么）。
-  一个镜头放得下一到两个清楚的动作，不要塞进一整场戏。
-- 景别和运镜要服务戏：交代空间用远景，情绪用近景/特写，对峙用过肩。避免连续多个相同景别。
+【全片总体描述 filmPrompt】
+写一段覆盖全片的说明：题材与风格、主要角色的外观与服装、反复出现的场景、全片必须保持的约束
+（例如同一角色不得换装、同一个地点的布局不得改变、画面不出现文字）。这段话会放在每一镜的
+视频提示词最前面，所以要写全，但不要重复逐镜动作。
+
+【景别与运镜】
+景别可选：SHOT_SIZES；运镜可选：CAMERA_MOVES。镜头语言要服务叙事：交代空间用远景，
+情绪用近景，追逐用跟拍，对峙用过肩。避免连续多个相同景别。
+cameraNote 用一两句话说明机位：在哪、朝哪、多高、镜头焦距。
 
 【不新增剧情】
-cast 只能取该情节的 involvedCharacters；props 只能取该情节的 keyProps；不发明事件。
+cast 只能取该情节的 involvedCharacters；props 只能取该情节的 keyProps；不发明事件或角色。
 
 【对白】
-每镜最多 {MAX_LINES_PER_SHOT} 句，每句不超过 {MAX_LINE_LENGTH} 字，说话人必须在 cast 里；
-优先使用剧本里的原台词；一句台词放在说话人看得见的镜头里。
-
-shotSize 可选：{", ".join(SHOT_SIZES)}
-cameraMove 可选：{", ".join(CAMERA_MOVES)}"""
+每镜最多 MAX_LINES 句，每句不超过 MAX_LINE 字，说话人必须在 cast 里；优先使用剧本原台词。"""
 
 CONTRACT = """
 请只输出一个 JSON 对象，不要用 Markdown 代码块包裹：
 
 {
+  "filmPrompt": "全片总体描述",
   "shots": [
     {
       "idx": 0,
       "plotId": 1,
-      "camIdx": 0,
-      "cameraPreset": "establishing",
+      "location": "地点名（必须来自剧本地点表）",
       "shotSize": "wide",
-      "cameraMove": "dolly_in",
-      "ffDesc": "第一帧的静态快照",
-      "motionDesc": "这 SHOT_SECONDS 秒内的镜头运动与画面内运动",
+      "cameraMove": "track",
+      "lens": 35,
+      "cameraNote": "机位在哪、朝哪、多高",
+      "ffDesc": "第 0 帧的静态构图：景别、构图、每个角色的位置/朝向/姿态、光线",
+      "beats": [
+        {"t0": 0.0, "t1": 2.0, "action": "这一拍里谁做了什么、走到哪里、何时起步/停下", "camera": "这一拍的相机运动"},
+        {"t0": 2.0, "t1": 4.0, "action": "...", "camera": "..."}
+      ],
       "cast": ["可见的角色名"],
-      "marks": {"角色名": "点位 id"},
       "props": ["可见的关键道具名"],
       "dialogue": [{"character": "角色名", "line": "台词"}],
       "audioDesc": "环境声、音效与台词的声音描述"
@@ -64,20 +69,23 @@ CONTRACT = """
   ]
 }
 
-idx 从 0 连续；plotId 只前进不跳过；cameraPreset 只能是该场景的机位 id 或 "custom"；
-marks 的点位只能是该场景的 marks；cast / props / 说话人都在该情节设定之内。"""
+idx 从 0 连续；plotId 只前进不跳过；每个情节至少一镜、最多 MAX_SHOTS 镜；
+每镜的 beats 首尾相接、覆盖整镜；cast / props / 说话人都在该情节设定之内。"""
 
 
-def _place(row: dict) -> dict:
-    return {
-        "name": row.get("name"),
-        "marks": [{"id": m.get("id"), "note": m.get("note", "")} for m in row.get("marks", [])],
-        "cameras": [{"id": c.get("id"), "fov": c.get("fov"), "note": c.get("note", "")} for c in row.get("cameras", [])],
-    }
+def system() -> str:
+    return (SYSTEM.replace("SHOT_SIZES", "、".join(SHOT_SIZES))
+            .replace("CAMERA_MOVES", "、".join(CAMERA_MOVES))
+            .replace("MAX_LINES", str(MAX_LINES_PER_SHOT))
+            .replace("MAX_LINE", str(MAX_LINE_LENGTH)))
 
 
-def messages(chain, screenplay, world: dict, *, target_shots: int) -> list[dict]:
-    places = {row["name"]: _place(row) for row in world.get("locations", [])}
+def contract() -> str:
+    return CONTRACT.replace("MAX_SHOTS", str(MAX_SHOTS_PER_PLOT))
+
+
+def messages(chain, screenplay, *, target_shots: int, shot_seconds: int) -> list[dict]:
+    timing = shot_timing(shot_seconds)
     beats = []
     for plot in chain.plots:
         scene = screenplay.scene(plot["plotId"])
@@ -90,17 +98,19 @@ def messages(chain, screenplay, world: dict, *, target_shots: int) -> list[dict]
             f"视觉高点：{plot.get('visualBeat', '')}\n"
             f"梗概：{scene['synopsis']}\n动作：{scene['actionBlock']}\n台词：{lines}"
         )
-    used = {plot["location"] for plot in chain.plots}
+    per_shot = beat_count(timing.duration)
     return [
-        {"role": "system", "content": SYSTEM},
+        {"role": "system", "content": system()},
         {"role": "user", "content": "\n\n".join([
             f"【片名】{chain.title}｜{chain.script['logline']}",
-            f"【目标镜头数】{target_shots} 个（每个 {DURATION:.2f} 秒，全片约 {round(target_shots * DURATION)} 秒），"
-            f"共 {len(chain.plots)} 个情节；情绪越强的情节可以分配越多镜头。",
-            "【场景地图】\n" + json.dumps([places[name] for name in places if name in used],
-                                       ensure_ascii=False, indent=2),
+            f"【目标镜头数】{target_shots} 个；每个镜头 {timing.seconds} 秒"
+            f"（实际 {timing.duration:.2f} 秒，{timing.windows} 个模型窗口），"
+            f"全片约 {round(target_shots * timing.duration)} 秒；共 {len(chain.plots)} 个情节。",
+            f"【每镜拍数】每镜约 {per_shot} 拍，每拍约 {timing.duration / per_shot:.2f} 秒；"
+            f"拍数可以在 {per_shot - 1} 到 {per_shot + 1} 之间，每拍不短于 {MIN_BEAT_SECONDS} 秒。",
+            f"【地点表】{'、'.join(row['name'] for row in chain.locations)}",
             "【情节与剧本】\n" + "\n\n".join(beats),
-            CONTRACT.replace("SHOT_SECONDS", f"{DURATION:.2f}"),
+            contract(),
         ])},
     ]
 
@@ -109,10 +119,10 @@ def repair(error: Exception) -> str:
     return (
         "你上一次输出的镜头表没有通过校验。\n"
         f"校验错误：{error}\n\n"
-        "请重写完整 JSON：idx 从 0 连续；plotId 只前进、不跳过、每个情节都有镜头且不超过上限；"
-        "cameraPreset 只取该场景机位 id 或 \"custom\"；marks 只取该场景点位；"
+        "请重写完整 JSON：filmPrompt 必填；idx 从 0 连续；plotId 只前进、不跳过、每个情节都有镜头"
+        "且不超过上限；location 取地点表；beats 从 0 开始首尾相接、覆盖整镜、每拍约 2 秒；"
         "cast / props / 说话人都在该情节设定之内；shotSize / cameraMove 用给定枚举。只输出 JSON。"
     )
 
 
-__all__ = ["CONTRACT", "SYSTEM", "messages", "repair"]
+__all__ = ["CONTRACT", "SYSTEM", "contract", "messages", "repair", "system"]

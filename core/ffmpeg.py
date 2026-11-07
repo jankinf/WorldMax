@@ -75,6 +75,22 @@ def _signature(path: Path) -> dict:
             "frames": int(stream.get("nb_read_frames") or 0)}
 
 
+def keep_frames(clip: str | Path, output: str | Path, frames: int) -> Path:
+    """The first ``frames`` frames of ``clip``, video re-encoded and audio kept."""
+    clip, output = Path(clip), Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    stream = next(s for s in probe(clip)["streams"] if s["codec_type"] == "video")
+    audio = any(s["codec_type"] == "audio" for s in probe(clip)["streams"])
+    command = [FFMPEG, "-v", "error", "-y", "-i", str(clip), "-map", "0:v:0"]
+    if audio:
+        command += ["-map", "0:a:0", "-c:a", "copy"]
+    command += ["-frames:v", str(frames), "-c:v", "libx264", "-crf", "12",
+                "-pix_fmt", "yuv420p", str(output)]
+    _run(command, what=f"keeping the first {frames} frames")
+    check_video(output, frames=frames)
+    return output
+
+
 def slice_frames(clip: str | Path, output: str | Path, start: int, count: int) -> Path:
     """Frames ``[start, start+count)`` of ``clip`` as a standalone clip at the same rate."""
     output = Path(output)
@@ -115,6 +131,20 @@ def uniform(clip: str | Path, output: str | Path, *, frames: int | None = None) 
         "-c:a", "aac", "-ar", str(AUDIO_RATE), "-ac", str(AUDIO_CHANNELS), str(output),
     ]
     _run(command, what="clip normalisation")
+    got = int(next(s for s in probe(output)["streams"] if s["codec_type"] == "video")
+              .get("nb_read_frames") or 0)
+    if 0 < got < frames:
+        # A gateway clip often comes back a couple of frames short of the contract
+        # (240 for a 10 s request at 24 fps). Hold its last frame for the missing
+        # ones: a padded tail is invisible, a wrong frame count breaks the join.
+        # Done as a second pass on the encoded file, so no filter-graph timing is
+        # involved (tpad inside the first pass silently shortened the clip).
+        padded = output.with_suffix(".pad.mp4")
+        _run([FFMPEG, "-v", "error", "-y", "-i", str(output),
+              "-vf", f"tpad=stop_mode=clone:stop={frames - got}",
+              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy", str(padded)],
+             what="padding the tail")
+        padded.replace(output)
     check_video(output, frames=frames, audio=True)
     return output
 
@@ -186,5 +216,5 @@ def major_version() -> int:
     return int(match.group(1)) if match else 0
 
 
-__all__ = ["available", "check_video", "concat", "contact_sheet", "first_frame", "last_frame",
+__all__ = ["available", "check_video", "concat", "contact_sheet", "first_frame", "keep_frames", "last_frame",
            "probe", "slice_frames", "uniform"]

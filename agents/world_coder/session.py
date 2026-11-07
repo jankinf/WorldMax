@@ -58,6 +58,11 @@ def install_agent(work: Path, settings: Settings) -> Path:
         destination = work / ".github" / "skills" / source.parent.name / "SKILL.md"
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    tools = here / "tools"
+    for source in sorted(tools.glob("*.py")):
+        destination = work / "tools" / source.name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
     return target
 
 

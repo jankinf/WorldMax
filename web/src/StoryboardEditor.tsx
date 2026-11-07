@@ -21,10 +21,9 @@ export function StoryboardEditor({job, catalog, onSaved, onCancel}: Props) {
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!job.shots || !job.chain || !job.world) return null;
+  if (!job.shots || !job.chain) return null;
 
   const plotFor = (plotId: number) => job.chain!.plots.find((plot) => plot.plotId === plotId);
-  const placeFor = (plotId: number) => job.world!.locations.find((row) => row.name === plotFor(plotId)?.location);
 
   const setShot = (index: number, patch: Partial<DraftShot>) =>
     setDraft((current) => current.map((shot, i) => i === index ? {...shot, ...patch} : shot));
@@ -61,24 +60,19 @@ export function StoryboardEditor({job, catalog, onSaved, onCancel}: Props) {
       <header className="artifact-head">
         <div>
           <h2>编辑分镜</h2>
-          <p>每个镜头必须落在所属情节的场景里；机位和站位只能取世界里已有的 id。保存后按提示重做受影响镜头。</p>
+          <p>每个镜头按约两秒一拍写清动作与相机；保存后按提示重做受影响镜头。</p>
         </div>
       </header>
       {draft.map((shot, index) => {
         const plot = plotFor(shot.plotId);
-        const place = placeFor(shot.plotId);
         const castOptions = plot?.involvedCharacters || [];
         const propOptions = plot?.keyProps || [];
-        const cameras = (place?.cameras || []).map((camera) => ({value: camera.id, label: `${camera.id}${camera.note ? ` · ${camera.note}` : ''}`}));
-        if (!cameras.some((camera) => camera.value === shot.cameraPreset)) cameras.push({value: shot.cameraPreset, label: shot.cameraPreset});
-        const marks = (place?.marks || []).map((mark) => ({value: mark.id, label: `${mark.id}${mark.note ? ` · ${mark.note}` : ''}`}));
-        const setMark = (name: string, mark: string) => setShot(index, {marks: {...(shot.marks || {}), [name]: mark}});
         return (
           <section className="edit-card shot-edit-card" key={index}>
             <header className="shot-edit-head">
               <b>镜头 {index + 1}</b>
               <Select value={String(shot.plotId)} options={job.chain!.plots.map((item) => ({value: String(item.plotId), label: `情节 ${item.plotId} · ${item.title}`}))}
-                onChange={(value) => setShot(index, {plotId: Number(value), cast: [], props: [], marks: {}, dialogue: []})} />
+                onChange={(value) => setShot(index, {plotId: Number(value), cast: [], props: [], dialogue: []})} />
               <span className="tag is-muted">{plot?.location || '—'}</span>
               <span className="tag is-muted">{plot?.timeOfDay || '单一光照'}</span>
               <div className="shot-edit-tools">
@@ -91,38 +85,34 @@ export function StoryboardEditor({job, catalog, onSaved, onCancel}: Props) {
             <div className="edit-grid">
               <Field label="景别"><Select value={shot.shotSize} options={catalog.shotSizes} onChange={(value) => setShot(index, {shotSize: value})} /></Field>
               <Field label="运镜"><Select value={shot.cameraMove} options={catalog.cameraMoves} onChange={(value) => setShot(index, {cameraMove: value})} /></Field>
-              <Field label="起始机位"><Select value={shot.cameraPreset} options={cameras} onChange={(value) => setShot(index, {cameraPreset: value})} /></Field>
-              <Field label="机位组" hint="相同编号 + 同一情节 = 延续上一镜"><TextInput type="number" value={shot.camIdx} onChange={(value) => setShot(index, {camIdx: Number(value) || 0})} /></Field>
+              <Field label="焦距 (mm)"><TextInput type="number" value={String(shot.lens ?? 35)} onChange={(value) => setShot(index, {lens: Number(value) || 35})} /></Field>
+              <Field label="机位说明" hint="在哪、朝哪、多高；运镜在这里写清"><TextInput value={shot.cameraNote || ''} onChange={(value) => setShot(index, {cameraNote: value})} /></Field>
             </div>
             <Field label="首帧画面" hint="第一帧的静态快照：景别、构图、站位、朝向、光线；不写进行中的动作">
               <TextArea value={shot.ffDesc} rows={3} onChange={(value) => setShot(index, {ffDesc: value})} />
             </Field>
-            <Field label="运动" hint="这 10 秒内的镜头运动与画面内运动">
-              <TextArea value={shot.motionDesc} rows={3} onChange={(value) => setShot(index, {motionDesc: value})} />
+            <Field label="逐拍动作" hint="约两秒一拍：t0–t1、动作、相机">
+              <div className="field-list">
+                {(shot.beats || []).map((beat, beatIndex) => (
+                  <div className="dialogue-row" key={beatIndex}>
+                    <span className="tag is-muted">{beat.t0.toFixed(2)}–{beat.t1.toFixed(2)}s</span>
+                    <TextArea value={beat.action} rows={2}
+                      onChange={(value) => setShot(index, {beats: (shot.beats || []).map((item, j) => j === beatIndex ? {...item, action: value} : item)})} />
+                    <TextInput value={beat.camera || ''}
+                      onChange={(value) => setShot(index, {beats: (shot.beats || []).map((item, j) => j === beatIndex ? {...item, camera: value} : item)})} />
+                  </div>
+                ))}
+              </div>
             </Field>
             <Field label="声音"><TextArea value={shot.audioDesc || ''} rows={2} onChange={(value) => setShot(index, {audioDesc: value})} /></Field>
             <Field label="出场角色"><ToggleChips options={castOptions} value={shot.cast || []}
               onChange={(value) => {
-                const fallback = marks[0]?.value || '';
-                const nextMarks = Object.fromEntries(Object.entries(shot.marks || {}).filter(([name]) => value.includes(name)));
-                for (const name of value) nextMarks[name] = nextMarks[name] || fallback;
                 setShot(index, {
                   cast: value,
-                  marks: nextMarks,
                   dialogue: (shot.dialogue || []).filter((line) => value.includes(line.character)),
                 });
               }} /></Field>
             <Field label="关键道具"><ToggleChips options={propOptions} value={shot.props || []} onChange={(value) => setShot(index, {props: value})} /></Field>
-            {(shot.cast || []).length > 0 && marks.length > 0 && (
-              <div className="edit-grid">
-                {(shot.cast || []).map((name) => (
-                  <Field key={name} label={`${name} 站位`}>
-                    <Select value={(shot.marks || {})[name] || marks[0]?.value || ''} options={marks}
-                      onChange={(value) => setMark(name, value)} />
-                  </Field>
-                ))}
-              </div>
-            )}
             <div className="shot-derived">
               <span>场景状态：{plot?.locationState || '常态'}</span>
               {Object.entries(plot?.propStates || {}).map(([name, state]) => <span key={name}>{name}：{state}</span>)}

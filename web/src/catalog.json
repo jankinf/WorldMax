@@ -23,8 +23,8 @@
   ],
   "stages": [
     {"key": "script", "label": "剧本", "agent": "script_writer", "desc": "情节链与剧本"},
-    {"key": "world", "label": "世界", "agent": "world_coder", "desc": "建出整部片子共用的三维世界"},
-    {"key": "storyboard", "label": "分镜", "agent": "storyboard", "desc": "在世界地图上切 5 秒镜头"},
+    {"key": "storyboard", "label": "分镜", "agent": "storyboard", "desc": "把片子切成镜头，每镜按约两秒一拍写细"},
+    {"key": "world", "label": "世界", "agent": "world_coder", "desc": "按分镜建出整部片子共用的三维世界"},
     {"key": "assets", "label": "资产库", "agent": "reference_assets", "desc": "从世界拍摄并重绘参考图"},
     {"key": "shots", "label": "镜头编排", "agent": "world_coder", "desc": "逐镜头在世界里排练出 proxy"},
     {"key": "references", "label": "参考帧", "agent": "reference_assets", "desc": "每个镜头的真实感首帧"},

@@ -77,11 +77,16 @@ def make_screenplay(chain) -> dict:
 
 
 def make_shots(chain) -> list[dict]:
+    beats = [{"t0": 0.0, "t1": 2.0, "action": "a", "camera": "c"},
+             {"t0": 2.0, "t1": 4.0, "action": "b", "camera": "c"},
+             {"t0": 4.0, "t1": 6.0, "action": "c", "camera": "c"},
+             {"t0": 6.0, "t1": 8.0, "action": "d", "camera": "c"},
+             {"t0": 8.0, "t1": 10.083333, "action": "e", "camera": "c"}]
     return [{
-        "idx": index, "plotId": plot["plotId"], "camIdx": 0, "cameraPreset": "establishing",
-        "shotSize": "wide", "cameraMove": "static", "ffDesc": "f", "motionDesc": "m",
-        "cast": list(plot["involvedCharacters"]), "marks": {plot["involvedCharacters"][0]: "door"},
-        "props": [], "dialogue": [], "audioDesc": "",
+        "idx": index, "plotId": plot["plotId"], "location": plot["location"],
+        "shotSize": "wide", "cameraMove": "static", "lens": 35, "cameraNote": "front",
+        "ffDesc": "f", "beats": [dict(b) for b in beats],
+        "cast": list(plot["involvedCharacters"]), "props": [], "dialogue": [], "audioDesc": "",
     } for index, plot in enumerate(chain.plots)]
 
 
@@ -91,7 +96,7 @@ def make_job(tmp: Path, name: str = "job") -> Job:
     write_json(job.plot_chain_path, chain.to_dict())
     write_json(job.screenplay_path, make_screenplay(chain))
     write_json(job.world_manifest_path, make_world(chain))
-    write_json(job.shots_path, {"shots": make_shots(chain)})
+    write_json(job.shots_path, {"filmPrompt": "fp", "shots": make_shots(chain)})
     for index in range(len(chain.plots)):
         job.shot_dir(index).mkdir(parents=True, exist_ok=True)
         (job.shot_dir(index) / "proxy.mp4").write_bytes(b"proxy")
@@ -152,7 +157,7 @@ def test_storyboard(tmp: Path) -> None:
     job = make_job(tmp, "storyboard")
     shots = read_json(job.shots_path)["shots"]
     shots[1]["ffDesc"] = "改过的首帧"
-    result = editor.save_storyboard(job, {"shots": shots})
+    result = editor.save_storyboard(job, {"filmPrompt": "fp", "shots": shots})
     assert result["affectedShots"] == [1]
     stored = read_json(job.shots_path)
     assert stored["shots"][1]["ffDesc"] == "改过的首帧"
@@ -161,7 +166,7 @@ def test_storyboard(tmp: Path) -> None:
 
     copy = dict(stored["shots"][1])
     shots = stored["shots"][:2] + [copy] + stored["shots"][2:]
-    result = editor.save_storyboard(job, {"shots": shots})
+    result = editor.save_storyboard(job, {"filmPrompt": "fp", "shots": shots})
     assert result["affectedShots"] == [2, 3]
     assert read_json(job.shots_path)["count"] == 4
     assert job.params["shots"] == 4
@@ -170,10 +175,10 @@ def test_storyboard(tmp: Path) -> None:
     # every remaining shot untouched — but the old final still contains it.
     stored = read_json(job.shots_path)
     shots = stored["shots"] + [dict(stored["shots"][-1])]
-    result = editor.save_storyboard(job, {"shots": shots})
+    result = editor.save_storyboard(job, {"filmPrompt": "fp", "shots": shots})
     assert result["affectedShots"] == [4]
     shots = read_json(job.shots_path)["shots"][:4]
-    result = editor.save_storyboard(job, {"shots": shots})
+    result = editor.save_storyboard(job, {"filmPrompt": "fp", "shots": shots})
     assert result["affectedShots"] == []
     assert "final" in job.stale
 

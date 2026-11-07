@@ -60,6 +60,22 @@ def time_offset(root: Path) -> float:
     return float(value)
 
 
+def contract_frames(root: Path) -> int:
+    """Frames per shot: ``settings.json`` when it says so, else the compile-time default.
+
+    A job's shot length is a runtime choice (5/10/15 s = 121/242/363 frames), and the
+    work directories carry a *copy* of ``core/config.py``; reading the value from
+    ``settings.json`` keeps that copy from deciding the length.
+    """
+    path = Path(root) / "settings.json"
+    if not path.is_file():
+        return FRAMES
+    value = json.loads(path.read_text(encoding="utf-8")).get("frames", FRAMES)
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError(f"settings.json frames must be a positive integer, got {value!r}")
+    return value
+
+
 class Stage:
     """One loaded world page."""
 
@@ -180,13 +196,15 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
         raise ValueError("mode must be 'preview' or 'video'")
     root = Path(root).resolve()
     offset = time_offset(root)
+    frames = contract_frames(root)
+    clip_end = (frames - 1) / FPS
     output = Path(output) if output else root / ("preview.png" if mode == "preview" else "proxy.mp4")
     if not output.is_absolute():
         output = root / output
-    indices = sorted({round((FRAMES - 1) * f) for f in (0, .25, .5, .75, 1)})
+    indices = sorted({round((frames - 1) * f) for f in (0, .25, .5, .75, 1)})
     times = times if times is not None else [index / FPS for index in indices]
-    if any(not 0 <= t <= CLIP_END for t in times):
-        raise ValueError(f"preview times must lie inside the {CLIP_END:.3f}s clip")
+    if any(not 0 <= t <= clip_end for t in times):
+        raise ValueError(f"preview times must lie inside the {clip_end:.3f}s clip")
     temporary = output.with_suffix(".partial.mp4")
 
     try:
@@ -194,7 +212,7 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
             if stage.has("setView"):
                 stage.view(None)
             first = stage.capture(offset)
-            stage.capture(offset + CLIP_END)
+            stage.capture(offset + clip_end)
             if stage.capture(offset) != first:
                 raise ValueError("seek() is not deterministic when called out of order")
             if mode == "preview":
@@ -210,7 +228,7 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
                 "-pix_fmt", "yuv420p", "-threads", "1", str(temporary)],
                 stdin=subprocess.PIPE)
             try:
-                for index in range(FRAMES):
+                for index in range(frames):
                     proc.stdin.write(stage.capture(offset + index / FPS))
                     state = stage.camera(index)
                     trajectory.append({"frame": index, "time": index / FPS,
@@ -224,7 +242,7 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
                 if proc.poll() is None:
                     proc.terminate()
                     proc.wait()
-        camera = dict(width=WIDTH, height=HEIGHT, fps=FPS, frames=FRAMES,
+        camera = dict(width=WIDTH, height=HEIGHT, fps=FPS, frames=frames,
                       timeOffset=offset, trajectory=trajectory)
         (root / "case" / "camera_trajectory.json").write_text(json.dumps(camera, indent=2), encoding="utf-8")
         temporary.replace(output)
@@ -267,4 +285,5 @@ def render_stills(root: str | Path, jobs: list[tuple[dict, Path]]) -> list[Path]
     return written
 
 
-__all__ = ["CLIP_END", "Stage", "contact_sheet", "open_world", "render", "render_stills", "time_offset"]
+__all__ = ["CLIP_END", "Stage", "contact_sheet", "contract_frames", "open_world", "render",
+           "render_stills", "time_offset"]

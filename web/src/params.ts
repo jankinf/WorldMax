@@ -7,6 +7,7 @@ export const DEFAULT_PARAMS: Params = {
   plots: 8,
   shots: 16,
   shots_limit: null,
+  shot_seconds: 10,
   genre: 'modern_urban',
   style: 'cinematic_realism',
   keywords: [],
@@ -34,13 +35,15 @@ export function saveDraft(params: Params) {
 }
 
 export function estimatedSeconds(params: Params): number {
-  return Math.round(params.shots * 10.0833);
+  const per = params.shot_seconds === 5 ? 5.0417 : params.shot_seconds === 15 ? 15.125 : 10.0833;
+  return Math.round(params.shots * per);
 }
 
 /** Rough wall clock: world build plus a few minutes per 10-second shot. */
 export function estimatedMinutes(params: Params): number {
   const shots = params.shots_limit || params.shots;
-  return Math.round(12 + shots * (3 + (params.video_backend === 'local' ? 4 : 1)));
+  const factor = params.shot_seconds === 5 ? 0.6 : params.shot_seconds === 15 ? 1.4 : 1;
+  return Math.round(12 + shots * factor * (3 + (params.video_backend === 'local' ? 4 : 1)));
 }
 
 export function genreLabel(catalog: Catalog | undefined, key: string): string {

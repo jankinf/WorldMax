@@ -1,8 +1,8 @@
 """WorldMax pipeline: one idea in, a long film out.
 
     script_writer      idea → plot chain (the world's cast list) → screenplay
-    world_coder        one persistent Three.js world, verified until it renders
-    storyboard         fixed 5-second shots planned on the world's marks and cameras
+    storyboard         the film cut into shots, each divided into two-second beats
+    world_coder        one persistent Three.js world built to serve that shot list
     reference_assets   canon library photographed from the world, repainted photoreal
     world_coder        every shot staged in the world, in order → proxy.mp4
     reference_assets   each shot's photoreal first frame from its proxy + the library
@@ -35,7 +35,7 @@ import agents.storyboard as storyboard
 import agents.video_producer as video_producer
 import agents.world_coder as world_coder
 from agents.reference_assets import asset_edit
-from core.config import ROOT, Settings
+from core.config import ROOT, Settings, shot_timing
 from core.job import STAGES, Job
 from core.jsonutil import read_json
 
@@ -143,7 +143,7 @@ def _stage(job: Job, name: str, report, work):
 DEFAULTS = {
     "plots": 8, "shots": 16, "shots_limit": None, "genre": "modern_urban",
     "style": "cinematic_realism", "extra": "", "keywords": [], "protagonist": "",
-    "video_backend": None,
+    "video_backend": None, "shot_seconds": 10,
 }
 
 
@@ -156,6 +156,9 @@ def resolve_params(stored: dict | None, given: dict | None) -> dict:
         raise ValueError("--plots must be at least 3 (setup, turn, resolution)")
     if params["shots"] < params["plots"]:
         raise ValueError(f"--shots must be at least the number of beats ({params['plots']})")
+    params["shot_seconds"] = int(params.get("shot_seconds") or 10)
+    if params["shot_seconds"] not in (5, 10, 15):
+        raise ValueError("--shot-seconds must be 5, 10 or 15")
     return params
 
 
@@ -253,7 +256,10 @@ def _stages(job: Job, settings: Settings, report) -> Path:
     p = job.params
     if p.get("video_backend"):
         settings.video_backend = p["video_backend"]
-    report(f"[pipeline] params: {json.dumps(p, ensure_ascii=False)}")
+    settings.shot_seconds = int(p.get("shot_seconds") or settings.shot_seconds)
+    report(f"[pipeline] params: {json.dumps(p, ensure_ascii=False)} "
+           f"({p['shots']} shots x {settings.shot_seconds} s = "
+           f"{round(p['shots'] * shot_timing(settings.shot_seconds).duration)} s)")
 
     def script_stage():
         # A job created from a script imports it first; the normal writer then
@@ -274,9 +280,10 @@ def _stages(job: Job, settings: Settings, report) -> Path:
         report(f"[pipeline] storyboard target adjusted to {target_shots} shots for {len(chain.plots)} beats")
         job.update_params({**p, "shots": target_shots})
         p = job.params
-    world = _stage(job, "world", report, lambda: world_coder.build_world(job, chain, settings, report))
     shot_list = _stage(job, "storyboard", report, lambda: storyboard.run(
-        job, chain, screenplay, world, target_shots=target_shots, settings=settings, report=report))
+        job, chain, screenplay, target_shots=target_shots, settings=settings, report=report))
+    world = _stage(job, "world", report, lambda: world_coder.build_world(
+        job, chain, settings, shot_list, report))
     library = _stage(job, "assets", report, lambda: reference_assets.build_library(
         settings, job, chain, world, report))
     _stage(job, "shots", report, lambda: world_coder.code_shots(
@@ -304,7 +311,9 @@ def main(argv=None) -> None:
     parser.add_argument("--title", default="", help="working title")
     parser.add_argument("--plots", type=int, metavar="N", help=f"beats in the plot chain (default {DEFAULTS['plots']})")
     parser.add_argument("--shots", type=int, metavar="N",
-                        help=f"target number of 5-second shots (default {DEFAULTS['shots']})")
+                        help=f"target number of shots (default {DEFAULTS['shots']})")
+    parser.add_argument("--shot-seconds", dest="shot_seconds", type=int, choices=(5, 10, 15),
+                        help="length of one shot in seconds: 5, 10 (default) or 15")
     parser.add_argument("--shots-limit", type=int, metavar="N",
                         help="only stage, render and join the first N shots (a cheap trial run)")
     parser.add_argument("--all-shots", action="store_true", help="clear a stored --shots-limit")
@@ -336,7 +345,7 @@ def main(argv=None) -> None:
     given = {
         "plots": args.plots, "shots": args.shots, "shots_limit": args.shots_limit, "genre": args.genre,
         "style": args.style, "extra": args.extra, "protagonist": args.protagonist,
-        "video_backend": args.video_backend,
+        "video_backend": args.video_backend, "shot_seconds": args.shot_seconds,
         "keywords": [k.strip() for k in args.keywords.replace("，", ",").split(",") if k.strip()]
         if args.keywords else None,
     }

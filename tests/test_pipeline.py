@@ -67,18 +67,18 @@ def chain_payload() -> dict:
     }
 
 
-def make_clip(path: Path) -> Path:
-    """A real 242-frame, 960x544 clip with audio — what a proxy or a rendered shot looks like."""
+def make_clip(path: Path, frames: int = FRAMES) -> Path:
+    """A real 960x544 clip of ``frames`` frames with audio — what a proxy looks like."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    seconds = f"{FRAMES / 24:.3f}"
+    seconds = f"{frames / 24:.3f}"
     subprocess.run([
         "ffmpeg", "-v", "error", "-y",
         "-f", "lavfi", "-i", f"testsrc2=size=960x544:rate=24:duration={seconds}",
         "-f", "lavfi", "-i", f"anullsrc=r=32000:cl=mono:d={seconds}",
-        "-map", "0:v", "-map", "1:a", "-frames:v", str(FRAMES), "-t", seconds,
+        "-map", "0:v", "-map", "1:a", "-frames:v", str(frames), "-t", seconds,
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "32000", "-ac", "1", str(path),
     ], check=True)
-    check_video(path)
+    check_video(path, frames=frames)
     return path
 
 
@@ -101,7 +101,7 @@ def stub_script(job, **_):
     return chain, screenplay
 
 
-def stub_world(job, chain, settings, report):
+def stub_world(job, chain, settings, shot_list=None, report=print):
     from core.jsonutil import write_json
     write_json(job.world_manifest_path, {"units": "metres", "up": "y", "locations": [], "characters": [],
                                          "props": []})
@@ -109,16 +109,24 @@ def stub_world(job, chain, settings, report):
     return {"locations": [], "characters": [], "props": []}
 
 
-def stub_storyboard(job, chain, screenplay, world, *, target_shots, settings, report):
+def stub_storyboard(job, chain, screenplay, *, target_shots, settings, report):
+    from core.config import shot_timing
     from core.jsonutil import write_json
+    timing = shot_timing(settings.shot_seconds)
+    n = max(1, round(timing.duration / 2))
+    step = timing.duration / n
     shots = []
     for index in range(3):
         plot = chain.plots[index]
         shots.append({"idx": index, "plotId": plot["plotId"], "location": plot["location"],
-                      "shotSize": "wide", "cameraMove": "static", "cameraPreset": "establishing",
-                      "camIdx": 0, "ffDesc": "f", "motionDesc": "m", "cast": ["老周"],
-                      "props": ["怀表"], "dialogue": [], "marks": {}, "continuesPrevious": False})
-    write_json(job.shots_path, {"shots": shots})
+                      "shotSize": "wide", "cameraMove": "static", "lens": 35,
+                      "cameraNote": "front", "ffDesc": "f", "motionDesc": "m", "cast": ["老周"],
+                      "startTime": round(index * timing.duration, 6), "shotFrames": timing.frames,
+                      "props": ["怀表"], "dialogue": [],
+                      "beats": [{"t0": round(i * step, 3), "t1": round((i + 1) * step, 3),
+                                 "action": "a", "camera": "c"} for i in range(n)],
+                      "continuesPrevious": False})
+    write_json(job.shots_path, {"filmPrompt": "fp", "shots": shots})
     job.mark("storyboard", shots=len(shots))
     return types.SimpleNamespace(shots=shots)
 
@@ -133,7 +141,7 @@ def stub_code_shots(job, chain, shot_list, settings, *, limit=None, report=print
         if limit is not None and shot["idx"] >= limit:
             break
         job.progress("shots", shot["idx"], len(shot_list.shots))
-        make_clip(job.shot_dir(shot["idx"]) / "proxy.mp4")
+        make_clip(job.shot_dir(shot["idx"]) / "proxy.mp4", shot.get("shotFrames", FRAMES))
     job.mark("shots", coded=len(shot_list.shots))
     return [{"idx": shot["idx"]} for shot in shot_list.shots]
 
@@ -248,6 +256,21 @@ def test_dry_run(settings: Settings) -> None:
     print("dry-run: parameter precedence and bounds")
 
 
+def test_shot_length(settings: Settings) -> None:
+    """A 5 s shot is one H3 window, a 15 s shot three; the film length follows."""
+    for seconds, frames in ((5, 121), (15, 363)):
+        with tempfile.TemporaryDirectory(prefix=f"worldmax-len-{seconds}-") as tmp:
+            job = pipeline.create(f"长度测试 {seconds}",
+                                  params={"plots": 3, "shots": 3, "shot_seconds": seconds},
+                                  outputs=Path(tmp))
+            final = pipeline.run(job=job, settings=settings, report=lambda *_: None)
+            check_video(final, frames=3 * frames)
+            shots = json.loads(job.shots_path.read_text(encoding="utf-8"))["shots"]
+            assert shots[0]["shotFrames"] == frames, shots[0]["shotFrames"]
+            assert abs(shots[0]["beats"][-1]["t1"] - frames / 24) < 0.1
+            print(f"shot length {seconds}s: {3 * frames} frames")
+
+
 def main() -> int:
     settings = Settings.load()
     settings.video_backend = "api"  # never touches a GPU in this test
@@ -257,6 +280,7 @@ def main() -> int:
         job = test_happy_path(outputs, settings)
         test_failure_and_resume(job, settings)
         test_shot_limit_and_completion(outputs, settings)
+    test_shot_length(settings)
     test_dry_run(settings)
     print("ALL PIPELINE TESTS PASSED")
     return 0

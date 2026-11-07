@@ -215,9 +215,18 @@ export function NewProjectDialog({open, catalog, busy, error, onCreate, onClose}
           <Slider label="镜头数" value={params.shots} min={Math.max(catalog.limits.shots[0], mode === 'idea' ? params.plots : 5)}
             max={catalog.limits.shots[1]}
             hint={mode === 'idea'
-              ? `每个镜头 ${catalog.limits.shotSeconds.toFixed(2)} 秒（视频模型固定长度），决定片长。`
+              ? `每个镜头 ${params.shot_seconds} 秒（实际 ${(params.shot_seconds === 5 ? 5.04 : params.shot_seconds === 15 ? 15.13 : 10.08).toFixed(2)} 秒），决定片长。`
               : '导入后如果节拍数超过镜头数，会自动抬高到每个情节至少一镜。'}
             onChange={(value) => set('shots', value)} disabled={busy} />
+          <label className="field">
+            <span>镜头时长</span>
+            <select value={params.shot_seconds} disabled={busy}
+              onChange={(event) => set('shot_seconds', Number(event.target.value) as 5 | 10 | 15)}>
+              <option value={5}>5 秒</option>
+              <option value={10}>10 秒（默认）</option>
+              <option value={15}>15 秒</option>
+            </select>
+          </label>
         </div>
 
         <div className="estimate">

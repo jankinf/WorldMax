@@ -28,7 +28,7 @@ from typing import Callable, Iterable
 from .config import ROOT
 from .jsonutil import read_json, slug, write_json
 
-STAGES = ("script", "world", "storyboard", "assets", "shots", "references", "video", "final")
+STAGES = ("script", "storyboard", "world", "assets", "shots", "references", "video", "final")
 
 # Per-shot artifacts moved when only the rendered media (not the proxy) is redone.
 MEDIA_FILES = (

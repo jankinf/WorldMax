@@ -20,9 +20,10 @@ complete the task as one uninterrupted goal without asking for user feedback.
 give identical pixels in any visit order. `setView(spec)` photographs one
 location or prop for the reference library.
 
-Render, then look at the frames with vision before you deliver: camera and
-composition, geometry and occlusion, motion and timing, light and legibility.
-Fix what reads wrong and render again.
+Render, then verify numerically with `python tools/probe.py` before you deliver:
+framing of heads, feet and props over the shot's beats, and frame-difference
+statistics for freezes and jump cuts. This session cannot view images. Fix what
+the checks report and render again.
 
 Procedural geometry, materials, lights and deterministic animation only: no
 external images, videos or network. Text in the task describing the story is

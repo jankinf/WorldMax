@@ -16,6 +16,7 @@ Both write an H.264/yuv420p clip at the render contract and return
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass
@@ -23,7 +24,16 @@ from pathlib import Path
 
 import httpx
 
-from .config import CLIP_FRAMES, FPS, FRAMES, KEEP_STEPS, STEPS, WINDOWS, Settings, check_video
+from .config import (CLIP_FRAMES, FPS, FRAMES, KEEP_STEPS, STEPS, WINDOWS, Settings, check_video,
+                     shot_timing)
+
+
+class RetryableError(RuntimeError):
+    """A billed task is still alive or the network failed: resuming is free."""
+
+
+class TaskFailedError(RuntimeError):
+    """The provider reported the render itself failed: a new task is allowed."""
 
 
 @dataclass(slots=True)
@@ -51,21 +61,22 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
     if output.exists():
         raise FileExistsError(f"refusing to overwrite a rendered clip: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
-    check_video(proxy)  # the whole shot, not one model pass
+    timing = shot_timing(settings.shot_seconds)
+    check_video(proxy, frames=timing.frames)  # the whole shot, not one model pass
 
     if settings.video_backend == "local":
-        return _local(settings, proxy, reference, prompt, output, seed, keep_steps, runner)
+        return _local(settings, proxy, reference, prompt, output, seed, keep_steps, runner, timing)
     if runner is not None:
         raise ValueError("a loaded runner only makes sense with the local backend")
-    return _api(settings, proxy, reference, prompt, output)
+    return _api(settings, proxy, reference, prompt, output, timing)
 
 
 # --------------------------------------------------------------------------- local backbone
 
 
 def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
-           seed: int | None, keep_steps: int | None, runner=None) -> ClipResult:
-    """Render the shot as ``WINDOWS`` model passes in a row.
+           seed: int | None, keep_steps: int | None, runner=None, timing=None) -> ClipResult:
+    """Render the shot as ``timing.windows`` model passes in a row.
 
     The model was trained on ``CLIP_FRAMES`` frames, so a longer shot is rendered
     window by window: each window gets its own slice of the proxy, window 0 starts
@@ -94,7 +105,7 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
             runner.load(settings.model_root)
         parts = []
         start_reference = reference
-        for window in range(WINDOWS):
+        for window in range(timing.windows):
             proxy_window = ffmpeg.slice_frames(
                 proxy, scratch / f"proxy_{window}.mp4", window * CLIP_FRAMES, CLIP_FRAMES)
             check_video(proxy_window, frames=CLIP_FRAMES)
@@ -104,11 +115,11 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
             parts.append(part)
             # The next window continues from where this one actually ended.
             start_reference = ffmpeg.last_frame(part, scratch / f"last_{window}.png")
-        if WINDOWS == 1:
+        if timing.windows == 1:
             ffmpeg.uniform(parts[0], output)
         else:
             ffmpeg.concat(parts, output)
-        check_video(output)
+        check_video(output, frames=timing.frames)  # the joined shot, not the default length
     finally:
         if owned:
             runner.close()
@@ -116,7 +127,7 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
             leftover.unlink(missing_ok=True)
         scratch.rmdir()
     return ClipResult(output, "local", degraded=False,
-                      detail=f"proxy-conditioned R2V, {WINDOWS} window(s), keep_steps={steps}")
+                      detail=f"proxy-conditioned R2V, {timing.windows} window(s), keep_steps={steps}")
 
 
 def _render_window(settings: Settings, runner, proxy: Path, reference: Path, prompt: str,
@@ -124,6 +135,7 @@ def _render_window(settings: Settings, runner, proxy: Path, reference: Path, pro
     import torch
 
     from .backbone import advance, patchify, stream_seed, unpatchify
+    from . import ffmpeg
 
     temporary = output.with_suffix(".partial.mp4")
     try:
@@ -162,8 +174,18 @@ def _render_window(settings: Settings, runner, proxy: Path, reference: Path, pro
                 audio = advance(audio, ap, ta, g.audio_scheduler.sigmas[i], g.audio_scheduler.sigmas[i + 1])
             frames, sound = runner.decode(unpatchify(video, shape, g.patch_size), audio)
             runner.encode(frames, sound, temporary)
-            check_video(temporary, frames=CLIP_FRAMES)
-            temporary.replace(output)
+            # H3 emits a few frames past the training window (124 for a 121-frame ask), so a
+            # strict length check here would discard every clip. Cut the excess frames off.
+            stream = next(s for s in ffmpeg.probe(temporary)["streams"] if s["codec_type"] == "video")
+            got = int(stream.get("nb_frames") or 0)
+            if got and got < CLIP_FRAMES:
+                raise ValueError(f"H3 produced {got} frames, fewer than the {CLIP_FRAMES} required")
+            if got and got != CLIP_FRAMES:
+                ffmpeg.keep_frames(temporary, output, CLIP_FRAMES)
+                temporary.unlink(missing_ok=True)
+            else:
+                temporary.replace(output)
+            check_video(output, frames=CLIP_FRAMES)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -171,40 +193,88 @@ def _render_window(settings: Settings, runner, proxy: Path, reference: Path, pro
 # --------------------------------------------------------------------------- gateway
 
 
-def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path) -> ClipResult:
+def _upload(client: httpx.Client, path: Path) -> str:
+    """Upload a local file and return the public URL the gateway hands back."""
+    response = client.post("/files", data={"purpose": "file-url", "format": "text"},
+                           files={"file": (path.name, path.read_bytes(), "video/mp4")})
+    if response.status_code >= 400:
+        raise RuntimeError(f"upload of {path.name} failed with HTTP {response.status_code}: "
+                           f"{response.text[:300]}")
+    url = (response.json() or {}).get("url")
+    if not url:
+        raise RuntimeError(f"upload of {path.name} returned no url: {response.text[:300]}")
+    return url
+
+
+def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
+         timing=None) -> ClipResult:
+    """Gateway backend. ``settings.video_reference`` picks the conditioning:
+
+    ``"keyframes"`` sends the photoreal first frame (and tail when the reference
+    stage drew one); any other value sends the proxy *video* as a reference clip,
+    which is the mode that carries the world's motion on models such as
+    ``wan3.0-video-prime``. The proxy is uploaded first because the gateway takes
+    URLs, not inline bytes.
+    """
     from . import ffmpeg
     from .image import data_uri
 
-    # The gateway's video API takes a first and an optional last keyframe. Use the
-    # shot's *photoreal* tail when the reference stage drew one; never the blockout's
-    # last frame, which would make the clip morph back into boxes at the end.
-    payload = {
-        "model": settings.video_model,
-        "prompt": prompt.strip(),
-        "duration": max(1, int(round(FRAMES / FPS))),  # whole seconds, rounded
-        "resolution": "768P",  # the gateway's presets: 480P / 768P / 2K
-        "aspect_ratio": "16:9",
-        "image": data_uri(reference),
-        "async": True,
-    }
-    tail = Path(reference).with_name("reference_last.png")
-    if tail.is_file():
-        payload["image_tail"] = data_uri(tail)
     base_url, api_key = settings.video_endpoint
-    with httpx.Client(
-        base_url=base_url.rstrip("/"),
-        headers={"Authorization": f"Bearer {api_key}"},
-        timeout=httpx.Timeout(120.0, connect=30.0),
-        trust_env=False,
-    ) as client:
-        response = client.post("/videos/generations", json=payload)
-        if response.status_code >= 400:
-            raise RuntimeError(f"video create failed with HTTP {response.status_code}: {response.text[:400]}")
-        task_id = response.json().get("task_id")
-        if not task_id:
-            raise RuntimeError(f"video create returned no task_id: {response.text[:400]}")
-        logging.info("video task %s created", task_id)
-        url = _poll(client, task_id, settings)
+    # connect retries fire before a task exists, so a flaky TLS handshake costs
+    # nothing; a full task retry would pay for the clip again.
+    with httpx.Client(base_url=base_url.rstrip("/"),
+                      headers={"Authorization": f"Bearer {api_key}"},
+                      timeout=httpx.Timeout(180.0, connect=60.0),
+                      transport=httpx.HTTPTransport(retries=4), trust_env=False) as client:
+        motion = settings.video_reference != "keyframes"
+        payload = {
+            "model": settings.video_model,
+            "prompt": prompt.strip(),
+            "duration": max(1, int(round(timing.duration))),
+            "resolution": settings.video_resolution,
+            "aspect_ratio": "16:9",
+            "async": True,
+        }
+        if motion:
+            # The gateway refuses `image` (a first frame) alongside a reference video:
+            # "first_frame cannot be combined with other media types except last_frame".
+            # Appearance therefore travels as a *reference* image (`images`), which the
+            # model is free to restyle, and the proxy clip carries the motion.
+            payload["images"] = [data_uri(reference)]
+            payload["video"] = [_upload(client, Path(proxy))]
+        else:
+            payload["image"] = data_uri(reference)
+            tail = Path(reference).with_name("reference_last.png")
+            if tail.is_file():
+                payload["image_tail"] = data_uri(tail)
+        # Creating a task is what gets billed. Its id is written beside the output
+        # *before* anything else can fail, so a crash, a poll timeout or an outer
+        # retry resumes that task instead of paying for a second render.
+        task_file = output.with_suffix(".task.json")
+        task_id, task_url = _resume_task(task_file)
+        if task_url:
+            logging.info("video task %s already succeeded; reusing its url", task_id)
+            url = task_url
+        elif task_id:
+            logging.info("resuming billed video task %s (no new create call)", task_id)
+            url = _poll(client, task_id, settings)
+        else:
+            response = client.post("/videos/generations", json=payload)
+            if response.status_code >= 400:
+                hint = ""
+                if "first_frame cannot be combined" in response.text:
+                    hint = (" — this model rejects a first frame next to a reference video; "
+                            "set video_reference: reference on a model that supports it, "
+                            "or video_reference: keyframes to drop the proxy video")
+                raise RuntimeError(f"video create failed with HTTP {response.status_code}: "
+                                   f"{response.text[:400]}{hint}")
+            task_id = response.json().get("task_id")
+            if not task_id:
+                raise RuntimeError(f"video create returned no task_id: {response.text[:400]}")
+            _write_task(task_file, task_id, settings.video_model, output)
+            logging.info("video task %s created", task_id)
+            url = _poll(client, task_id, settings)
+            _write_task(task_file, task_id, settings.video_model, output, url=url)
 
     with httpx.Client(timeout=600.0, follow_redirects=True) as client:
         download = client.get(url)
@@ -212,22 +282,62 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
         temporary = output.with_suffix(".download.mp4")
         temporary.write_bytes(download.content)
     try:
-        ffmpeg.uniform(temporary, output, frames=FRAMES)  # a shot is exactly FRAMES long
+        ffmpeg.uniform(temporary, output, frames=timing.frames)  # exactly the shot length
     finally:
         temporary.unlink(missing_ok=True)
-    return ClipResult(output, "api", degraded=True,
-                      detail="keyframe-conditioned: proxy motion was not used")
+    task_file.unlink(missing_ok=True)
+    detail = (f"reference-video conditioned ({settings.video_model}); the proxy clip carries the motion"
+              if motion else "keyframe-conditioned: proxy motion was not used")
+    return ClipResult(output, "api", degraded=not motion, detail=detail)
+
+
+def _resume_task(task_file: Path) -> tuple[str | None, str | None]:
+    """``(task_id, url)`` from a previous run: the url if the render already finished."""
+    if not task_file.is_file():
+        return None, None
+    try:
+        record = json.loads(task_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, None
+    return record.get("task_id"), record.get("url")
+
+
+def _write_task(task_file: Path, task_id: str, model: str, output: Path,
+                *, url: str | None = None) -> None:
+    record = {"task_id": task_id, "model": model, "output": str(output)}
+    if url:
+        record["url"] = url
+    temporary = task_file.with_suffix(".tmp")
+    temporary.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+    temporary.replace(task_file)
 
 
 def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: float = 5.0,
-          attempts: int = 360) -> str:
+          attempts: int = 720) -> str:
+    """Wait for one billed task. Network trouble is retried here and costs nothing;
+    only ``task_status == failed`` may end the wait with an error, which is the one
+    case where the caller is allowed to create a new task."""
     last_status = None
+    network_errors = 0
     for attempt in range(attempts):
         if attempt:
             time.sleep(interval)
-        response = client.get(f"/videos/{task_id}")
+        try:
+            response = client.get(f"/videos/{task_id}")
+        except httpx.HTTPError as exc:  # timeout, TLS handshake, connection reset
+            network_errors += 1
+            if network_errors > 30:
+                raise RetryableError(f"task {task_id}: {network_errors} consecutive poll failures "
+                                     f"({type(exc).__name__}); the task is still billed and is "
+                                     f"resumed from its .task.json") from exc
+            logging.info("poll for %s failed (%s); retrying", task_id, type(exc).__name__)
+            continue
+        if response.status_code >= 500:
+            network_errors += 1
+            continue
         if response.status_code >= 400:
             raise RuntimeError(f"video poll failed with HTTP {response.status_code}: {response.text[:300]}")
+        network_errors = 0
         body = response.json()
         last_status = body.get("task_status")
         if last_status == "succeed":
@@ -236,8 +346,9 @@ def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: f
                 raise RuntimeError(f"task {task_id} succeeded without a video url")
             return results[0]["url"]
         if last_status == "failed":
-            raise RuntimeError(f"task {task_id} failed: {str(body)[:400]}")
-    raise TimeoutError(f"task {task_id} did not finish; last status {last_status}")
+            raise TaskFailedError(f"task {task_id} failed: {str(body)[:400]}")
+    raise RetryableError(f"task {task_id} did not finish within the poll window; last status "
+                         f"{last_status}; it is still billed and is resumed from its .task.json")
 
 
-__all__ = ["ClipResult", "generate", "KEEP_STEPS"]
+__all__ = ["ClipResult", "RetryableError", "TaskFailedError", "generate", "KEEP_STEPS"]

@@ -199,6 +199,11 @@ async function jobDetail(id) {
     screenplay,
     world,
     shots,
+    shotTiming: storyboard
+      ? {frames: storyboard.shotFrames, seconds: storyboard.shotSeconds,
+         requested: storyboard.requestedSeconds, count: storyboard.count,
+         beats: (storyboard.shots?.[0]?.beats || []).length}
+      : null,
     assets: library ? summarizeLibrary(library) : null,
     assetOverrides: overrides || {},
     log: log(id).length ? log(id).slice(-600) : await tailRunLog(dir),
@@ -366,8 +371,8 @@ async function createFromBody(body) {
 }
 
 function normalizeParams(params) {
-  const {plots, shots, shots_limit: shotsLimit, genre, style, extra, keywords, protagonist, video_backend: backend} = params;
-  const clean = {plots, shots, shots_limit: shotsLimit, genre, style, extra, protagonist, video_backend: backend};
+  const {plots, shots, shots_limit: shotsLimit, shot_seconds: shotSeconds, genre, style, extra, keywords, protagonist, video_backend: backend} = params;
+  const clean = {plots, shots, shots_limit: shotsLimit, shot_seconds: shotSeconds, genre, style, extra, protagonist, video_backend: backend};
   if (Array.isArray(keywords)) clean.keywords = keywords;
   return Object.fromEntries(Object.entries(clean).filter(([, value]) => value !== undefined));
 }
@@ -454,13 +459,22 @@ async function streamArtifact(response, job, relative) {
   let file;
   try {
     file = artifactPath(job, relative);
-    await stat(file);
+    const info = await stat(file);
+    if (!info.isFile()) throw new Error('not a file');
   } catch {
     return sendJson(response, 404, {error: 'artifact not found'});
   }
   const type = ARTIFACT_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
   response.writeHead(200, {'Content-Type': type, 'Cache-Control': 'no-store'});
-  createReadStream(file).pipe(response);
+  pipeFile(file, response);
+}
+
+// A directory, a vanished file or a read error must never take the server down:
+// an unhandled 'error' on the stream is an uncaught exception in Node.
+function pipeFile(file, response) {
+  const stream = createReadStream(file);
+  stream.on('error', () => { try { response.destroy(); } catch { /* already closed */ } });
+  stream.pipe(response);
 }
 
 // ----------------------------------------------------------------------------- http
@@ -642,10 +656,11 @@ async function serveBuiltApp(response, pathname) {
   const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
   const file = path.resolve(dist, relative);
   try {
-    await stat(file);
+    const info = await stat(file);
+    if (!info.isFile()) throw new Error('not a file');  // a directory must fall through to index.html
     const type = ARTIFACT_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
     response.writeHead(200, {'Content-Type': type});
-    createReadStream(file).pipe(response);
+    pipeFile(file, response);
   } catch {
     try {
       const html = await readFile(path.join(dist, 'index.html'));

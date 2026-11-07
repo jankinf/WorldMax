@@ -34,8 +34,8 @@ ACTIONS = (
 )
 
 CHAIN_FIELDS = (
-    "plotId", "cameraPreset", "camIdx", "shotSize", "cameraMove", "ffDesc", "motionDesc",
-    "cast", "props", "dialogue", "marks", "audioDesc",
+    "plotId", "location", "shotSize", "cameraMove", "lens", "cameraNote", "ffDesc", "beats",
+    "cast", "props", "dialogue", "audioDesc",
 )
 
 
@@ -102,11 +102,11 @@ def _screenplay_valid(job: Job, chain) -> bool | None:
 
 
 def _storyboard_valid(job: Job, chain) -> bool | None:
-    if not job.shots_path.is_file() or not job.world_manifest_path.is_file():
+    if not job.shots_path.is_file():
         return None
     try:
         validate_storyboard(copy.deepcopy(read_json(job.shots_path)), chain,
-                            read_json(job.world_manifest_path))
+                            int(job.params.get("shot_seconds") or 10))
         return True
     except (OSError, ValueError, KeyError, TypeError):
         return False
@@ -202,8 +202,6 @@ def _changed_shots(old: list[dict], new: list[dict]) -> list[int]:
 def save_storyboard(job: Job, payload: dict) -> dict:
     if not job.plot_chain_path.is_file():
         raise EditorError("the plot chain is missing; edit or generate it first", "conflict")
-    if not job.world_manifest_path.is_file():
-        raise EditorError("the world is not built yet; storyboard edits need its cameras and marks", "conflict")
     shots = payload.get("shots") if isinstance(payload, dict) else None
     if not isinstance(shots, list) or not shots:
         raise EditorError("storyboard payload must contain a non-empty shots list")
@@ -212,10 +210,15 @@ def save_storyboard(job: Job, payload: dict) -> dict:
             raise EditorError(f"shots[{index}] must be an object")
         shot["idx"] = index
     chain = load_chain(job)
-    world = read_json(job.world_manifest_path)
-    shot_list = validate_storyboard({"shots": shots, "warnings": payload.get("warnings") or [],
-                                     "shotFrames": payload.get("shotFrames"),
-                                     "shotSeconds": payload.get("shotSeconds")}, chain, world)
+    film_prompt = payload.get("filmPrompt")
+    if not film_prompt and job.shots_path.is_file():
+        film_prompt = read_json(job.shots_path).get("filmPrompt")
+    if not film_prompt:
+        film_prompt = "；".join(p for p in (chain.title, chain.script.get("logline", ""),
+                                            chain.script.get("stylePrompt", "")) if p)
+    shot_list = validate_storyboard({"filmPrompt": film_prompt or "",
+                                     "shots": shots, "warnings": payload.get("warnings") or []},
+                                    chain, int(job.params.get("shot_seconds") or 10))
     old_shots: list[dict] = []
     if job.shots_path.is_file():
         try:

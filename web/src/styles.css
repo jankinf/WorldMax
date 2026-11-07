@@ -539,3 +539,27 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
   .field-row { flex-direction: column; }
   .slider-grid { grid-template-columns: 1fr; }
 }
+
+
+/* --- storyboard plan: one column per two-second beat ------------------------- */
+.shot-plan-wrap { overflow-x: auto; }
+.shot-plan { width: 100%; border-collapse: collapse; font-size: 12px; }
+.shot-plan th, .shot-plan td { padding: 7px 8px; border: 1px solid var(--line); vertical-align: top; }
+.shot-plan thead th { background: var(--surface, rgba(0,0,0,0.03)); color: var(--faint);
+  font-weight: 600; text-align: left; white-space: nowrap; vertical-align: middle; }
+.shot-plan .beat-slot { font-weight: 500; font-size: 11px; text-align: center; }
+.shot-plan tbody tr.plot-start td { border-top: 2px solid var(--line); }
+.shot-plan .plot-cell { background: var(--surface, rgba(0,0,0,0.03));
+  vertical-align: middle; }
+.shot-plan .plot-cell b { display: block; font-size: 13px; }
+.shot-plan .plot-cell span { display: block; color: var(--faint); }
+.shot-plan .plot-cell small { display: block; color: var(--faint); margin-top: 4px; }
+.shot-plan .shot-grammar { min-width: 96px; }
+.shot-plan .shot-grammar b { display: block; }
+.shot-plan .shot-grammar span { display: block; color: var(--faint); }
+.shot-plan .shot-grammar small { display: block; color: var(--faint); margin-top: 3px; line-height: 1.4; }
+.shot-plan .beat-cell { min-width: 170px; }
+.shot-plan .idx-cell { text-align: center; color: var(--faint); font-variant-numeric: tabular-nums; }
+.shot-plan .beat-cell p { margin: 0 0 3px; line-height: 1.5; }
+.shot-plan .beat-cell small { color: var(--faint); display: block; line-height: 1.4; }
+.shot-plan .cast-cell small { display: block; color: var(--faint); }
