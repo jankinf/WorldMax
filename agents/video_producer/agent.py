@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Callable
 
 from core import ffmpeg, video
-from core.config import DEFAULT_SHOT_SECONDS, FPS, Settings, check_video, shot_timing
+from core.config import (CLIP_SECONDS, DEFAULT_SHOT_SECONDS, FPS, Settings, check_video,
+                         shot_timing)
 from core.jsonutil import read_json, write_json
 
 STAGE = "video"
@@ -57,7 +58,32 @@ class VideoWorker:
         if not reference.is_file():
             raise FileNotFoundError(f"shot {idx} has no reference.png; run the references stage first")
 
-        prompt = prompt_for(shot, style, film_prompt)
+        identity = _identity_images(out / "reference_record.json")
+        identity_groups = _identity_sheets(out / "reference_record.json")
+        if not identity:
+            # The whole point of the reference stage is that the model sees the library,
+            # not just the painted frame. An empty list means the reference record was
+            # written before the sheets existed; failing here is far better than
+            # rendering every window with no appearance evidence and calling it done.
+            raise RuntimeError(
+                f"shot {idx:03d}: reference_record.json carries no appearance sheets; "
+                "re-run the references stage so the video model receives the library images")
+        # The prompt names the images, so it has to be built after they are known: the
+        # API backend sends one call for the whole shot with every sheet attached, and a
+        # legend that does not name them leaves the model guessing which picture is
+        # which. The windowed prompts below reuse the same legend.
+        prompt = prompt_for(shot, style, film_prompt, identity=identity_groups)
+        # A shot longer than one model pass is rendered window by window; each pass
+        # must read only its own beats, or the second pass replays the opening.
+        timing = shot_timing(self.settings.shot_seconds)
+        window_prompts = None
+        if self.settings.video_backend == "local" and timing.windows > 1:
+            window_prompts = [
+                prompt_for(shot, style, film_prompt, window=index,
+                           window_start=index * CLIP_SECONDS, window_seconds=CLIP_SECONDS,
+                           window_count=timing.windows, identity=identity_groups)
+                for index in range(timing.windows)
+            ]
         attempts = self.settings.clip_retries + 1
         last: Exception | None = None
         for attempt in range(1, attempts + 1):
@@ -66,7 +92,8 @@ class VideoWorker:
                         f"{self.settings.video_backend}, seed {seed}")
             try:
                 result = video.generate(self.settings, proxy=proxy, reference=reference,
-                                        prompt=prompt, output=clip, seed=seed, runner=self.runner)
+                                        prompt=prompt, output=clip, seed=seed, runner=self.runner,
+                                        window_prompts=window_prompts, identity=identity)
             except video.RetryableError as exc:
                 # A billed task is in flight or unrecoverable-but-alive: resuming it
                 # costs nothing, so wait instead of paying for a new render.
@@ -93,6 +120,8 @@ class VideoWorker:
                       "frames": shot_timing(self.settings.shot_seconds).frames, "fps": FPS,
                       "seconds": shot_timing(self.settings.shot_seconds).duration,
                       "prompt": prompt, "seed": seed, "attempts": attempt}
+            if window_prompts:
+                record["windowPrompts"] = window_prompts
             write_json(out / "video.json", record)
             ffmpeg.contact_sheet(clip, out / "video_preview.png")
             self.report(f"[video] shot {idx:03d}: done ({result.backend}"
@@ -109,43 +138,230 @@ CAMERA_MOVE_NAMES = {"static": "static", "dolly_in": "dolly in", "dolly_out": "d
                      "crane": "crane", "handheld": "handheld"}
 
 
-def prompt_for(shot: dict, style: str = "", film_prompt: str = "") -> str:
-    """The text the video model reads: the film's own description, this shot's grammar,
-    then each two-second beat with its time codes, then sound and the fixed conditions."""
-    lines: list[str] = []
-    if film_prompt:
-        lines.append(film_prompt.strip())
-    if style:
-        lines.append(f"Visual style: {style}")
-    if shot.get("timeOfDay") or shot.get("locationState"):
-        lines.append("Setting: " + "; ".join(p for p in (shot.get("timeOfDay"), shot.get("locationState")) if p))
+WINDOW_HEADER = (
+    "这是一条 {count} 段连续长镜头中的第 {index} 段，本段 {seconds:.2f} 秒。"
+    "它从上一段的最后一帧接续开始：从那一帧往下演，不要重新开场、重新入画，"
+    "也不要重演已经发生过的动作。")
+FIRST_WINDOW_HEADER = (
+    "这是一条连续长镜头的第 1 段，共 {seconds:.2f} 秒。只呈现本段内发生的事；"
+    "后面的情节此时还没有发生。")
+
+
+def _window_beats(beats: list[dict], start: float, seconds: float) -> list[dict]:
+    """The beats that fall inside ``[start, start + seconds)``, times rebased to zero."""
+    end, out = start + seconds, []
+    for beat in beats:
+        t0, t1 = float(beat["t0"]), float(beat["t1"])
+        lo, hi = max(t0, start), min(t1, end)
+        if hi - lo <= 1e-6:
+            continue
+        out.append({**beat, "t0": round(lo - start, 3), "t1": round(hi - start, 3)})
+    if out:
+        return out
+    # A window that covers no beat boundary still needs its action: take the last
+    # beat that had started and show it across the whole window.
+    earlier = [b for b in beats if float(b["t0"]) <= start]
+    if earlier:
+        return [{**earlier[-1], "t0": 0.0, "t1": round(seconds, 3)}]
+    return [{**beats[0], "t0": 0.0, "t1": round(seconds, 3)}] if beats else []
+
+
+def _window_dialogue(lines: list[dict], start: float, seconds: float) -> list[dict]:
+    """The spoken lines inside ``[start, start + seconds)``, times rebased to zero.
+
+    A line without timing is kept in every window: the storyboard could not say
+    which part it belongs to, and dropping it would silently remove speech.
+    """
+    end, out = start + seconds, []
+    for line in lines:
+        if line.get("t0") is None or line.get("t1") is None:
+            out.append(line)
+            continue
+        t0, t1 = float(line["t0"]), float(line["t1"])
+        lo, hi = max(t0, start), min(t1, end)
+        if hi - lo <= 1e-6:
+            continue
+        out.append({**line, "t0": round(lo - start, 3), "t1": round(hi - start, 3)})
+    return out
+
+
+def _identity_images(record_path: Path) -> list[Path]:
+    """The appearance sheets to send with every window of this shot.
+
+    The reference stage composes them — one contact sheet per kind, four subjects per
+    sheet — because it is the stage that knows what each image shows. This only reads
+    that decision. Without a record the list is empty and a window falls back to its
+    boundary frame alone.
+    """
+    return [Path(sheet["sheet"]) for sheet in _identity_sheets(record_path)
+            if sheet.get("sheet") and Path(sheet["sheet"]).is_file()]
+
+
+def _identity_sheets(record_path: Path) -> list[dict]:
+    """The composed contact sheets, for both the attachment list and the prompt legend."""
+    try:
+        record = read_json(record_path)
+    except (OSError, ValueError):
+        return []
+    return [sheet for sheet in (record.get("identity") or [])
+            if sheet.get("sheet") and Path(sheet["sheet"]).is_file()]
+
+
+def _identity_groups(record_path: Path) -> list[dict]:
+    """The identity groups as the reference stage recorded them, for the prompt."""
+    try:
+        record = read_json(record_path)
+    except (OSError, ValueError):
+        return []
+    return [group for group in (record.get("identity") or [])
+            if group.get("paths") and all(Path(p).is_file() for p in group["paths"])]
+
+
+# --------------------------------------------------------------------------- prompt template
+#
+# The clip brief is six sections, in the order a director would give them. The split
+# follows the three-channel contract the whole system is built on, so every fact
+# reaches the model through exactly one channel:
+#
+#   【全片设定】      who and where, once for the film        <- storyboard filmPrompt
+#   【画面风格】      look and time of day                    <- script style + shot state
+#   【本镜调度】      framing, cast, props — never movement   <- shot
+#   【本段发生的事】  what happens, in story order, no timings <- shot beats
+#   【配音与音效】    ambience and speech                     <- shot audio + dialogue
+#   【素材使用规则】  the contract: which supplied medium is authoritative for what
+#
+# Movement is deliberately absent from the prose: camera path, subject path, speed and
+# onset times are all carried by the proxy clip. Describing them here as well gives the
+# model two authorities that can disagree, and the prose wins in practice — which is
+# how a film ends up with the right plot and the wrong motion.
+SECTION = {
+    "film": "【全片设定】",
+    "look": "【画面风格】",
+    "staging": "【本镜调度】",
+    "events": "【本段发生的事】",
+    "sound": "【配音与音效】",
+    "sources": "【素材使用规则】",
+}
+EVENTS_NOTE = ("（以下只说明剧情要点：谁做了什么、什么变了。走位、姿态、幅度与动作"
+               "发生的时刻一律不由文字规定，以运动参考视频为准。）")
+
+
+def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: int | None = None,
+               window_start: float = 0.0, window_seconds: float | None = None,
+               window_count: int = 1, identity: list[dict] | None = None) -> str:
+    """The one brief the video model reads for this clip.
+
+    Everything the model needs is integrated here, in the order a director would
+    give it: the film's own style and fixed constraints, this shot's setting and
+    camera grammar, the timed action of the segment, its sound and dialogue, and
+    then what each supplied medium is for (motion reference vs appearance
+    reference). Nothing is left implicit in the caller.
+
+    A shot longer than one model window is rendered window by window, and the model
+    sees only one window per call. Pass ``window`` to get that window's brief: its
+    beats are clipped to the window and their times rebased to zero, because a
+    brief that lists the whole shot makes the second window replay the opening.
+    """
     size = SHOT_SIZE_NAMES.get(shot.get("shotSize", ""), shot.get("shotSize", ""))
-    move = CAMERA_MOVE_NAMES.get(shot.get("cameraMove", ""), shot.get("cameraMove", ""))
-    grammar = f"Shot: {size}; camera: {move}"
-    if shot.get("lens"):
-        grammar += f"; {shot['lens']}mm"
-    if shot.get("cameraNote"):
-        grammar += f" — {shot['cameraNote']}"
-    lines.append(grammar)
     beats = shot.get("beats") or []
-    if beats:
-        for beat in beats:
-            text = f"{beat['t0']:.2f}-{beat['t1']:.2f}s: {beat['action']}"
-            if beat.get("camera"):
-                text += f" (camera: {beat['camera']})"
-            lines.append(text)
+    if window is not None and window_seconds:
+        beats = _window_beats(beats, window_start, window_seconds)
+
+    blocks: list[str] = []
+
+    # 1. The film itself: style, cast, place and the rules that hold for every shot.
+    if film_prompt:
+        blocks.append(SECTION["film"] + "\n" + film_prompt.strip())
+    style_lines = []
+    if style:
+        style_lines.append(f"视觉风格：{style}")
+    if shot.get("timeOfDay") or shot.get("locationState"):
+        style_lines.append("场景状态：" + "；".join(
+            p for p in (shot.get("timeOfDay"), shot.get("locationState")) if p))
+    if style_lines:
+        blocks.append(SECTION["look"] + "\n" + "\n".join(style_lines))
+
+    # 2. This shot's grammar. Movement is deliberately NOT described here: every
+    #    kinematic fact — camera path, subject path, speed, when a move starts — is
+    #    already carried by the proxy clip, and describing it a second time in prose
+    #    gives the model two authorities that disagree. Prose is reserved for what the
+    #    proxy cannot say: who is present, what the beat means, and what is said.
+    camera = [f"景别：{size}"]
+    if shot.get("lens"):
+        camera.append(f"镜头：{shot['lens']}mm")
+    if shot.get("cast"):
+        camera.append(f"出场人物：{'、'.join(shot['cast'])}")
+    if shot.get("props"):
+        camera.append(f"关键道具：{'、'.join(shot['props'])}")
+    camera.append("机位、运镜、人物走位与动作时刻：一律以运动参考视频为准")
+    blocks.append(SECTION["staging"] + "\n" + "\n".join(camera))
+
+    if window is not None and window_seconds:
+        header = (FIRST_WINDOW_HEADER if window == 0 else WINDOW_HEADER).format(
+            index=window + 1, count=window_count, seconds=window_seconds)
+        blocks.append("【本段位置】\n" + header)
+
+    # 3. What happens, in order — no timestamps and no camera directions. The proxy
+    #    decides when and how; the prose only says what the beat is about, so it can
+    #    never pull the motion away from the reference.
+    beats_text = [beat["action"].strip() for beat in beats if beat.get("action")]
+    if beats_text:
+        blocks.append(SECTION["events"] + "\n" + EVENTS_NOTE + "\n" + "\n".join(
+            f"{index}. {text}" for index, text in enumerate(beats_text, start=1)))
     elif shot.get("motionDesc"):
-        lines.append(shot["motionDesc"].strip())
+        blocks.append(SECTION["events"] + "\n" + EVENTS_NOTE + "\n" + shot["motionDesc"].strip())
+
+    # 4. Sound and speech.
+    sound = []
     if shot.get("audioDesc"):
-        lines.append(f"Audio: {shot['audioDesc']}")
-    if shot.get("dialogue"):
-        spoken = " ".join(f"{line['character']}: {line['line']}" for line in shot["dialogue"])
-        lines.append(f"Dialogue: {spoken}")
-    lines.append(
-        "Follow the provided motion reference exactly for camera movement, subject motion, "
-        "occlusion, timing and spatial layout. Use the provided image for appearance only: "
-        "keep every person's face, hair and clothing identical to it for the whole clip.")
-    return "\n".join(lines)
+        sound.append(f"环境声与音效：{shot['audioDesc']}")
+    lines = shot.get("dialogue") or []
+    if window is not None and window_seconds:
+        # Lines the storyboard placed in this part of the shot; a line carried over
+        # from the previous part is clipped and rebased like the beats.
+        lines = _window_dialogue(lines, window_start, window_seconds)
+    if lines:
+        spoken = []
+        for line in lines:
+            if line.get("t0") is not None and line.get("t1") is not None:
+                spoken.append(f"{float(line['t0']):.2f}-{float(line['t1']):.2f}s｜"
+                              f"{line['character']}：“{line['line']}”")
+            else:
+                spoken.append(f"{line['character']}：“{line['line']}”")
+        sound.append("对白：" + "；".join(spoken))
+    if sound:
+        blocks.append(SECTION["sound"] + "\n" + "\n".join(sound))
+
+    # 5. The channel contract, stated once and stated as a rule of precedence. The
+    #    reference clip is the only authority on motion: prose cannot win a conflict
+    #    with it, because prose is written from the storyboard and the proxy is the
+    #    rendered world. Naming the images by the order they are attached keeps the
+    #    model from guessing which picture is which.
+    rules = [
+        "· 运动参考（随提示词附带的视频）是相机与人物运动的唯一依据：机位、推拉摇移的"
+        "幅度与时刻、人物走位、转身与动作起止，全部逐帧跟随它。",
+        "· 文字只说明这一段发生了什么，不规定怎么移动、走多远、第几秒开始；"
+        "文字与视频冲突时，以视频为准。",
+    ]
+    if identity:
+        # Picture 1 is the shot's first-frame reference: it travels first in every
+        # attachment list (reference.png, then the sheets), so the legend must start
+        # counting after it or every sheet is named one place off.
+        rules.append("· Picture 1（本镜首帧参考）：只决定第一个画面的构图、机位与光线，"
+                     "后续帧的空间关系以运动参考为准。")
+        for index, sheet in enumerate(identity, start=2):
+            kind = {"location": "场景", "character": "人物", "prop": "道具"}.get(sheet.get("kind"), "参考")
+            subjects = "、".join(sheet.get("subjects") or [])
+            layout = {"location": "单张", "character": "每格一个人物", "prop": "每格一件道具"}.get(
+                sheet.get("kind"), "每格一个主体")
+            rules.append(f"· Picture {index}（{kind}参考，{layout}）：{subjects}。"
+                         "各格只提供该主体的外观，不表示它们同框，也不提供机位。")
+        rules.append("· 以上参考图只提供外观，不提供构图与左右布局；构图一律以 Picture 1 为准。")
+    else:
+        rules.append("· 外观参考（随提示词附带的图像）：人物面部、发型、服装、场景材质、陈设与光线以它为准。")
+    rules.append("· 不得添加指令之外的人物、物体、字幕、水印或画面边框；不得出现分镜中没有的事件。")
+    blocks.append(SECTION["sources"] + "\n" + "\n".join(rules))
+    return "\n\n".join(block.rstrip() for block in blocks)
 
 
 def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,

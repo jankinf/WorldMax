@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from core.config import shot_timing
+from core.skills import body
 
 from .models import (CAMERA_MOVES, MAX_LINE_LENGTH, MAX_LINES_PER_SHOT, MAX_SHOTS_PER_PLOT,
                      MIN_BEAT_SECONDS, SHOT_SIZES, beat_count)
+
+SKILL = Path(__file__).resolve().parent / "skills" / "semantic-prompt" / "SKILL.md"
 
 SYSTEM = """你是一位电影分镜师，负责把剧本切成镜头，并把每个镜头拆成约两秒一拍。
 
@@ -15,16 +19,8 @@ SYSTEM = """你是一位电影分镜师，负责把剧本切成镜头，并把�
 每个镜头的秒数固定（见用户消息），镜头数就是片长。每镜内部按约 2 秒一拍拆分，
 拍数的目标值也由用户消息给出。t0/t1 从 0 开始，首尾相接，最后一拍到该镜结束。
 
-【分镜必须具体】
-proxy 只承载需要“算准”的量（米、秒、角度可以概括），其余一切都要写清楚：
-- 每一拍里，每个角色在做什么、朝哪、身体姿态如何；
-- 从画面的哪一侧走到哪一侧、走近还是走远、从第几秒开始动、第几秒停；
-- 和谁交错、谁在前、各自停在哪里；
-- 道具怎么被拿起、换手、放下或掉落；
-- 相机这一拍怎么动（推、拉、摇、移、跟、环绕），以及景别变化。
-反例（不合格）："两人对视。" "他走过去。"
-正例（合格）："老周从柜台后向左走两步，在第 2 秒停住并转身面向门口，右臂抬起指向门外；
-小林从右侧入画，走到他身前 0.8 米处停下，两人正面相对。"
+【通道分工】
+@SKILL@
 
 【全片总体描述 filmPrompt】
 写一段覆盖全片的说明：题材与风格、主要角色的外观与服装、反复出现的场景、全片必须保持的约束
@@ -40,7 +36,8 @@ cameraNote 用一两句话说明机位：在哪、朝哪、多高、镜头焦距
 cast 只能取该情节的 involvedCharacters；props 只能取该情节的 keyProps；不发明事件或角色。
 
 【对白】
-每镜最多 MAX_LINES 句，每句不超过 MAX_LINE 字，说话人必须在 cast 里；优先使用剧本原台词。"""
+每镜最多 MAX_LINES 句，每句不超过 MAX_LINE 字，说话人必须在 cast 里；优先使用剧本原台词。
+每句给 t0/t1（本镜内秒数），落在它被说出的那一拍里；时间码决定它属于哪一个生成窗口。"""
 
 CONTRACT = """
 请只输出一个 JSON 对象，不要用 Markdown 代码块包裹：
@@ -63,18 +60,21 @@ CONTRACT = """
       ],
       "cast": ["可见的角色名"],
       "props": ["可见的关键道具名"],
-      "dialogue": [{"character": "角色名", "line": "台词"}],
+      "dialogue": [{"character": "角色名", "line": "台词", "t0": 0.5, "t1": 1.8}],
       "audioDesc": "环境声、音效与台词的声音描述"
     }
   ]
 }
 
 idx 从 0 连续；plotId 只前进不跳过；每个情节至少一镜、最多 MAX_SHOTS 镜；
-每镜的 beats 首尾相接、覆盖整镜；cast / props / 说话人都在该情节设定之内。"""
+每镜的 beats 首尾相接、覆盖整镜；cast / props / 说话人都在该情节设定之内。
+每句台词都带 t0/t1（本镜内秒数，t0 < t1），落在它被说出的那一拍里；
+多窗口拼接的镜头靠它把台词分到对应窗口，不写时间码就无法分。"""
 
 
 def system() -> str:
-    return (SYSTEM.replace("SHOT_SIZES", "、".join(SHOT_SIZES))
+    return (SYSTEM.replace("@SKILL@", body(SKILL))
+            .replace("SHOT_SIZES", "、".join(SHOT_SIZES))
             .replace("CAMERA_MOVES", "、".join(CAMERA_MOVES))
             .replace("MAX_LINES", str(MAX_LINES_PER_SHOT))
             .replace("MAX_LINE", str(MAX_LINE_LENGTH)))
@@ -121,6 +121,7 @@ def repair(error: Exception) -> str:
         f"校验错误：{error}\n\n"
         "请重写完整 JSON：filmPrompt 必填；idx 从 0 连续；plotId 只前进、不跳过、每个情节都有镜头"
         "且不超过上限；location 取地点表；beats 从 0 开始首尾相接、覆盖整镜、每拍约 2 秒；"
+        "每句台词带本镜内 t0/t1 且 t0 < t1；"
         "cast / props / 说话人都在该情节设定之内；shotSize / cameraMove 用给定枚举。只输出 JSON。"
     )
 

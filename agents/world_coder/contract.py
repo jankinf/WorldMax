@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 
 from core.config import (CLIP_FRAMES, DEFAULT_SHOT_SECONDS, DURATION, FPS, FRAMES, HEIGHT,
@@ -262,6 +263,71 @@ def _covers(value, required: list[str], where: str) -> list[str]:
     return [f"{where}: not implemented: {missing}"] if missing else []
 
 
+def check_sources(root: Path, entries: list[dict]) -> list[str]:
+    """Hold the world's source to the blockout contract, not just its manifest.
+
+    A schema check cannot see that a character was modelled with shoulders and hands,
+    and a visual review cannot see it either once the figure is far enough away. Both
+    were observed: a session read the skill, wrote a comment saying the limbs were empty
+    groups, and then built meshes for them. These are the rules that can be checked
+    exactly, so they are checked exactly.
+    """
+    problems: list[str] = []
+    world = Path(root) / "case" / "world"
+    if not world.is_dir():
+        return problems
+
+    banned = {
+        "new THREE.TextureLoader": "no external images or textures in a blockout",
+        "new T.TextureLoader": "no external images or textures in a blockout",
+        ".castShadow": "no shadows in a blockout",
+        ".receiveShadow": "no shadows in a blockout",
+        "MeshPhysicalMaterial": "flat colours only, not physical materials",
+        "ShaderMaterial": "flat colours only, not custom shaders",
+        "envMap": "no environment maps in a blockout",
+    }
+    for path in sorted(world.rglob("*.js")):
+        rel = path.relative_to(root / "case")
+        if path.name == "figure.js" or "registry" in path.name:
+            continue                                   # pipeline-owned: it defines the joints
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for token, why in banned.items():
+            if token in text:
+                problems.append(f"case/{rel} uses {token!r}: {why}")
+        # A limb is the one thing a blockout figure must not have, and the usual evasion
+        # is to define it in a shared helper instead of the character module. Match whole
+        # words: "establishing" must not read as "shin".
+        limbs = tuple(re.findall(r"\b(upperArm|forearm|thigh|shin)[LR]?\b", text))
+        if limbs and ("Mesh(" in text or "Geometry(" in text):
+            problems.append(f"case/{rel}: builds articulated limbs ({', '.join(sorted(set(limbs)))}); "
+                            "a blockout character is one cylinder, a head sphere and a nose — "
+                            "the joints are empty groups, see figure.js")
+
+    figure_module = (world / "figure.js")
+    for entry in entries:
+        if entry["kind"] != "character":
+            continue
+        path = world / f"{entry['path']}.js"
+        if not path.is_file():
+            continue                                   # check_files already reported it
+        rel = path.relative_to(root / "case")
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if 'from "../figure.js"' not in text:
+            problems.append(f"case/{rel}: import figure from \"../figure.js\" and call it; "
+                            "it is the only character builder the pipeline accepts")
+        for token in ("CylinderGeometry", "SphereGeometry", "BoxGeometry", "new THREE.Mesh",
+                      "new T.Mesh"):
+            if token in text:
+                problems.append(f"case/{rel}: a character module must not build geometry "
+                                f"({token}); it is a cylinder with a head and a nose, supplied "
+                                "by ../figure.js")
+                break
+    if not figure_module.is_file():
+        problems.append("missing case/world/figure.js: the pipeline ships it and the character "
+                        "modules import it; do not delete or replace it")
+    return problems
+
+
 def check_shot(root: Path, idx: int) -> list[str]:
     entry = root / "case" / "shots" / f"shot_{idx:03d}" / "main.js"
     if not entry.is_file():
@@ -269,6 +335,76 @@ def check_shot(root: Path, idx: int) -> list[str]:
     text = entry.read_text(encoding="utf-8")
     return [f"case/shots/shot_{idx:03d}/main.js does not export `{name}`"
             for name in ("build", "apply") if name not in text]
+
+
+# --------------------------------------------------------------------------- integrity
+
+
+LOCKED = ("AGENTS.md", "TASK.md", "settings.json", "render.py", "shot.json",
+          "case/world/figure.js",
+          ".github/agents/world-coder.agent.md", ".github/agents/reviewer.agent.md",
+          "vendor/three.module.js", "vendor/LICENSE.threejs")
+
+
+def lock(root: Path) -> dict[str, bytes]:
+    """Bytes of every file the pipeline owns, taken before the session runs.
+
+    An agent that edits its own instructions or the render contract makes its
+    verification meaningless. The pipeline hashes them first, restores any change
+    afterwards, and treats the change itself as a delivery problem.
+    """
+    return {name: (Path(root) / name).read_bytes() for name in LOCKED
+            if (Path(root) / name).is_file()}
+
+
+def check_lock(root: Path, locked: dict[str, bytes]) -> list[str]:
+    problems = []
+    for name, data in locked.items():
+        path = Path(root) / name
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        problems.append(f"{name} was changed; the pipeline owns it and has restored it. "
+                        "Anything that relied on the change must now live in your own files.")
+    return problems
+
+
+def check_delivery(root: Path) -> list[str]:
+    """``result.json`` is the coder's statement that it delivered a candidate."""
+    path = Path(root) / "result.json"
+    if not path.is_file():
+        return ["missing result.json; it must record what you verified and anything unfixed"]
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"result.json is not valid JSON: {exc}"]
+    if not isinstance(payload, dict) or payload.get("status") != "candidate":
+        return ['result.json must contain "status": "candidate"']
+    return []
+
+
+def check_camera(root: Path, frames: int) -> list[str]:
+    """Every frame has a finite camera pose; the dependency stage reads this file."""
+    path = Path(root) / "case" / "camera_trajectory.json"
+    if not path.is_file():
+        return ["missing case/camera_trajectory.json; run `python render.py video`"]
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"camera_trajectory.json is not valid JSON: {exc}"]
+    trajectory = payload.get("trajectory") if isinstance(payload, dict) else None
+    if not isinstance(trajectory, list) or len(trajectory) != frames:
+        count = len(trajectory) if isinstance(trajectory, list) else "no"
+        return [f"camera_trajectory.json has {count} entries; the shot is {frames} frames"]
+    for index, row in enumerate(trajectory):
+        if not isinstance(row, dict) or not _vec(row.get("position"), 3) \
+                or not _vec(row.get("quaternion"), 4):
+            return [f"camera_trajectory.json entry {index} has no finite position/quaternion"]
+        fov = row.get("fov")
+        if isinstance(fov, bool) or not isinstance(fov, (int, float)) or not math.isfinite(fov):
+            return [f"camera_trajectory.json entry {index} has no finite fov"]
+    return []
 
 
 def read_manifest(root: Path) -> dict:
@@ -280,6 +416,7 @@ def location(manifest: dict, name: str) -> dict:
     return next((row for row in manifest.get("locations", []) if row.get("name") == name), {})
 
 
-__all__ = ["ESTABLISHING", "KINDS", "check_files", "check_manifest", "check_shot", "location",
-           "read_manifest", "registry_entries", "registry_js", "settings", "shot_window",
-           "shots_index_js", "state_id", "story_states", "write_generated"]
+__all__ = ["ESTABLISHING", "KINDS", "check_camera", "check_delivery", "check_files",
+           "check_lock", "check_manifest", "check_shot", "check_sources", "location", "lock", "read_manifest",
+           "registry_entries", "registry_js", "settings", "shot_window", "shots_index_js",
+           "state_id", "story_states", "write_generated"]

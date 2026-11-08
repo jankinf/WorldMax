@@ -34,10 +34,25 @@ def first_frame(clip: str | Path, output: str | Path) -> Path:
 
 
 def last_frame(clip: str | Path, output: str | Path) -> Path:
+    """The final *video* frame of ``clip``, by frame index.
+
+    Seeking with ``-sseof -0.2`` is wrong when the audio track outlasts the
+    picture (H3's generated sound can): the seek lands in the audio tail, ffmpeg
+    writes no frame but still exits 0, and the caller silently continues from a
+    missing reference — which is how a multi-window shot replayed its opening.
+    Counting frames and selecting the last index is exact for any container.
+    """
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    _run([FFMPEG, "-v", "error", "-y", "-sseof", "-0.2", "-i", str(clip),
-          "-update", "1", "-frames:v", "1", str(output)], what="last-frame extraction")
+    stream = next(s for s in probe(clip)["streams"] if s["codec_type"] == "video")
+    frames = int(stream.get("nb_read_frames") or 0)
+    if frames < 1:
+        raise ValueError(f"{clip} has no video frames to take a last frame from")
+    _run([FFMPEG, "-v", "error", "-y", "-i", str(clip),
+          "-vf", f"select='eq(n\\,{frames - 1})'", "-frames:v", "1", "-update", "1", str(output)],
+         what="last-frame extraction")
+    if not output.is_file() or output.stat().st_size == 0:
+        raise RuntimeError(f"last-frame extraction wrote nothing for {clip}")
     return output
 
 

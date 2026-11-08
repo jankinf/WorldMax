@@ -146,7 +146,7 @@ def stub_code_shots(job, chain, shot_list, settings, *, limit=None, report=print
     return [{"idx": shot["idx"]} for shot in shot_list.shots]
 
 
-def stub_references(settings, job, chain, shot_list, lib, report=print):
+def stub_references(settings, job, chain, shot_list, lib, report=print, world=None):
     ready = [shot for shot in shot_list.shots if (job.shot_dir(shot["idx"]) / "proxy.mp4").is_file()]
     for shot in ready:
         Image.new("RGB", (64, 36), "gray").save(job.shot_dir(shot["idx"]) / "reference.png")
@@ -271,6 +271,34 @@ def test_shot_length(settings: Settings) -> None:
             print(f"shot length {seconds}s: {3 * frames} frames")
 
 
+def test_last_frame() -> None:
+    """The last *video* frame, even when the audio track outlasts the picture.
+
+    H3 writes generated sound whose container duration can be longer than the
+    121-frame picture. The old ``-sseof`` implementation then wrote no frame at
+    all while exiting 0, so a multi-window shot silently restarted its action.
+    """
+    with tempfile.TemporaryDirectory(prefix="worldmax-last-frame-") as tmp:
+        clip = Path(tmp) / "clip.mp4"
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=960x544:rate=24:duration=5.042",
+            "-f", "lavfi", "-i", "anullsrc=r=32000:cl=mono:d=5.700",
+            "-map", "0:v", "-map", "1:a", "-frames:v", "121", "-t", "5.700",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "32000", "-ac", "1",
+            str(clip),
+        ], check=True)
+        got = ffmpeg.last_frame(clip, Path(tmp) / "last.png")
+        expected = Path(tmp) / "expected.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip),
+                        "-vf", "select='eq(n\\,120)'", "-frames:v", "1", str(expected)],
+                       check=True)
+        from PIL import Image, ImageChops
+        left, right = Image.open(got).convert("RGB"), Image.open(expected).convert("RGB")
+        assert left.size == right.size and ImageChops.difference(left, right).getbbox() is None
+        print("last frame: exact frame 120 with audio past the picture")
+
+
 def main() -> int:
     settings = Settings.load()
     settings.video_backend = "api"  # never touches a GPU in this test
@@ -282,6 +310,7 @@ def main() -> int:
         test_shot_limit_and_completion(outputs, settings)
     test_shot_length(settings)
     test_dry_run(settings)
+    test_last_frame()
     print("ALL PIPELINE TESTS PASSED")
     return 0
 

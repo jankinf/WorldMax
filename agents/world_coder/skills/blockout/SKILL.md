@@ -1,172 +1,22 @@
 ---
 name: blockout
-description: WorldMax proxy 白模的通用制作规范。规定 proxy 必须精确表达的运动量（根轨迹与深度、起止时刻、多人交错与间距、相机位移、被驱动物体）、必须交由参考图与文本承担的属性（外观、服饰、材质、陈设、动作语义、手势），以及人物、相机与验证方式的通用做法。含 Three.js 示例。编写任何场景代码前须完整阅读。
+description: Blockout proxy authoring for the world coder. States which spatiotemporal quantities must be computed in code (3D root trajectories and depth, motion onsets and pauses, camera extrinsics and crossings, driven props) and which must be geometrically abstracted (L0 cylinder characters, flat-coloured primitives, no limb gestures). Read before writing any scene code.
 tools: ["read"]
 ---
 
-# Proxy 白模制作规范
+# SKILL: Blockout Proxy Authoring (World Coder Agent)
 
-proxy 由视频生成模型整体重绘。重绘保留画面的运动结构，即实体在时间中的位置、尺度、
-遮挡关系与相机运动；不保留外观、材质与局部细节。制作目标可概括为：
-**运动结构精确，视觉表征从简。**
+## Objective
+Write executable Three.js scene modules and shot staging code to render the blockout proxy P_i. Your goal is to encode exact spatiotemporal constraints with minimal geometric complexity.
 
-## 一、三种信息通道的分工
+## 1. Mandatory Computed Quantities (Encode Precisely in Code)
+- **3D Root Trajectories & Depth**: Explicitly interpolate (x, y, z) ground-plane paths for all moving subjects, especially motion along the camera depth axis (receding or approaching).
+- **Exact Motion Onsets & Pauses**: Lock action start and stop timestamps to the global timeline Σ(t) (e.g., stand stationary during [0, t_0], initiate movement strictly at t = t_0).
+- **Camera Extrinsics & Crossings**: Compute exact camera translation/rotation paths π_i(t) and preserve true 3D occlusion ordering when multiple subjects cross paths.
+- **Driven Props**: If a story beat requires an object to be lifted, carried, or displaced, animate the prop's 3D bounding primitive along its target trajectory.
 
-| 通道 | 承载内容 | 负责阶段 |
-|---|---|---|
-| proxy | 实体位置、深度、尺度、运动起止时刻、遮挡与交错关系、相机轨迹 | 本阶段 |
-| 参考图 | 外观（面部、服饰、材质、陈设）与第 0 帧姿态 | 资产阶段 |
-| 文本 prompt | 动作语义、手势、情绪 | 分镜阶段 |
-
-据此得到制作判据：
-
-> **仅将必须以数值确定的量纳入 proxy。凡可由一句文本说明、或可由单帧图像表达的属性，
-> 均不由 proxy 承担。**
-
-## 二、proxy 必须精确表达的量
-
-1. **根轨迹及其深度分量。** 深度变化须为沿相机视线方向的真实位移，不得以缩放实体替代。
-   实体须始终与地面接触；重绘以足部位置为锚点，悬空或入地会使生成人物整体偏移。
-   匀速运动按弧长参数化插值，不按关键帧序号线性插值。
-2. **运动的起止时刻。** 由秒数计算，不以帧计。起始之前根节点须严格静止：任何漂移、抖动
-   或周期性摆动都会被解释为运动已经开始。
-3. **相机位移量。** 文本可确定方向，不能确定位移量。相机位置与注视点以米为单位显式给出。
-   每个镜头只设一个可辨识的相机运动，不叠加。
-4. **多人交错与间距。** 见第五节：proxy 中两个实体在任一帧的可见体积不得重叠。
-5. **被驱动物体的轨迹。** 剧情需要移动的道具（被拿起、被推走、被抛出）须由道具自身的位移
-   表达；若其运动仅出现在文本中，重绘结果可能静止。
-6. **实体尺度的真实性。** 人物高度取自 `world.json` 声明的 `height`；家具按真实尺寸。
-   参考图按真人比例重绘首帧，proxy 尺度与真实尺度不一致时，重绘人物将偏离正确高度，
-   其后每一帧随之偏移。
-7. **第 0 帧的构图与姿态。** 主要人物须完整位于画内，无裁切、无遮挡、无穿模，并处于
-   `ffDesc` 指定的位置；后续才入画的人物应在第 0 帧位于画外。起始姿态（坐、蹲、背向镜头）
-   须在第 0 帧即为该状态。
-
-## 三、不由 proxy 承担的属性
-
-- **外观、服饰、材质与陈设。** 方块可被重绘为雕饰器皿，普通人形可被重绘为华服人物。
-  在 proxy 中建模的细节会被完整擦除。
-- **四肢与关节的精细姿态。** 带四肢且完整动画的人形与单一圆柱在可测量指标上无显著差异。
-  转身、坐下等动作，proxy 仅需确定其发生位置与时刻，动作本身由文本指定。
-- **手势。** 即使 proxy 中明确抬臂挥动，若文本未描述该动作，生成结果可能仍保持静止。
-  需呈现的手势须写入 `motionDesc`。
-- **静止。** proxy 的静止不能抑制模型自发的缓慢推镜。静止镜头保持静止即可，不施加反向运动
-  加以抵消，并在 `result.json` 中注明该镜头依赖静止。
-
-## 四、人物建模：圆柱表示
-
-```js
-// case/world/characters/<name>.js
-import * as THREE from "../../vendor/three.module.js";
-import { M } from "../materials.js";            // 材质在 materials.js 中统一创建
-
-export function build(ctx) {
-  const H = 1.75;                               // 取自 world.json 中该角色的 height
-  const R = 0.12 * H;                           // 半径取半个肩宽
-  const HR = H / 15;                            // 头半径
-  const HEAD_Y = H - HR;                        // 头顶 = H
-  const BODY = HEAD_Y - HR;                     // 身体上端与头的下沿相接，不留缝隙
-  const g = new THREE.Group();
-
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(R, R, BODY, 12), M.cloth);
-  body.position.y = BODY / 2;                   // 足部位于 y = 0
-  g.add(body);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(HR, 8, 6), M.skin);
-  head.position.y = HEAD_Y;
-  g.add(head);
-
-  // 圆柱绕轴旋转对称，需以一个方块标示朝向
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, R * 0.55), M.skin);
-  nose.position.set(0, HEAD_Y - 0.01, HR * 0.88);
-  g.add(nose);
-
-  const empty = () => new THREE.Group();        // 保留关节名，四肢节点为空
-  return {
-    object3D: g,
-    rig: {
-      root: g, head, hips: empty(), spine: empty(),
-      upperArmL: empty(), upperArmR: empty(), forearmL: empty(), forearmR: empty(),
-      thighL: empty(), thighR: empty(), shinL: empty(), shinR: empty(),
-    },
-  };
-}
-```
-
-**比例须闭合：** 身体上端与头之下沿相接，头顶即为 `H`。若身体高度取一个独立比例、头又按
-"身体高度 + 头半径 + 间隙"摆放，头部将脱离身体悬浮，且该错误会被重绘放大。
-
-运动在根节点层级实现：
-
-| 动作 | 实现方式 |
-|---|---|
-| 行走 / 奔跑 | 位移 `rig.root.position`，不设腿部摆动 |
-| 转身 | 旋转 `rig.root.rotation.y` |
-| 坐下 / 蹲下 | 压缩圆柱（`scale.y` 取 0.7 / 0.6）并相应下移，足部不离地 |
-| 取物 | 位移被取用的道具本身（贴合人物侧面与手部高度），不建手臂 |
-
-## 五、间距与遮挡：圆柱之间最常见的事故
-
-圆柱的水平投影是直径 `2R ≈ 0.24H` 的圆，远大于方块人的躯干，因此**同样的站位在圆柱下更容易
-互相穿插**。重绘会把这些穿插读成真实的身体接触，产生粘连、融合或穿模。
-
-- 任意两帧中，两个实体的圆柱体与球头不得相交。以身高 1.7 m 计，两人中心的水平距离
-  在任何时刻不得小于约 **0.6 m**；交错通过时留出的横向间距不小于 0.3 m。
-- 人物与家具、墙、柱的距离不得小于其半径；穿过门洞时，门洞净宽应大于 2R。
-- 坐下时圆柱压缩，但水平半径不变；椅子、柜台边缘须按压缩后的体积核对。
-- 抬升、弯腰等动作只改变竖直方向，不改变水平占位，不能用来规避重叠。
-- 交错的前后次序须从相机可辨认：用对比明显的布料颜色区分，且双方的终点分处两侧。
-
-## 六、景别与关注项
-
-| 景别 | 须精确表达 | 不须表达 |
-|---|---|---|
-| 远景 / 全景 / 建立镜头 | 相机轨迹与位移量、各主体含深度的根轨迹、起止时刻、交错与遮挡关系 | 外观、手势、动作名称 |
-| 中景 | 人物位置与朝向、转身/坐下/取物的时刻、第 0 帧姿态、相互间距 | 手部、面部、表情 |
-| 近景 / 特写 | 面部或手部在画面中的位置、背景构成 | 手势、表情本身 |
-
-## 七、相机的注册与复用
-
-`world.json` 中的相机是全片共用的取景词汇，分镜会直接使用，因此注册时须满足：
-
-- `establishing` 须能从地面高度完整框住该地点的**所有** mark（头顶与足部都在框内），
-  否则任何以它开场的镜头都会切掉人物的脚。
-- 每个 mark 至少被一个注册相机完整框住，且在其中占据不少于画面高度的 25%，
-  否则该 mark 上的动作无法被读者辨认。
-- 相机不得位于墙体内部或穿墙取景。
-
-## 八、验证与交付
-
-**本会话不具备图像输入。** 不得以阅读渲染图作为验收依据，也不得自行编写像素统计、
-色块映射或取景脚本；工作目录中的 `tools/probe.py` 提供所需的全部数值检查。
-
-### 8.1 验证协议
-
-```
-python tools/probe.py beats --file beats.json     # 取景：每个节拍的点是否都在画内
-python tools/probe.py video proxy.mp4             # 时序：冻结帧段与跳变
-```
-
-`beats.json` 是每个节拍的相机、注视点、fov，以及该节拍中人物的头顶、足部与被操作道具的坐标。
-头顶距上边缘小于 12 px 时，生成片段会裁掉头部。
-
-除取景与时序，逐项核对第二节的七项：深度方向、起止时刻、相机位移量、交错与间距、
-道具位移、真实尺度、第 0 帧构图与姿态。第五节的最小间距须以数值方式核对，不能只凭投影判断。
-
-修正未通过项后重新渲染；通过后交付。
-
-### 8.2 交付契约
-
-- `proxy.mp4` 的宽、高、帧率、帧数须与 `settings.json` 完全一致。
-- `case/shots/shot_XXX/main.js` 须导出 `build` 与 `apply`；`seek(t)` 乱序访问结果一致。
-- `result.json` 写入 `"status": "candidate"`，并记录：验证过的节拍时间、`probe.py` 输出摘要、
-  逐项核对结论、以及无法解决的问题（`"limits"`）。如实记录局限优于追加一轮渲染。
-- 不在工作目录留下临时脚本或中间帧；调试文件写入 `/tmp` 并在交付前清除。
-
-一次渲染、一次验证、至多一次修复渲染。若仍有问题，交付并在 `result.json` 中记录。
-
-**应避免的做法：** 重读刚写出的文件；为调整光照反复渲染同一视角；自行编写图像分析脚本
-（`tools/probe.py` 已覆盖可数值化的检查）；先建立超出规范精度的几何再行修改；以试错方式
-对准相机，而非直接计算 `lookAt(target)`。
-
-`TASK.md` 与本规范冲突时，以 `TASK.md` 为准，并在 `result.json` 中记录。
+## 2. Mandatory Geometric Abstraction (Do NOT Over-Model)
+- **L0 Character Proxies**: Represent every cast member as a real-scale vertical cylinder topped with a head sphere and a forward-facing nose indicator. Do NOT construct articulated limbs, joints, or skeletal rigs.
+- **Frame-0 Pose & Scale Integrity**: At frame 0 of each window, place all character cylinders at their exact ground-truth marks, heights, and facing directions, as P_i(0) serves as the geometric canvas for reference painting.
+- **Flat-Colored Scene Primitives**: Model architectural layouts, occlusion pillars, and static furniture using flat-colored bounding boxes. Do NOT write procedural textures, fine surface meshes, or ornamental geometry (appearance is delegated to R_i).
+- **No Local Limb Gestures**: Do NOT animate arm waving, hand gestures, or facial expressions in code (local semantics are delegated to text prompt x_i).

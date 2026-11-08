@@ -12,7 +12,7 @@ from __future__ import annotations
 from .genre_notes import genre_note
 from .plot_models import (
     ASPECT_RATIOS, ATMOSPHERES, GENRES, MIN_SETUP_PAIRS, STAGES, STAGE_ORDER,
-    VISUAL_STYLES, PlotRequest,
+    VISUAL_STYLES, PlotRequest, required_setup_pairs,
 )
 
 SYSTEM_PROMPT = """你是一位专业的长视频编剧，负责把一句话创意扩写成可供分镜使用的「情节链」。
@@ -118,7 +118,9 @@ OUTPUT_CONTRACT = """
 }
 
 所有 plotId 必须从 1 开始连续编号；每对相邻节点都要有一条 causes 或 reversal 边；
-至少 MIN_SETUP_PAIRS 组 setup_payoff；边的 fromPlotId 必须严格早于 toPlotId。"""
+至少 MIN_SETUP_PAIRS 组 setup_payoff；边的 fromPlotId 必须严格早于 toPlotId。
+注意：每条边只能有一个类型，同一对节点不能既是 causal 边又是伏笔边；
+节点较少时，相邻因果边会占掉大部分前向边，伏笔组数按可用边数收敛。"""
 
 
 def _options(table: dict[str, str]) -> str:
@@ -137,6 +139,8 @@ def build_system_prompt() -> str:
         SYSTEM_PROMPT,
         vocabulary,
         OUTPUT_CONTRACT.replace("MIN_SETUP_PAIRS", str(MIN_SETUP_PAIRS)),
+        "【边数约束】情节数 n 时，前向边共 n(n-1)/2 条；相邻因果边占用 n-1 条，"
+        "每条边只能有一个类型。请据此安排 causes / reversal / setup_payoff，不要重复使用同一对节点。",
     ])
 
 
@@ -163,7 +167,9 @@ def build_user_prompt(request: PlotRequest) -> str:
         f"{STAGES[stage]}({count}个)" for stage, count in _stage_floor(request.target_plot_count).items()))
     lines.append(
         "请确保数量精确、五个阶段齐全且严格递增、相邻节点之间都有 causes 边、"
-        f"至少 {MIN_SETUP_PAIRS} 组伏笔回收、四个戏剧字段均已填写，"
+        f"至少 {required_setup_pairs(request.target_plot_count)} 组伏笔回收"
+        f"（{request.target_plot_count} 个情节时前向边有限，不要复用同一对节点）、"
+        "四个戏剧字段均已填写，"
         "场景和道具有序登记、节点的引用与状态都合法。")
     return "\n".join(lines)
 
@@ -193,8 +199,8 @@ def repair_prompt(error: Exception) -> str:
         "你上一次输出的情节链没有通过校验。\n"
         f"校验错误：{error}\n\n"
         "请重写完整 JSON，并逐项检查：plotId 从 1 连续；五个叙事阶段齐全且只前进；"
-        "相邻节点都有 causes 或 reversal 边；至少 "
-        f"{MIN_SETUP_PAIRS} 组 setup_payoff；每个节点 goal / obstacle / choice / consequence 均已填写；"
+        "相邻节点都有 causes 或 reversal 边；伏笔回收组数达到校验报错里的数目"
+        "（每条边只有一个类型，不要重复使用同一对节点）；每个节点 goal / obstacle / choice / consequence 均已填写；"
         "每个角色都是含 appearance 的对象；location 与 keyProps 只能原样取 globalLocations / globalProps 的 name；"
         "两张表都没有重复、没有闲置项、没有把同一物件写成两行；involvedCharacters 只能取已定义角色；"
         "枚举值必须来自给定列表。只输出 JSON。"

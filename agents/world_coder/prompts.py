@@ -10,10 +10,25 @@ of JavaScript braces.
 from __future__ import annotations
 
 import json
+import os
 
-from core.config import FPS, HEIGHT, WIDTH, shot_timing
+from core.config import DEFAULT_SHOT_SECONDS, FPS, HEIGHT, WIDTH, shot_timing
 
 from . import contract
+
+TARGET = """\
+## Exact target
+
+- Width: @WIDTH@
+- Height: @HEIGHT@
+- FPS: @FPS@
+- Frame count per shot: @FRAMES@
+- Encoded duration: @DURATION@ s (`frames / fps`)
+- Codec and pixel format: H.264 `yuv420p`
+
+Render frame `i` at time `i / FPS` with `python render.py video`. Do not add, drop
+or duplicate a frame. The clip must be silent.
+"""
 
 RUNTIME = """\
 ## The runtime every world follows
@@ -63,12 +78,16 @@ WORLD = """\
 Every shot of the film is staged inside what you build now, and every reference
 image of a place or a prop is photographed from it.
 
-**Read `.github/skills/blockout/SKILL.md` first and follow it.** This is a box
-blockout: boxes, cylinders and cones, flat colours, one key light and one fill.
-The video model repaints every frame, so spend your effort on layout, scale,
-camera paths and occlusion, and none on detail, materials or lighting mood.
-A place has to read as that place by its **proportions and layout** at
-@WIDTH@x@HEIGHT@ — not by its finish.
+<!--SKILL-->
+**Read `.github/skills/blockout/SKILL.md` and `.github/skills/world-continuity/SKILL.md`
+first and follow them.** This is a box blockout: boxes, cylinders and cones, flat
+colours, one key light and one fill. The video model repaints every frame, so
+spend your effort on layout, scale, camera paths and occlusion, and none on
+detail, materials or lighting mood. A place has to read as that place by its
+**proportions and layout** at @WIDTH@x@HEIGHT@ — not by its finish.
+<!--/SKILL-->
+
+@TARGET@
 
 @RUNTIME@
 
@@ -77,18 +96,30 @@ A place has to read as that place by its **proportions and layout** at
   in `case/world/registry.js`. Nothing that is not in the tables, except scenery
   inside a location module and shared helpers (`case/world/materials.js`,
   `case/world/lights.js`, `case/world/util.js`).
+<!--SKILL-->
 - Locations: real-world scale in metres, each in its **own region** of space (the
   bounds of two locations never overlap). Walls, floor, openings and the five or
   six pieces of furniture that define the place — as boxes. Implement every state
   id and time-of-day label under *Story states* as a **visibility toggle or a
   colour change** on one of those boxes (debris appears, a window goes dark);
   never as new geometry.
-- Characters: a cylinder body with a sphere head and a small nose box at their
-  real height, with the named `rig` joints and the facing that matters, per the
-  skill. Build (shoulder width) from the appearance text; limbs, face and
-  clothing detail are not modelled.
+- Characters: **import `figure` from `../figure.js` and call it** — do not write your
+  own character geometry. It builds the real-scale cylinder, head sphere and nose box
+  the skill asks for, with the named `rig` joints as empty groups, and it is the only
+  character builder the pipeline accepts. Pass the character's `height` and flat
+  colours (`cloth`, `skin`, `hair`); limbs, face and clothing detail are not modelled.
+  `figure.js` is pipeline-owned: do not edit it, and do not build a second one in
+  `util.js` or anywhere else.
 - Props: real size, centred on their own origin, one to three primitives, with
   their state ids as visibility or colour changes.
+<!--/SKILL-->
+<!--NOSKILL-->
+- Locations: real-world scale in metres, each in its own region of space (the
+  bounds of two locations never overlap), with every state and time of day under
+  *Story states* implemented so `setState` / `setTimeOfDay` can switch them.
+- Characters and props: modelled as you see fit from the appearance text, at real
+  size, with the named `rig` joints available for shots to pose.
+<!--/NOSKILL-->
 - `case/main.js` and `case/index.html` as described above.
 - `world.json` exactly in this shape (every value in metres, world space):
 
@@ -123,9 +154,8 @@ camera per shot named `shot_<idx padded to 3 digits>` (and keep `establishing`).
 
 ## Before you finish
 The world's marks and cameras will be used to frame every shot, so verify them
-numerically. You cannot view images in this session: do not read the PNGs as if
-you could see them and do not write your own inspection scripts. Use
-`python tools/probe.py`:
+numerically. The `read` tool gives this session no pixels, so do not try to read
+the PNGs and do not write your own inspection scripts. Use `python tools/probe.py`:
 
 - For every location, project each character's head and feet, and the centre of
   each mark, from that location's `establishing` camera and from each other
@@ -137,6 +167,11 @@ you could see them and do not write your own inspection scripts. Use
 - Regions must not overlap, and no camera may point through a wall.
 
 Fix only what these checks and `world.json`'s schema report. Then deliver.
+
+## Delivery
+`result.json` at the root of this directory, with `"status": "candidate"`, the
+probe output summary, what you verified, and anything you could not fix under
+`"limits"`. Leave no temporary scripts or frames.
 
 ## Budget
 Write every module first, then render and look at each view **once**, fix only
@@ -157,8 +192,14 @@ You are in a copy of the world as it stands after shot @PREV@. The world's files
 are frozen: the pipeline hashed them before you started and fails the shot if
 one byte changed. You write one new file.
 
+<!--SKILL-->
 **Read `.github/skills/blockout/SKILL.md` (in this directory) before writing the
-shot program; it states what the proxy must carry and how to verify it.**
+shot program; it states what the proxy must carry. Read
+`.github/skills/world-continuity/SKILL.md` before you stage the shot; it states what
+belongs in the world and must not be changed here.**
+<!--/SKILL-->
+
+@TARGET@
 
 @RUNTIME@
 
@@ -220,9 +261,10 @@ in `patch.json` as `{"ops": [{"op": "add", "path": "case/world/props/<name>.js",
 
 ## Before you finish
 Render with `python render.py video`, then verify numerically with
-`python tools/probe.py`. You cannot view images in this session, so do not write
-your own pixel, tile-map or projection scripts and do not spend passes reading
-`proxy_preview.png` as if you could see it; use the tool.
+`python tools/probe.py`. The `read` tool gives this session no pixels, so do not
+write your own pixel, tile-map or projection scripts and do not try to read
+`proxy_preview.png`; use the tool. The pipeline reviews the rendered frames
+separately and returns any visual defect in `REPAIR.md`.
 
 1. **Framing over the beat.** Write the camera and the key points of each beat
    (heads, feet, the prop being handled) into a `beats.json` and run
@@ -231,8 +273,12 @@ your own pixel, tile-map or projection scripts and do not spend passes reading
    generated clip.
 2. **Temporal integrity.** `python tools/probe.py video proxy.mp4`: no run of
    identical frames (a frozen shot) and no jump cut unless the shot asks for one.
-3. **The four checks in the skill**: depth direction, start/stop times,
-   crossings, the camera's travel amount.
+<!--SKILL-->
+3. **The computed quantities in section 1 of the blockout skill**, one by one: every
+   root path's depth component, each motion's start and stop second, camera
+   extrinsics and crossings, and the trajectory of any driven prop. Keep the L0
+   cylinder and flat-colour rules of section 2 throughout.
+<!--/SKILL-->
 
 Fix what fails and re-render. Write `result.json` with `"status": "candidate"`,
 the beats you probed, the probe output summary, and anything you could not fix.
@@ -272,6 +318,13 @@ def _runtime() -> str:
     return _fill(RUNTIME, {"WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT)})
 
 
+def _target(shot_seconds: int) -> str:
+    timing = shot_timing(shot_seconds)
+    return _fill(TARGET, {"WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT), "FPS": str(FPS),
+                          "FRAMES": str(timing.frames),
+                          "DURATION": f"{timing.duration:.6f}"})
+
+
 def _json(payload) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
@@ -286,7 +339,8 @@ def _shot_requirement(shot: dict) -> dict:
     }
 
 
-def world_brief(chain, entries: list[dict], states: dict, shots=None) -> str:
+def world_brief(chain, entries: list[dict], states: dict, shots=None,
+                shot_seconds: int = DEFAULT_SHOT_SECONDS) -> str:
     catalog = {
         "title": chain.title,
         "stylePrompt": chain.script["stylePrompt"],
@@ -298,12 +352,13 @@ def world_brief(chain, entries: list[dict], states: dict, shots=None) -> str:
         "props": [{**item, "path": f"case/world/{e['path']}.js"}
                   for item, e in zip(chain.props, [e for e in entries if e["kind"] == "prop"])],
     }
-    return _fill(WORLD, {
-        "RUNTIME": _runtime(), "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
+    return _experiment_adjust(_fill(WORLD, {
+        "RUNTIME": _runtime(), "TARGET": _target(shot_seconds),
+        "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
         "SCHEMA": _json(SCHEMA), "MARKS": str(contract.MIN_MARKS), "CAMERAS": str(contract.MIN_CAMERAS),
         "CATALOG": _json(catalog), "STATES": _json(states),
         "SHOTS": _json([_shot_requirement(shot) for shot in (shots or [])]),
-    })
+    }), modelling=True)
 
 
 def shot_brief(chain, shot: dict, world: dict, *, continuity: str,
@@ -316,8 +371,9 @@ def shot_brief(chain, shot: dict, world: dict, *, continuity: str,
         "keyProps", "propStates", "actionPrompt", "visualBeat", "choice", "consequence")}
     place = contract.location(world, shot["location"])
     cast = [row for row in world.get("characters", []) if row.get("name") in shot.get("cast", [])]
-    return _fill(SHOT, {
-        "RUNTIME": _runtime(), "IDX": str(shot["idx"]), "IDXPAD": f"{shot['idx']:03d}",
+    return _experiment_adjust(_fill(SHOT, {
+        "RUNTIME": _runtime(), "TARGET": _target(shot_seconds),
+        "IDX": str(shot["idx"]), "IDXPAD": f"{shot['idx']:03d}",
         "PREV": str(shot["idx"] - 1) if shot["idx"] else "none (this is the first shot)",
         "T0": f"{t0:.6f}", "T1": f"{t1:.6f}", "DURATION": f"{timing.duration:.6f}",
         "FRAMES": str(timing.frames), "FPS": str(FPS), "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
@@ -325,7 +381,7 @@ def shot_brief(chain, shot: dict, world: dict, *, continuity: str,
         "BEATS": _json(shot.get("beats", [])),
         "LOCATION": _json({k: place.get(k) for k in ("name", "bounds", "marks", "cameras", "states", "timesOfDay")}),
         "CAST": _json(cast), "CONTINUITY": continuity,
-    })
+    }))
 
 
 def repair_brief(problems: list[str], attempt: int) -> str:
@@ -338,6 +394,83 @@ def repair_brief(problems: list[str], attempt: int) -> str:
         "pipeline restored are back to their frozen content.\n\n"
         f"{listing}\n"
     )
+
+
+__all__ = ["repair_brief", "shot_brief", "world_brief"]
+
+
+# --------------------------------------------------------------------------- experiment switches
+# Environment switches let one code base run the arms of the skill study:
+#   WORLDMAX_SKILL=off           -> no SKILL.md is installed and no brief mentions it
+#   WORLDMAX_FIGURE=block        -> the brief asks for articulated block figures
+#   WORLDMAX_FIGURE=detailed     -> the brief overrides the skill's "keep it rough"
+#                                   rule: articulated figures, set dressing, prop parts
+# Everything else (contract, probe tool, validation) is identical across arms.
+
+BLOCK_FIGURE_RULE = """
+
+## Figure rule for this job (overrides the skill's character section)
+Characters are articulated block figures, not cylinders: a box head, a box torso,
+two-segment arms (upper arm + forearm with a hand box) and two-segment legs
+(thigh + shin), jointed at shoulder, elbow, hip and knee. Same real height and
+shoulder width as a person, feet at y = 0. Model them with those joints so a shot
+can rotate them; a limb is a thin box, not a cylinder.
+"""
+
+DETAILED_MODELING_RULE = """
+
+## Modelling rule for this job (overrides the skill's simplification sections)
+This arm is deliberately detailed. Build the proxy at modelling detail, not as a
+rough silhouette, while keeping every measured quantity — positions, scale,
+timing, camera path, occlusion — exactly as the skill requires:
+
+- Characters: articulated figures with a torso, a head with simple facial planes,
+  two-segment arms and legs, and hands and feet as separate boxes, at their real
+  height and shoulder width, feet at y = 0. Joints must be usable by a shot.
+- Locations: model the set dressing named in the appearance text (shelf bays,
+  table legs and edge, hanging lamp, door frame, window mullions) as separate
+  primitives instead of one box per object. Give each material its own flat colour.
+- Props: three to six primitives each, following the described shape (a rolled
+  bolt of cloth is a cylinder plus paper wrap plus cord; scissors are two blades
+  and two handles).
+- Detail must never move a subject, change a camera key, or change when a motion
+  starts or ends. Verification and the render contract are unchanged.
+"""
+
+
+def _apply_markers(text: str, *, keep: str) -> str:
+    """Keep one of the <!--SKILL--> / <!--NOSKILL--> blocks, strip all markers."""
+    out, state = [], None
+    for line in text.splitlines():
+        marker = line.strip()
+        if marker == "<!--SKILL-->":
+            state = "skill"
+            continue
+        if marker == "<!--NOSKILL-->":
+            state = "noskill"
+            continue
+        if marker in ("<!--/SKILL-->", "<!--/NOSKILL-->"):
+            state = None
+            continue
+        if state is None or state == keep:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _experiment_adjust(brief: str, *, modelling: bool = False) -> str:
+    """Swap the skill / no-skill block, and add the figure rule for the arm.
+
+    ``modelling`` is true only for the world brief: the detailed arm changes what
+    the world is made of, and a shot may not edit the world.
+    """
+    off = os.environ.get("WORLDMAX_SKILL", "on") == "off"
+    brief = _apply_markers(brief, keep="noskill" if off else "skill")
+    figure = os.environ.get("WORLDMAX_FIGURE", "cylinder")
+    if figure == "block":
+        brief += BLOCK_FIGURE_RULE
+    elif figure == "detailed" and modelling:
+        brief += DETAILED_MODELING_RULE
+    return brief
 
 
 __all__ = ["repair_brief", "shot_brief", "world_brief"]

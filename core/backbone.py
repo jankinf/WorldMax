@@ -151,8 +151,14 @@ class H3:
         ref = MiniMaxH3VideoReference(frames=frames, fps=float(g.fps), audio=None, sample_rate=None)
         return ref, self.encode_pixels(pixels)
 
-    def image(self, path):
-        """The photoreal reference still."""
+    def image(self, path, short_edge: int | None = None):
+        """The photoreal reference still.
+
+        ``short_edge`` overrides the checkpoint's reference resolution. The default
+        (2048) is sized for a single reference; every additional reference costs its
+        own vision tokens and VAE activation, so the appearance-only references sent
+        alongside the boundary frame use a smaller edge to stay inside memory.
+        """
         from diffusers.modular_pipelines.minimax_h3 import MiniMaxH3ImageReference
         with Image.open(path) as source:
             image = source.convert("RGB")
@@ -160,7 +166,8 @@ class H3:
         if w > 4 * h or h > 4 * w:
             raise ValueError("image aspect ratio must be within 1:4 and 4:1")
         g = self.generation
-        scale = int(g.config.get("reference_image_short_edge", 2048)) / min(w, h)
+        edge = short_edge or int(g.config.get("reference_image_short_edge", 2048))
+        scale = edge / min(w, h)
         m = g.canvas_multiple
         size = (max(m, round(w * scale / m) * m), max(m, round(h * scale / m) * m))
         if image.size != size:

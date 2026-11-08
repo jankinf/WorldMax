@@ -27,6 +27,11 @@ import httpx
 from .config import (CLIP_FRAMES, FPS, FRAMES, KEEP_STEPS, STEPS, WINDOWS, Settings, check_video,
                      shot_timing)
 
+# Resolution of the appearance-only references (the library images) sent beside the
+# boundary frame. The checkpoint default is 2048 for a single reference; several at
+# that size exhaust the card during VAE encoding.
+IDENTITY_SHORT_EDGE = 1024
+
 
 class RetryableError(RuntimeError):
     """A billed task is still alive or the network failed: resuming is free."""
@@ -46,11 +51,23 @@ class ClipResult:
 
 def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
              output: Path, seed: int | None = None, keep_steps: int | None = None,
-             runner=None) -> ClipResult:
+             runner=None, window_prompts: list[str] | None = None,
+             identity: list[Path] | None = None) -> ClipResult:
     """Render one clip. ``proxy`` is the world's own render; ``reference`` is its first frame.
 
     ``runner`` is an already-loaded :class:`core.backbone.H3`; pass one when
     rendering a film, so the checkpoint is loaded once instead of per clip.
+
+    ``window_prompts`` is one prompt per model window. A shot longer than one
+    window is rendered window by window, and each window must be told only what
+    happens inside it: the whole-shot prompt lists every beat with absolute times,
+    so handing it to the second window tells the model to perform the opening
+    again. When omitted, ``prompt`` is used for every window.
+
+    ``identity`` is the appearance evidence the reference was painted from (the
+    library images). The local backend gives every window these images as well as its
+    own boundary frame, so a later window never derives identity from generated
+    pixels alone.
     """
     for path, label in ((proxy, "proxy clip"), (reference, "reference image")):
         if not Path(path).is_file():
@@ -65,23 +82,32 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
     check_video(proxy, frames=timing.frames)  # the whole shot, not one model pass
 
     if settings.video_backend == "local":
-        return _local(settings, proxy, reference, prompt, output, seed, keep_steps, runner, timing)
+        return _local(settings, proxy, reference, prompt, output, seed, keep_steps, runner, timing,
+                      window_prompts=window_prompts, identity=identity)
     if runner is not None:
         raise ValueError("a loaded runner only makes sense with the local backend")
-    return _api(settings, proxy, reference, prompt, output, timing)
+    return _api(settings, proxy, reference, prompt, output, timing, identity=identity)
 
 
 # --------------------------------------------------------------------------- local backbone
 
 
 def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
-           seed: int | None, keep_steps: int | None, runner=None, timing=None) -> ClipResult:
+           seed: int | None, keep_steps: int | None, runner=None, timing=None,
+           window_prompts: list[str] | None = None,
+           identity: list[Path] | None = None) -> ClipResult:
     """Render the shot as ``timing.windows`` model passes in a row.
 
     The model was trained on ``CLIP_FRAMES`` frames, so a longer shot is rendered
     window by window: each window gets its own slice of the proxy, window 0 starts
     from the reference image, and every later window starts from the *real* last
-    frame of the window before it — which is what keeps the joins invisible.
+    frame of the window before it — which keeps the joins invisible.
+
+    ``identity`` is the shot's appearance evidence — the library images the reference
+    was painted from. Every window receives them alongside its boundary frame, so a
+    later window never has to carry identity on generated pixels alone. Without them
+    the second window of a shot reads its own predecessor's output as the only source
+    of what the people and the place look like, and drifts.
     """
     if not settings.model_root.is_dir():
         raise FileNotFoundError(
@@ -105,16 +131,25 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
             runner.load(settings.model_root)
         parts = []
         start_reference = reference
+        evidence = [Path(path) for path in (identity or []) if Path(path).is_file()]
         for window in range(timing.windows):
             proxy_window = ffmpeg.slice_frames(
                 proxy, scratch / f"proxy_{window}.mp4", window * CLIP_FRAMES, CLIP_FRAMES)
             check_video(proxy_window, frames=CLIP_FRAMES)
             part = scratch / f"clip_{window}.mp4"
-            _render_window(settings, runner, proxy_window, start_reference, prompt, part,
-                           seed=(seed or settings.seed) + window, keep_steps=steps)
+            text = prompt
+            if window_prompts and window < len(window_prompts):
+                text = window_prompts[window]
+            _render_window(settings, runner, proxy_window, start_reference, text, part,
+                           seed=(seed or settings.seed) + window, keep_steps=steps,
+                           identity=evidence)
             parts.append(part)
-            # The next window continues from where this one actually ended.
+            # The next window continues from where this one actually ended. A
+            # missing frame here is fatal: continuing from the shot's opening
+            # reference instead would replay the whole window.
             start_reference = ffmpeg.last_frame(part, scratch / f"last_{window}.png")
+            if not start_reference.is_file():
+                raise RuntimeError(f"window {window} produced no last frame for {output}")
         if timing.windows == 1:
             ffmpeg.uniform(parts[0], output)
         else:
@@ -131,7 +166,8 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
 
 
 def _render_window(settings: Settings, runner, proxy: Path, reference: Path, prompt: str,
-                   output: Path, *, seed: int, keep_steps: int) -> None:
+                   output: Path, *, seed: int, keep_steps: int,
+                   identity: list[Path] | None = None) -> None:
     import torch
 
     from .backbone import advance, patchify, stream_seed, unpatchify
@@ -143,15 +179,30 @@ def _render_window(settings: Settings, runner, proxy: Path, reference: Path, pro
             g = runner.generation
             ref_video, video_latent = runner.proxy(proxy)
             ref_image, image_latent = runner.image(reference)
-            shape = video_latent.shape
-            geometry = runner.geometry(shape)
+            # The boundary frame carries composition; the library images carry who and
+            # what is in it. Both go to the model, numbered in the prompt as
+            # <Picture 1..n>: with only the boundary frame, a window can only read
+            # appearance off its predecessor's generated pixels and drifts.
+            refs, latents, rows = [ref_image], [image_latent], []
             image_rows = runner.reference_rows(
                 image_latent, stream_seed(seed, "target_first_frame_condition_noise", -20))
+            rows.append(image_rows)
+            for index, path in enumerate(identity or []):
+                # Appearance-only evidence: half the boundary frame's edge is enough to
+                # carry a face and a garment, and several references at full resolution
+                # overflow the card before denoising even starts.
+                extra_image, extra_latent = runner.image(path, short_edge=IDENTITY_SHORT_EDGE)
+                refs.append(extra_image)
+                latents.append(extra_latent)
+                rows.append(runner.reference_rows(
+                    extra_latent, stream_seed(seed, f"identity_condition_noise_{index}")))
+            shape = video_latent.shape
+            geometry = runner.geometry(shape)
             video_rows = runner.reference_rows(video_latent, stream_seed(seed, "ref2va_condition_noise"))
             text = prompt.rstrip() + "\n\n" + runner.style_reference()
-            base = runner.condition(text, [ref_image], [image_latent], image_rows, geometry)
-            full = runner.condition(text, [ref_image, ref_video], [image_latent, video_latent],
-                                    torch.cat([image_rows, video_rows]), geometry)
+            base = runner.condition(text, refs, latents, torch.cat(rows), geometry)
+            full = runner.condition(text, refs + [ref_video], latents + [video_latent],
+                                    torch.cat(rows + [video_rows]), geometry)
             for scheduler, shift in ((g.scheduler, 12), (g.audio_scheduler, 3)):
                 scheduler.set_timesteps(STEPS + 1, device=runner.device)
                 if len(scheduler.timesteps) != STEPS or scheduler.shift != shift:
@@ -193,10 +244,15 @@ def _render_window(settings: Settings, runner, proxy: Path, reference: Path, pro
 # --------------------------------------------------------------------------- gateway
 
 
-def _upload(client: httpx.Client, path: Path) -> str:
-    """Upload a local file and return the public URL the gateway hands back."""
+def _upload(client: httpx.Client, path: Path, mime: str = "video/mp4") -> str:
+    """Upload a local file and return the public URL the gateway hands back.
+
+    MiniMax-H3 takes its media as URLs, and the same endpoint serves images: the
+    appearance sheets are uploaded rather than inlined so a shot can send up to the
+    nine references the model accepts.
+    """
     response = client.post("/files", data={"purpose": "file-url", "format": "text"},
-                           files={"file": (path.name, path.read_bytes(), "video/mp4")})
+                           files={"file": (path.name, path.read_bytes(), mime)})
     if response.status_code >= 400:
         raise RuntimeError(f"upload of {path.name} failed with HTTP {response.status_code}: "
                            f"{response.text[:300]}")
@@ -207,7 +263,7 @@ def _upload(client: httpx.Client, path: Path) -> str:
 
 
 def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
-         timing=None) -> ClipResult:
+         timing=None, identity: list[Path] | None = None) -> ClipResult:
     """Gateway backend. ``settings.video_reference`` picks the conditioning:
 
     ``"keyframes"`` sends the photoreal first frame (and tail when the reference
@@ -217,7 +273,6 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
     URLs, not inline bytes.
     """
     from . import ffmpeg
-    from .image import data_uri
 
     base_url, api_key = settings.video_endpoint
     # connect retries fire before a task exists, so a flaky TLS handshake costs
@@ -236,17 +291,19 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
             "async": True,
         }
         if motion:
-            # The gateway refuses `image` (a first frame) alongside a reference video:
-            # "first_frame cannot be combined with other media types except last_frame".
-            # Appearance therefore travels as a *reference* image (`images`), which the
-            # model is free to restyle, and the proxy clip carries the motion.
-            payload["images"] = [data_uri(reference)]
+            # MiniMax-H3 accepts a reference video together with a list of reference
+            # images (up to nine), which is exactly the three-channel input: the proxy
+            # clip carries motion, the images carry appearance, the prompt carries
+            # semantics. Media travel as URLs — the proxy and every sheet are uploaded
+            # first, which is also what keeps the request under the gateway's body limit.
+            images = [Path(reference)] + [Path(p) for p in (identity or [])]
+            payload["images"] = [_upload(client, path, "image/png") for path in images]
             payload["video"] = [_upload(client, Path(proxy))]
         else:
-            payload["image"] = data_uri(reference)
+            payload["image"] = _upload(client, Path(reference), "image/png")
             tail = Path(reference).with_name("reference_last.png")
             if tail.is_file():
-                payload["image_tail"] = data_uri(tail)
+                payload["image_tail"] = _upload(client, tail, "image/png")
         # Creating a task is what gets billed. Its id is written beside the output
         # *before* anything else can fail, so a crash, a poll timeout or an outer
         # retry resumes that task instead of paying for a second render.

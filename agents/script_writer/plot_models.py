@@ -56,6 +56,18 @@ ATMOSPHERE_ALIASES = {label: key for key, label in ATMOSPHERES.items()}
 RELATIONSHIPS = {"setup_payoff": "伏笔回收", "causes": "因果承接", "reversal": "认知反转"}
 
 MIN_SETUP_PAIRS = 2
+
+
+def required_setup_pairs(plot_count: int) -> int:
+    """How many setup_payoff edges a chain of ``plot_count`` beats can carry.
+
+    An edge is one (source, target, type), so a setup_payoff pair cannot double as
+    the causal edge between the same two beats. Three beats have exactly three
+    forward pairs, two of which must be causal, so only one pair is left; asking
+    for two there makes the chain impossible to validate.
+    """
+    forward = plot_count * (plot_count - 1) // 2
+    return min(MIN_SETUP_PAIRS, max(0, forward - (plot_count - 1)))
 DRAMATIC_FIELDS = ("goal", "obstacle", "choice", "consequence")
 # A registered name longer than this is almost always a description pasted in.
 MAX_ASSET_NAME_LENGTH = 12
@@ -236,8 +248,13 @@ class PlotChain:
         unlinked = [number for number in range(2, len(plots) + 1) if (number - 1, number) not in causal]
         if unlinked:
             fail(f"plots {unlinked} have no causes/reversal edge from the beat before them")
-        if setup_pairs < MIN_SETUP_PAIRS:
-            fail(f"only {setup_pairs} setup_payoff pairs; at least {MIN_SETUP_PAIRS} are required")
+        # Every edge is a single (source, target, type), so a setup_payoff pair cannot
+        # also be the causal edge between the same two beats. With few beats the
+        # adjacent causal edges consume almost every forward pair (three beats have
+        # exactly three forward edges, two of which must be causal).
+        required_setup = required_setup_pairs(len(plots))
+        if setup_pairs < required_setup:
+            fail(f"only {setup_pairs} setup_payoff pairs; at least {required_setup} are required")
 
         self.validation = warnings
 
@@ -327,5 +344,5 @@ def describe(chain: PlotChain) -> str:
 __all__ = [
     "ASPECT_RATIOS", "ATMOSPHERES", "DRAMATIC_FIELDS", "GENRES", "GENRE_ALIASES", "MIN_SETUP_PAIRS",
     "PlotChain", "PlotRequest", "STAGES", "STAGE_ALIASES", "STAGE_ORDER", "STYLE_ALIASES",
-    "VISUAL_STYLES", "describe",
+    "VISUAL_STYLES", "describe", "required_setup_pairs",
 ]

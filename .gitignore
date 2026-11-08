@@ -10,6 +10,11 @@ __pycache__/
 
 # 系统杂项
 .DS_Store
+
+# 生成产物与本地配置（体积大 / 含密钥）
 outputs/
-web/dist/
+ccfa-workfiles/
+eval/vimax_bench/models/
+eval/vimax_bench/local/
 configs/worldmax.local.yaml
+web/dist/

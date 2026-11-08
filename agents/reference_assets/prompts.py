@@ -97,32 +97,68 @@ def prop_state(prop: dict, chain, state: str) -> str:
 
 
 def shot_frame(shot: dict, chain, entries: list[tuple[str, str]]) -> str:
-    """The first frame of a shot: Image 0 is the proxy's frame, the rest are the library."""
-    lines = [
-        "Image 0 is the first frame of a shot rendered from the film's 3D blockout. It is the "
-        "source of truth for composition: keep the camera viewpoint, crop, perspective, the "
-        "number of people, each person's position, scale, pose and facing, every object's "
-        "position, and the depth order exactly. Do not add, remove or move anything.",
-        f"Repaint it as {medium(chain)}: real materials, light, skin, hair and fabric.",
-        "",
-    ]
-    lines += [f"Image {index + 1}: {label}." for index, (label, _) in enumerate(entries)]
+    """The one brief the image model reads to paint a shot's first frame.
+
+    It integrates the proxy's first frame (geometry and composition), the canonical
+    library images (appearance) and the shot's own description into a single
+    instruction: what to keep, what to repaint, and the hard scale lock.
+    """
     cast = shot.get("cast", [])
-    lines.append("")
+    blocks: list[str] = []
+
+    blocks.append(
+        "【任务】\n"
+        "把 Image 0（同一镜头的 3D 白模首帧）重绘成成片首帧。"
+        f"输出为：{medium(chain)}。Image 0 是构图与几何的唯一真值。")
+
+    blocks.append(
+        "【必须保持不变】\n"
+        "· 机位、裁切与透视；画面中的人数和可见者。\n"
+        "· 每个人物的位置、身高尺度、朝向与前后遮挡关系。\n"
+        "· 每件道具与陈设的位置、占画比例；景深层级。\n"
+        "· 不得增加、删除、缩放或移动任何主体。")
+
     if cast:
-        lines.append(f"The people in frame are exactly: {'、'.join(cast)}. Each one's face, hair, build "
-                     "and outfit must be copied from their reference image above; pose and position stay as in Image 0.")
-    else:
-        lines.append("Nobody is in frame.")
-    if shot.get("timeOfDay"):
-        lines.append(f"Time of day: {shot['timeOfDay']}.")
-    if shot.get("locationState"):
-        lines.append(f"The place at this moment: {shot['locationState']}.")
+        blocks.append(
+            "【人物范围】\n"
+            f"本镜出场人物：{'、'.join(cast)}。只保留 Image 0 中已经可见的人，"
+            "位置与尺度与 Image 0 一致。名单中尚未出现在 Image 0 的人此时还未入画，"
+            "不要把他们提前画进画面。可见人物的面部、发型、体型与服装按下方角色参考图还原。")
+
+    if entries:
+        lines = ["【外观参考】以下每张是同一类主体的拼图，格内各是一个主体；按编号取用，不得混用："]
+        for index, sheet in enumerate(entries, start=1):
+            kind = {"location": "场景", "character": "人物", "prop": "关键道具"}.get(sheet.get("kind"), "参考")
+            subjects = "、".join(sheet.get("subjects") or [])
+            lines.append(f"Image {index}｜{kind}：{subjects}。")
+        lines.append("以上参考图只提供外观：材质、颜色、纹理、服饰与器物细节。"
+                     "它们不提供构图、机位或左右布局；机位、透视以及画面内各元素的左右位置，"
+                     "一律以 Image 0 为准，不得因为参考图而改变房间的朝向或陈设的方位。")
+        blocks.append("\n".join(lines))
+
+    if cast:
+        blocks.append(
+            "【尺度锁定（硬约束）】\n"
+            "每个重绘人物从头顶到脚底的高度，必须与 Image 0 中对应圆柱的投影高度一致，"
+            "高度比严格落在 0.98–1.10 之间；双脚落在圆柱底部的同一接地点。"
+            "远处人物在画面中本来较小，不得放大成标准人像比例。")
+
+    if shot.get("timeOfDay") or shot.get("locationState"):
+        lines = []
+        if shot.get("timeOfDay"):
+            lines.append(f"时间：{shot['timeOfDay']}。")
+        if shot.get("locationState"):
+            lines.append(f"场景状态：{shot['locationState']}。")
+        blocks.append("【时间与状态】\n" + "".join(lines))
+
     for name, state in (shot.get("propStates") or {}).items():
-        lines.append(f"{name} at this moment: {state}.")
-    lines.append(f"What the frame shows: {shot['ffDesc']}")
-    lines.append(NOT_CG + " " + NO_TEXT)
-    return "\n".join(lines)
+        blocks.append(f"【道具状态】{name}：{state}。")
+
+    if shot.get("ffDesc"):
+        blocks.append("【本帧内容】\n" + str(shot["ffDesc"]).strip())
+
+    blocks.append("【禁止】\n" + NOT_CG + " " + NO_TEXT)
+    return "\n\n".join(blocks)
 
 
 __all__ = ["character_closeup", "character_front", "location_base", "location_variant", "medium",

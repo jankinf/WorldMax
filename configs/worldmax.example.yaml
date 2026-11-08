@@ -1,0 +1,31 @@
+# WorldMax configuration. Copy to worldmax.local.yaml and fill in your key.
+# Every field can also be set with a WORLDMAX_<NAME> environment variable, which wins.
+
+# The single gateway every model goes through.
+base_url: "https://geekai.co/api/v1"
+api_key: ""                     # fill in your key, or set WORLDMAX_API_KEY
+
+# Models on that gateway.
+text_model: "deepseek-flash"            # plot chain + screenplay + shot list
+coder_model: "deepseek-flash"           # the world-coding agent (copilot CLI)
+image_model: "doubao-seedream-5.0-pro"  # canon library + per-shot reference
+video_model: "MiniMax-H3"                # clip rendering (api backend); H3-Max rejects a reference video
+video_reference: "reference"            # reference: proxy video carries motion; keyframes: first/last only
+video_resolution: "768P"                 # MiniMax-H3 accepts 480P / 768P / 2K
+
+# Clip rendering. "local" runs the MiniMax-H3 ref2va checkpoint (proxy-conditioned,
+# best quality, needs the checkpoint + GPUs). "api" posts to the gateway, which
+# accepts the proxy clip and up to 9 reference images together, and returns the clip
+# through an async task (see core/video.py:_api).
+video_backend: "api"
+model_root: "models/MiniMax-H3-ref2va"
+text_device: "cuda:1"
+generation_device: "cuda:0"
+keep_steps: 5
+seed: 42
+
+# Extra coding sessions the world coder gets to fix what verification found
+# (for the world build and for each shot).
+coder_repairs: 2
+# Concurrent image calls for the reference library and the shot references.
+image_workers: 4

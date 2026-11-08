@@ -395,7 +395,13 @@ def test_world_revision(tmp: Path, settings: Settings) -> None:
     job = make_job(tmp, "world-revision")
     chain = load_chain(job)
     original_run, original_verify = world_agent.session.run, world_agent._verify_world
-    world_agent.session.run = lambda *args, **kwargs: None
+
+    def deliver(*_args, **_kwargs):
+        # A session that delivers writes result.json; the pipeline now checks it.
+        (job.world_dir / "result.json").write_text(
+            json.dumps({"status": "candidate", "limits": []}), encoding="utf-8")
+
+    world_agent.session.run = deliver
     world_agent._verify_world = lambda *args, **kwargs: []
     try:
         result = world_agent.revise_world(job, chain, "把柜台靠窗", settings, report=lambda _line: None)

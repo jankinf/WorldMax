@@ -166,6 +166,18 @@ def validate(payload: dict, chain, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> 
                 raise ValueError(f"{where}.dialogue[{d_index}]: {speaker!r} speaks but is not in frame")
             if len(text) > MAX_LINE_LENGTH:
                 warnings.append(f"{where}.dialogue[{d_index}] is {len(text)} characters long")
+            # Optional timing: a line placed in the shot's own clock lets a multi-window
+            # shot send only the lines spoken in that window.
+            if isinstance(line, dict) and (line.get("t0") is not None or line.get("t1") is not None):
+                t0, t1 = line.get("t0"), line.get("t1")
+                for name, number in (("t0", t0), ("t1", t1)):
+                    if isinstance(number, bool) or not isinstance(number, (int, float)):
+                        raise ValueError(f"{where}.dialogue[{d_index}].{name} must be a number")
+                if not 0 <= float(t0) < float(t1) <= timing.duration + 0.06:
+                    raise ValueError(f"{where}.dialogue[{d_index}] runs {t0}-{t1}s; the shot is "
+                                     f"0-{timing.duration:.2f}s")
+                line = {**line, "t0": round(float(t0), 6), "t1": round(float(t1), 6)}
+                dialogue[d_index] = line
 
         prop_states = {name: plot.get("propStates", {}).get(name, "") for name in props}
         shot.update({

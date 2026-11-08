@@ -19,6 +19,7 @@ frame of the previous proxy when it continues the same place.
 
 from __future__ import annotations
 
+import os
 import shutil
 import time
 from pathlib import Path
@@ -76,7 +77,31 @@ def _prepare(work: Path, offset: float, shot_seconds: int) -> None:
     for module in ("__init__.py", "config.py", "render.py"):
         shutil.copyfile(ROOT / "core" / module, work / "core" / module)
     write_text(work / "render.py", RENDER_PY)
-    shutil.copyfile(Path(__file__).resolve().parent / "AGENTS.md", work / "AGENTS.md")
+    # The character builder ships with the task. A coder left to write its own figure
+    # reaches for an articulated body — shoulders, elbows, hands, feet — because that
+    # is what a character "looks like"; the skill says a cylinder is enough, and the
+    # repaint erases the rest. Handing it the builder removes the opportunity, and the
+    # file is locked so it cannot be replaced.
+    figure = Path(__file__).resolve().parent / "templates" / "figure.js"
+    if figure.is_file():
+        target = work / "case" / "world" / "figure.js"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(figure, target)
+    agents_md = (Path(__file__).resolve().parent / "AGENTS.md").read_text(encoding="utf-8")
+    if os.environ.get("WORLDMAX_SKILL", "on") == "off":
+        # No-skill arm: drop the marked skill blocks, keep everything else.
+        out, inside = [], False
+        for line in agents_md.splitlines():
+            if line.strip() == "<!--SKILL-->":
+                inside = True
+                continue
+            if line.strip() == "<!--/SKILL-->":
+                inside = False
+                continue
+            if not inside:
+                out.append(line)
+        agents_md = "\n".join(out)
+    (work / "AGENTS.md").write_text(agents_md, encoding="utf-8")
     write_json(work / "settings.json", contract.settings(offset, shot_seconds))
     index = work / "case" / "index.html"
     if not index.exists():
@@ -89,8 +114,88 @@ def _prompt(task: str, repair: bool) -> str:
         return ("Read AGENTS.md, TASK.md and REPAIR.md. Fix every problem REPAIR.md lists, "
                 "re-render, verify with tools/probe.py, and deliver.")
     return (f"Read AGENTS.md and TASK.md, then {task} as one uninterrupted goal. Render and "
-            "verify numerically with tools/probe.py (this session cannot view images), "
-            "fix what fails, and deliver.")
+            "verify numerically with tools/probe.py, fix what fails, and deliver.")
+
+
+MAX_REVIEW_IMAGES = 8
+
+
+def _code_review(work: Path, task: Path, settings: Settings,
+                 report: Callable[[str], None], *, log_name: str) -> list[str]:
+    """Have the source read against the skill, not just its rendered result.
+
+    The numeric checks see tokens — a limb mesh, a texture loader. They cannot see
+    "this prop was modelled in six parts" or "this state was implemented as new
+    geometry", and the visual review cannot see them either once they are small in
+    frame. This session reads the code and the skill together.
+    """
+    if os.environ.get("WORLDMAX_REVIEW", "on") == "off":
+        return []
+    brief = task.read_text(encoding="utf-8")
+    verdict_text = ""
+    for attempt in range(2):
+        try:
+            verdict_text = session.review_code(
+                work, brief, settings,
+                log_name=log_name if attempt == 0 else log_name.replace(".log", "_retry.log"))
+        except (session.SessionError, OSError) as exc:
+            report(f"[code review] skipped: {exc}")
+            return []
+        if session.verdict(verdict_text) != "unknown":
+            break
+    notes = session.defects(verdict_text)
+    if notes:
+        report("[code review] the source breaks the skill")
+        return [f"code review against the blockout skill:\n{notes}"]
+    if session.verdict(verdict_text) == "ok":
+        report("[code review] source accepted")
+    else:
+        report("[code review] no verdict returned; code review skipped")
+    return []
+
+
+def _visual_review(work: Path, images: list[Path], task: Path, settings: Settings,
+                   report: Callable[[str], None], *, log_name: str) -> list[str]:
+    """Have the rendered frames reviewed by a session that can actually see them.
+
+    The coder session cannot: the CLI's ``read`` tool gives it a text placeholder.
+    The reviewer gets the PNGs as ``--attachment``s instead and reports visual
+    defects, which go back to the coder as one more repair round.
+    """
+    if os.environ.get("WORLDMAX_REVIEW", "on") == "off":
+        return []
+    images = [path for path in images if Path(path).is_file()]
+    if len(images) > MAX_REVIEW_IMAGES:
+        report(f"[review] {len(images)} frame(s) available; reviewing the first {MAX_REVIEW_IMAGES}")
+        images = images[:MAX_REVIEW_IMAGES]
+    if not images:
+        return []
+    brief = task.read_text(encoding="utf-8")
+    verdict_text = ""
+    for attempt in range(2):
+        # Image delivery through --attachment is occasionally dropped by the CLI;
+        # one retry turns a silent non-review into a real one.
+        try:
+            verdict_text = session.review(
+                work, images, brief, settings,
+                log_name=log_name if attempt == 0 else log_name.replace(".log", "_retry.log"))
+        except (session.SessionError, OSError) as exc:
+            report(f"[review] skipped: {exc}")
+            return []
+        if session.verdict(verdict_text) != "unknown":
+            break
+    notes = session.defects(verdict_text)
+    if notes:
+        report(f"[review] {len(images)} frame(s) reviewed, defects found")
+        return [f"visual review of the rendered frames:\n{notes}"]
+    if session.verdict(verdict_text) == "ok":
+        report(f"[review] {len(images)} frame(s) reviewed, accepted")
+    else:
+        # An empty or unreadable reply is not a pass: say so, but do not spend a
+        # repair round on the reviewer's own failure.
+        report(f"[review] {len(images)} frame(s) sent, but the reviewer returned no verdict; "
+               "visual review skipped")
+    return []
 
 
 # --------------------------------------------------------------------------- world
@@ -112,6 +217,13 @@ def _fill_state_ids(shot: dict, world: dict) -> None:
     shot["propStateIds"] = {name: _state_id(table.get("props"), name, text)
                             for name, text in (shot.get("propStates") or {}).items()}
     shot["propStateIds"] = {k: v for k, v in shot["propStateIds"].items() if v}
+
+
+def _world_frames(world: Path) -> list[Path]:
+    """What the reviewer should look at: the film-mode sheet, then each place and prop."""
+    frames = sorted((world / "views").glob("*.png"))
+    preview = world / "preview.png"
+    return ([preview] + frames) if preview.is_file() else frames
 
 
 def _verify_world(world: Path, chain, entries: list[dict], states: dict) -> list[str]:
@@ -152,9 +264,11 @@ def build_world(job, chain, settings: Settings, shot_list=None,
     _prepare(world, 0.0, settings.shot_seconds)
     contract.write_generated(world / "case", entries, [], settings.shot_seconds)
     write_text(world / "TASK.md", world_brief(chain, entries, states,
-                                                   getattr(shot_list, "shots", None)))
+                                                   getattr(shot_list, "shots", None),
+                                                   shot_seconds=settings.shot_seconds))
 
     problems = _verify_world(world, chain, entries, states) if job.world_manifest_path.is_file() else ["not built"]
+    locked = contract.lock(world)
     attempt = 0
     while problems:
         if attempt > settings.coder_repairs:
@@ -168,7 +282,21 @@ def build_world(job, chain, settings: Settings, shot_list=None,
         session.run(world, _prompt("build the world", repair=attempt > 0), settings,
                     log_name=f"world_{attempt}.log")
         contract.write_generated(world / "case", entries, [], settings.shot_seconds)  # never trust an edited copy
-        problems = _verify_world(world, chain, entries, states)
+        problems = contract.check_lock(world, locked)
+        problems += _verify_world(world, chain, entries, states)
+        if not problems:
+            problems = contract.check_sources(world, entries)
+        if not problems:
+            problems = contract.check_delivery(world)
+        if not problems and attempt < settings.coder_repairs:
+            # Read the source first: a violation the skill forbids is a fact about the
+            # code, and fixing it changes the picture anyway. The visual review then
+            # judges what the fixed source renders.
+            problems = _code_review(world, world / "TASK.md", settings, report,
+                                    log_name=f"code_review_{attempt}.log")
+        if not problems and attempt < settings.coder_repairs:
+            problems = _visual_review(world, _world_frames(world), world / "TASK.md", settings,
+                                      report, log_name=f"review_{attempt}.log")
         for problem in problems:
             report(f"[world]   {problem}")
         attempt += 1
@@ -224,6 +352,7 @@ def revise_world(job, chain, instruction: str, settings: Settings,
               "to the existing world as one uninterrupted goal. Render and verify numerically "
               "with tools/probe.py, fix what fails, and deliver.")
     problems: list[str] = ["not applied"]
+    locked = contract.lock(world)
     attempt = 0
     try:
         while problems:
@@ -240,7 +369,12 @@ def revise_world(job, chain, instruction: str, settings: Settings,
                         "REPAIR.md lists, re-render, verify with tools/probe.py, and deliver.",
                         settings, log_name=f"revision_{attempt}.log")
             contract.write_generated(world / "case", entries, [], settings.shot_seconds)
-            problems = _verify_world(world, chain, entries, states)
+            problems = contract.check_lock(world, locked)
+            problems += _verify_world(world, chain, entries, states)
+            if not problems:
+                problems = contract.check_sources(world, entries)
+            if not problems:
+                problems = contract.check_delivery(world)
             for problem in problems:
                 report(f"[world]   {problem}")
             attempt += 1
@@ -369,6 +503,7 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
                         shot_seconds=settings.shot_seconds))
 
     pristine = _snapshot(out / "case")
+    locked = contract.lock(out)
     problems: list[str] = ["not composed"]
     attempt = 0
     while problems:
@@ -382,7 +517,7 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
                    f"({shot['shotSize']}, {shot['cameraMove']})")
         session.run(out, _prompt(f"stage shot {idx}", repair=attempt > 0), settings,
                     log_name=f"shot_{attempt}.log")
-        problems = []
+        problems = contract.check_lock(out, locked)
         changed = _restore(out / "case", pristine)
         if changed:
             problems.append("you edited frozen world files; they were restored, so whatever relied on "
@@ -395,6 +530,13 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
                                    frames=shot_timing(settings.shot_seconds).frames)
             except Exception as exc:
                 problems.append(f"the proxy render failed: {exc}")
+        if not problems:
+            problems = contract.check_delivery(out)
+        if not problems:
+            problems = contract.check_camera(out, shot_timing(settings.shot_seconds).frames)
+        if not problems and attempt < settings.coder_repairs:
+            problems = _visual_review(out, [out / "proxy_preview.png"], out / "TASK.md", settings,
+                                      report, log_name=f"review_{attempt}.log")
         for problem in problems:
             report(f"[shot {idx:03d}]   {problem}")
         attempt += 1
