@@ -135,8 +135,12 @@ def plan(shots: list[dict], job, duration: float,
     levels: list[list[int]] = []
     level_of: dict[int, int] = {}
     for index, shot in enumerate(shots):
-        level = 0 if index == 0 else level_of[shots[index - 1]["idx"]] + (
-            1 if boundaries[index - 1]["mode"] == "serial" else 0)
+        # A serial or anchor boundary both read the earlier shot's *generated* last
+        # frame, which does not exist until that shot has been rendered. They therefore
+        # share the same ordering constraint; they differ only in what the frame is used
+        # for (a first keyframe versus an appearance reference).
+        ordered = index > 0 and boundaries[index - 1]["mode"] != "free"
+        level = 0 if index == 0 else level_of[shots[index - 1]["idx"]] + (1 if ordered else 0)
         level_of[shot["idx"]] = level
         while len(levels) <= level:
             levels.append([])

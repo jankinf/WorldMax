@@ -224,15 +224,6 @@ def _identity_sheets(record_path: Path) -> list[dict]:
             if sheet.get("sheet") and Path(sheet["sheet"]).is_file()]
 
 
-def _identity_groups(record_path: Path) -> list[dict]:
-    """The identity groups as the reference stage recorded them, for the prompt."""
-    try:
-        record = read_json(record_path)
-    except (OSError, ValueError):
-        return []
-    return [group for group in (record.get("identity") or [])
-            if group.get("paths") and all(Path(p).is_file() for p in group["paths"])]
-
 
 # --------------------------------------------------------------------------- prompt template
 #

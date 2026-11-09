@@ -89,12 +89,11 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
 
     if settings.video_backend == "local":
         return _local(settings, proxy, reference, prompt, output, seed, keep_steps, runner, timing,
-                      window_prompts=window_prompts,
-                      identity=([Path(anchor)] if anchor else []) + list(identity or []))
+                      window_prompts=window_prompts, identity=list(identity or []), anchor=anchor)
     if runner is not None:
         raise ValueError("a loaded runner only makes sense with the local backend")
     return _api(settings, proxy, reference, prompt, output, timing,
-                identity=([Path(anchor)] if anchor else []) + list(identity or []))
+                identity=list(identity or []), anchor=anchor)
 
 
 # --------------------------------------------------------------------------- local backbone
@@ -103,7 +102,8 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
 def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
            seed: int | None, keep_steps: int | None, runner=None, timing=None,
            window_prompts: list[str] | None = None,
-           identity: list[Path] | None = None) -> ClipResult:
+           identity: list[Path] | None = None,
+           anchor: Path | None = None) -> ClipResult:
     """Render the shot as ``timing.windows`` model passes in a row.
 
     The model was trained on ``CLIP_FRAMES`` frames, so a longer shot is rendered
@@ -138,7 +138,10 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
         if owned:
             runner.load(settings.model_root)
         parts = []
-        start_reference = reference
+        # The first window starts from the anchor (the previous shot's generated last
+        # frame) when the scheduler handed one over, so a continuous action continues
+        # from the pixels the audience just saw rather than from a repainted still.
+        start_reference = Path(anchor) if anchor and Path(anchor).is_file() else reference
         evidence = [Path(path) for path in (identity or []) if Path(path).is_file()]
         for window in range(timing.windows):
             proxy_window = ffmpeg.slice_frames(
@@ -271,7 +274,8 @@ def _upload(client: httpx.Client, path: Path, mime: str = "video/mp4") -> str:
 
 
 def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
-         timing=None, identity: list[Path] | None = None) -> ClipResult:
+         timing=None, identity: list[Path] | None = None,
+         anchor: Path | None = None) -> ClipResult:
     """Gateway backend. ``settings.video_reference`` picks the conditioning:
 
     ``"keyframes"`` sends the photoreal first frame (and tail when the reference
@@ -304,7 +308,12 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
             # clip carries motion, the images carry appearance, the prompt carries
             # semantics. Media travel as URLs — the proxy and every sheet are uploaded
             # first, which is also what keeps the request under the gateway's body limit.
-            images = [Path(reference)] + [Path(p) for p in (identity or [])]
+            # The order is exactly the order the prompt numbers its pictures: the
+            # anchor first (when the scheduler supplied one), then the shot's own first
+            # frame, then the appearance sheets. Any other order makes the prompt name
+            # one picture while the model looks at another.
+            images = ([Path(anchor)] if anchor and Path(anchor).is_file() else []) \
+                + [Path(reference)] + [Path(p) for p in (identity or [])]
             payload["images"] = [_upload(client, path, "image/png") for path in images]
             payload["video"] = [_upload(client, Path(proxy))]
         else:
