@@ -7,6 +7,7 @@ local backend owns the GPU, so parallelism here buys nothing but memory pressure
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable
 
@@ -14,6 +15,8 @@ from core import ffmpeg, video
 from core.config import (CLIP_SECONDS, DEFAULT_SHOT_SECONDS, FPS, Settings, check_video,
                          shot_timing)
 from core.jsonutil import read_json, write_json
+
+from . import schedule
 
 STAGE = "video"
 
@@ -43,8 +46,14 @@ class VideoWorker:
             self.runner.close()
             self.runner = None
 
-    def render(self, job, shot: dict, style: str = "", film_prompt: str = "") -> dict:
-        """Render one shot's clip from its proxy and reference."""
+    def render(self, job, shot: dict, style: str = "", film_prompt: str = "",
+               anchor: Path | None = None) -> dict:
+        """Render one shot's clip from its proxy and reference.
+
+        ``anchor`` is the previous shot's generated last frame, passed when the
+        scheduler found the two shots show the same things. It travels as an extra
+        appearance reference so the people and props do not drift across the cut.
+        """
         idx = shot["idx"]
         out = job.shot_dir(idx)
         proxy = out / "proxy.mp4"
@@ -71,8 +80,10 @@ class VideoWorker:
         # The prompt names the images, so it has to be built after they are known: the
         # API backend sends one call for the whole shot with every sheet attached, and a
         # legend that does not name them leaves the model guessing which picture is
-        # which. The windowed prompts below reuse the same legend.
-        prompt = prompt_for(shot, style, film_prompt, identity=identity_groups)
+        # which. The windowed prompts below reuse the same legend. The anchor, when
+        # present, travels first: it is the picture the next frame has to agree with.
+        prompt = prompt_for(shot, style, film_prompt, identity=identity_groups,
+                            anchor=anchor)
         # A shot longer than one model pass is rendered window by window; each pass
         # must read only its own beats, or the second pass replays the opening.
         timing = shot_timing(self.settings.shot_seconds)
@@ -81,7 +92,8 @@ class VideoWorker:
             window_prompts = [
                 prompt_for(shot, style, film_prompt, window=index,
                            window_start=index * CLIP_SECONDS, window_seconds=CLIP_SECONDS,
-                           window_count=timing.windows, identity=identity_groups)
+                           window_count=timing.windows, identity=identity_groups,
+                           anchor=anchor)
                 for index in range(timing.windows)
             ]
         attempts = self.settings.clip_retries + 1
@@ -93,7 +105,8 @@ class VideoWorker:
             try:
                 result = video.generate(self.settings, proxy=proxy, reference=reference,
                                         prompt=prompt, output=clip, seed=seed, runner=self.runner,
-                                        window_prompts=window_prompts, identity=identity)
+                                        window_prompts=window_prompts, identity=identity,
+                                        anchor=anchor)
             except video.RetryableError as exc:
                 # A billed task is in flight or unrecoverable-but-alive: resuming it
                 # costs nothing, so wait instead of paying for a new render.
@@ -122,6 +135,10 @@ class VideoWorker:
                       "prompt": prompt, "seed": seed, "attempts": attempt}
             if window_prompts:
                 record["windowPrompts"] = window_prompts
+            # The scheduler hands this frame to the next shot when the two show the
+            # same things; it is the only generated pixel that crosses a shot boundary.
+            ffmpeg.last_frame(clip, out / "last_frame.png")
+            record["lastFrame"] = str(out / "last_frame.png")
             write_json(out / "video.json", record)
             ffmpeg.contact_sheet(clip, out / "video_preview.png")
             self.report(f"[video] shot {idx:03d}: done ({result.backend}"
@@ -248,7 +265,8 @@ EVENTS_NOTE = ("（以下只说明剧情要点：谁做了什么、什么变了�
 
 def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: int | None = None,
                window_start: float = 0.0, window_seconds: float | None = None,
-               window_count: int = 1, identity: list[dict] | None = None) -> str:
+               window_count: int = 1, identity: list[dict] | None = None,
+               anchor: Path | None = None) -> str:
     """The one brief the video model reads for this clip.
 
     Everything the model needs is integrated here, in the order a director would
@@ -344,19 +362,28 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
         "文字与视频冲突时，以视频为准。",
     ]
     if identity:
-        # Picture 1 is the shot's first-frame reference: it travels first in every
-        # attachment list (reference.png, then the sheets), so the legend must start
-        # counting after it or every sheet is named one place off.
-        rules.append("· Picture 1（本镜首帧参考）：只决定第一个画面的构图、机位与光线，"
+        # The attachment order is: [anchor], reference.png, then the sheets. The legend
+        # numbers the pictures in exactly that order, or every sheet is named one place
+        # off and the model copies appearance from the wrong picture.
+        index = 1
+        if anchor is not None:
+            rules.append(
+                f"· Picture {index}（上一镜的真实末帧）：两个镜头拍的是同一批人和物，"
+                "本镜里出现的人物、服装、道具与光线必须与它一致；构图与机位仍以运动参考为准，"
+                "不要照搬它的画面。")
+            index += 1
+        rules.append(f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与光线，"
                      "后续帧的空间关系以运动参考为准。")
-        for index, sheet in enumerate(identity, start=2):
+        index += 1
+        for sheet in identity:
             kind = {"location": "场景", "character": "人物", "prop": "道具"}.get(sheet.get("kind"), "参考")
             subjects = "、".join(sheet.get("subjects") or [])
             layout = {"location": "单张", "character": "每格一个人物", "prop": "每格一件道具"}.get(
                 sheet.get("kind"), "每格一个主体")
             rules.append(f"· Picture {index}（{kind}参考，{layout}）：{subjects}。"
                          "各格只提供该主体的外观，不表示它们同框，也不提供机位。")
-        rules.append("· 以上参考图只提供外观，不提供构图与左右布局；构图一律以 Picture 1 为准。")
+            index += 1
+        rules.append("· 以上参考图只提供外观，不提供构图与左右布局；构图一律以本镜首帧参考为准。")
     else:
         rules.append("· 外观参考（随提示词附带的图像）：人物面部、发型、服装、场景材质、陈设与光线以它为准。")
     rules.append("· 不得添加指令之外的人物、物体、字幕、水印或画面边框；不得出现分镜中没有的事件。")
@@ -376,28 +403,81 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
     style = chain.script.get("stylePrompt", "")
     total = len(shot_list.shots)
     records, failed = [], []
+    ready = []
+    for shot in shot_list.shots:
+        out = job.shot_dir(shot["idx"])
+        if not (out / "proxy.mp4").is_file() or not (out / "reference.png").is_file():
+            if not partial:
+                report(f"[video] shot {shot['idx']:03d} has no proxy/reference; skipped")
+                failed.append(shot["idx"])
+            else:
+                report(f"[video] shot {shot['idx']:03d} was not staged (shots-limit); skipped")
+            continue
+        ready.append(shot)
+
+    # Decide the order from what the world shows. Two shots that show the same people
+    # and props are joined: the later one is rendered after the earlier one and receives
+    # its generated last frame. Shots that show different things share a level and, on
+    # the API backend, are rendered at the same time.
+    timing = shot_timing(settings.shot_seconds)
+    sched = schedule.plan(ready, job, timing.duration, report=report)
+    anchors: dict[int, Path] = {}
+    for boundary in sched["boundaries"]:
+        if boundary["mode"] in ("serial", "anchor"):
+            anchors[boundary["after"]] = boundary
+    report("[video] levels: " + " | ".join(
+        "[" + ", ".join(f"{idx:03d}" for idx in level) + "]" for level in sched["levels"]))
+
     with VideoWorker(settings, report) as worker:
-        for index, shot in enumerate(shot_list.shots, start=1):
-            out = job.shot_dir(shot["idx"])
-            job.progress(STAGE, index - 1, total, f"shot {shot['idx']:03d}: {index}/{total}")
-            if not (out / "proxy.mp4").is_file():
-                if partial:
-                    report(f"[video] shot {shot['idx']:03d} was not staged (shots-limit); skipped")
-                    continue
-                report(f"[video] shot {shot['idx']:03d} has no proxy; skipped")
-                failed.append(shot["idx"])
-                continue
-            if not (out / "reference.png").is_file():
-                report(f"[video] shot {shot['idx']:03d} has no reference.png; skipped")
-                failed.append(shot["idx"])
-                continue
-            try:
-                records.append(worker.render(job, shot, style,
-                                            getattr(shot_list, "film_prompt", "")))
-            except Exception as exc:
-                report(f"[video] shot {shot['idx']:03d} failed: {type(exc).__name__}: {exc}")
-                failed.append(shot["idx"])
+        done = 0
+        for level in sched["levels"]:
+            shots = [shot for shot in ready if shot["idx"] in level]
+
+            def render_one(shot: dict) -> dict | None:
+                boundary = anchors.get(shot["idx"])
+                anchor = None
+                if boundary is not None:
+                    previous = job.shot_dir(boundary["before"]) / "last_frame.png"
+                    if previous.is_file():
+                        anchor = previous
+                    else:
+                        report(f"[video] shot {shot['idx']:03d}: previous shot has no last frame; "
+                               "rendering without the anchor")
+                try:
+                    return worker.render(job, shot, style,
+                                         getattr(shot_list, "film_prompt", ""), anchor=anchor)
+                except Exception as exc:
+                    report(f"[video] shot {shot['idx']:03d} failed: {type(exc).__name__}: {exc}")
+                    return None
+
+            if settings.video_backend == "api" and len(shots) > 1:
+                # Independent shots: submit them together and collect as each finishes.
+                with ThreadPoolExecutor(max_workers=min(len(shots), settings.video_workers)) as pool:
+                    futures = {pool.submit(render_one, shot): shot["idx"] for shot in shots}
+                    for future in as_completed(futures):
+                        idx = futures[future]
+                        result = future.result()
+                        done += 1
+                        job.progress(STAGE, done, total, f"shot {idx:03d}: {done}/{total}")
+                        if result is None:
+                            failed.append(idx)
+                        else:
+                            records.append(result)
+            else:
+                for shot in shots:
+                    result = render_one(shot)
+                    done += 1
+                    job.progress(STAGE, done, total, f"shot {shot['idx']:03d}: {done}/{total}")
+                    if result is None:
+                        failed.append(shot["idx"])
+                    else:
+                        records.append(result)
     job.progress(STAGE, total, total)
+    job.mark(STAGE, schedule={
+        "levels": sched["levels"],
+        "boundaries": [{k: b[k] for k in ("before", "after", "mode", "score", "shared")}
+                       for b in sched["boundaries"]],
+    })
     if failed:
         raise RuntimeError(f"{len(failed)} shot(s) have no clip: {failed}; "
                            f"resume to render only these")

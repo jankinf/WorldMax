@@ -61,6 +61,13 @@ export function build(ctx) {          // ctx = { THREE, scene, renderer, camera,
   one shot whose window `[t0, t1)` contains `t`, then render. Nothing carries over
   between seeks, so any visit order gives the same frame.
 - `pause()`, `getCameraState()` → `{position, quaternion, fov}` of the active camera.
+- `entities()` → what is on screen **after the last `seek`**, one row per registered
+  name: `{name, kind, visible, area}`. `area` is the fraction of the frame the entity's
+  projected bounding box covers (0 when off screen or fully behind something), and
+  `visible` says whether any of it is unoccluded. The pipeline reads this to decide
+  which shots may be rendered in parallel, so it must be exact: project the entity's
+  world bounding box with the active camera and raycast from the camera to the box
+  centre. An entity hidden by a state switch reports `visible: false`.
 - `setView(spec)` — a still for the reference library. `null` returns to film mode.
   `{"kind": "location", "name", "camera", "state", "timeOfDay"}` shows only that
   location from that named camera with that state and light;

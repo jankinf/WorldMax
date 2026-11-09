@@ -52,7 +52,7 @@ class ClipResult:
 def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
              output: Path, seed: int | None = None, keep_steps: int | None = None,
              runner=None, window_prompts: list[str] | None = None,
-             identity: list[Path] | None = None) -> ClipResult:
+             identity: list[Path] | None = None, anchor: Path | None = None) -> ClipResult:
     """Render one clip. ``proxy`` is the world's own render; ``reference`` is its first frame.
 
     ``runner`` is an already-loaded :class:`core.backbone.H3`; pass one when
@@ -68,6 +68,12 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
     library images). The local backend gives every window these images as well as its
     own boundary frame, so a later window never derives identity from generated
     pixels alone.
+
+    ``anchor`` is the **generated last frame of the shot before this one**, passed when
+    the two shots show the same things. It is an appearance reference, not a first
+    keyframe: the camera and blocking still come from this shot's own proxy, so a cut
+    between viewpoints still cuts, but the people and props on both sides of it are
+    drawn from the same pixels and stop drifting.
     """
     for path, label in ((proxy, "proxy clip"), (reference, "reference image")):
         if not Path(path).is_file():
@@ -83,10 +89,12 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
 
     if settings.video_backend == "local":
         return _local(settings, proxy, reference, prompt, output, seed, keep_steps, runner, timing,
-                      window_prompts=window_prompts, identity=identity)
+                      window_prompts=window_prompts,
+                      identity=([Path(anchor)] if anchor else []) + list(identity or []))
     if runner is not None:
         raise ValueError("a loaded runner only makes sense with the local backend")
-    return _api(settings, proxy, reference, prompt, output, timing, identity=identity)
+    return _api(settings, proxy, reference, prompt, output, timing,
+                identity=([Path(anchor)] if anchor else []) + list(identity or []))
 
 
 # --------------------------------------------------------------------------- local backbone

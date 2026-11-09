@@ -1,0 +1,148 @@
+"""Which shots may be rendered at the same time, decided from what the world shows.
+
+Prior agentic pipelines infer dependencies from prose: an LLM reads shot descriptions
+and guesses a parent camera. With a world the same question is measurable. Every
+registered entity has a name and a screen footprint at every instant, so for two
+adjacent shots we can ask a question no text pipeline can answer:
+
+    do these two shots show the same *things*?
+
+That is the whole idea. If the last second of shot A and the first second of shot B
+contain the same people, props and set pieces, a viewer compares them across the cut and
+an independently generated B drifts away from A. Those two must be joined: B is rendered
+after A and receives A's generated last frame as an appearance reference. If the two
+shots show different things — a different place, or the opposite wall — nothing is
+compared, and they can be rendered in parallel.
+
+The score is an overlap of entity sets, not of pixels:
+
+    O(A,B) = Σ w_e·1[e ∈ E_A ∩ E_B] / Σ w_e·1[e ∈ E_A ∪ E_B]
+
+An entity counts as present when it is visible at any sample in the boundary second:
+the viewer has seen it just before or just after the cut, which is when the comparison
+happens. Weights favour what the eye tracks — a character over a prop over the room.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Callable
+
+from core import render
+
+# Weights: a face drifts visibly, a held prop less, a wall hardly at all.
+KIND_WEIGHT = {"character": 3.0, "prop": 2.0, "location": 0.5, "structure": 1.0}
+PRESENCE = 0.2          # visible in at least one sample of the boundary second
+TAU_SERIAL = 0.60       # at or above: same things on both sides -> render B after A
+TAU_PARALLEL = 0.20     # below: nothing shared -> either order
+
+# Five samples inside each one-second boundary is enough to catch an entity that
+# crosses the cut and cheap enough to run before any generation is billed.
+BOUNDARY_TIMES = (0.0, 0.25, 0.5, 0.75, 1.0)
+SAMPLES = 5
+
+
+def _boundary_times(duration: float, edge: str) -> list[float]:
+    step = 1.0 / max(1, SAMPLES - 1)
+    if edge == "last":
+        start = max(0.0, duration - 1.0)
+    else:
+        start = 0.0
+    return [round(min(duration, start + index * step), 6) for index in range(SAMPLES)]
+
+
+def _visible(rows: list[list[dict]]) -> dict[str, dict]:
+    """Fold per-sample entity rows into ``{name: {fraction, area, kind}}``."""
+    seen: dict[str, dict] = {}
+    for sample in rows:
+        for row in sample:
+            entry = seen.setdefault(row["name"], {"hits": 0, "area": 0.0, "kind": row.get("kind") or ""})
+            if row.get("visible"):
+                entry["hits"] += 1
+                entry["area"] = max(entry["area"], float(row.get("area") or 0.0))
+    total = max(1, len(rows))
+    return {name: {"fraction": entry["hits"] / total, "area": entry["area"],
+                   "kind": entry["kind"] or ""} for name, entry in seen.items()}
+
+
+def measure(shot_dir: Path, duration: float) -> dict:
+    """What this shot shows in its first second and in its last second."""
+    first = render.sample_entities(shot_dir, _boundary_times(duration, "first"))
+    last = render.sample_entities(shot_dir, _boundary_times(duration, "last"))
+    return {"first": _visible(first), "last": _visible(last)}
+
+
+def overlap(before: dict, after: dict) -> dict:
+    """Element overlap of two boundary sets, with the reasoning kept for the log."""
+    ea = {name for name, row in before.items() if row["fraction"] >= PRESENCE}
+    eb = {name for name, row in after.items() if row["fraction"] >= PRESENCE}
+    shared, union = ea & eb, ea | eb
+
+    def weight(name: str) -> float:
+        kind = (before.get(name) or after.get(name) or {}).get("kind", "")
+        area = max((before.get(name) or {}).get("area", 0.0), (after.get(name) or {}).get("area", 0.0))
+        return KIND_WEIGHT.get(kind, 1.0) * (1.0 + math.log1p(area * 20.0))
+
+    numerator = sum(weight(name) for name in shared)
+    denominator = sum(weight(name) for name in union) or 1.0
+    score = numerator / denominator
+    return {"score": round(score, 4), "shared": sorted(shared),
+            "only_before": sorted(ea - eb), "only_after": sorted(eb - ea)}
+
+
+def mode_of(score: float) -> str:
+    if score >= TAU_SERIAL:
+        return "serial"
+    if score <= TAU_PARALLEL:
+        return "parallel"
+    return "anchor"
+
+
+def plan(shots: list[dict], job, duration: float,
+         report: Callable[[str], None] = print) -> dict:
+    """Measure every boundary and turn the scores into render levels.
+
+    ``levels`` is a list of waves: every shot in a wave may be rendered at once, and a
+    wave starts only after the one before it finished. A boundary in ``serial`` or
+    ``anchor`` mode hands the earlier shot's generated last frame to the later one.
+    """
+    boundaries: list[dict] = []
+    measured: list[dict] = []
+    for shot in shots:
+        try:
+            measured.append(measure(job.shot_dir(shot["idx"]), duration))
+        except Exception as exc:                    # no entities(): stay safe, go serial
+            report(f"[schedule] shot {shot['idx']:03d}: cannot read entities "
+                   f"({type(exc).__name__}: {exc}); treating every boundary as serial")
+            measured.append(None)
+
+    for index in range(len(shots) - 1):
+        before, after = measured[index], measured[index + 1]
+        if before is None or after is None:
+            result = {"score": 1.0, "shared": [], "only_before": [], "only_after": [],
+                      "reason": "entities unavailable"}
+        else:
+            result = overlap(before["last"], after["first"])
+            result["reason"] = ""
+        result.update({"before": shots[index]["idx"], "after": shots[index + 1]["idx"],
+                       "mode": mode_of(result["score"])})
+        boundaries.append(result)
+        report(f"[schedule] shot {result['before']:03d} -> {result['after']:03d}: "
+               f"O={result['score']:.3f} {result['mode']}"
+               + (f"  shared={result['shared']}" if result["shared"] else "  (nothing shared)"))
+
+    levels: list[list[int]] = []
+    level_of: dict[int, int] = {}
+    for index, shot in enumerate(shots):
+        level = 0 if index == 0 else level_of[shots[index - 1]["idx"]] + (
+            1 if boundaries[index - 1]["mode"] == "serial" else 0)
+        level_of[shot["idx"]] = level
+        while len(levels) <= level:
+            levels.append([])
+        levels[level].append(shot["idx"])
+    return {"boundaries": boundaries, "levels": levels}
+
+
+__all__ = ["KIND_WEIGHT", "PRESENCE", "TAU_PARALLEL", "TAU_SERIAL",
+           "measure", "mode_of", "overlap", "plan"]

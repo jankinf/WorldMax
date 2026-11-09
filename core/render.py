@@ -118,6 +118,33 @@ class Stage:
             raise ValueError(f"invalid camera fov at frame {frame}")
         return state
 
+    def entities(self, t: float) -> list[dict]:
+        """Which registered entities are on screen at film time ``t``, and how large.
+
+        The world is a program, so this is a fact rather than an estimate: each entity
+        carries a name, the scene graph carries its bounding box, and the camera
+        projects it. The scheduler uses it to decide whether two shots look at the same
+        things — the one quantity a text-only pipeline cannot compute.
+        """
+        if not self.has("entities"):
+            raise ValueError("window.reconstruction.entities() is missing; the world "
+                             "cannot report what is on screen")
+        self.page.evaluate("async t => { await window.reconstruction.seek(t); }", t)
+        self.check()
+        rows = self.page.evaluate("window.reconstruction.entities()")
+        if not isinstance(rows, list):
+            raise ValueError("entities() must return a list")
+        out = []
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+                continue
+            area = row.get("area")
+            out.append({"name": row["name"], "kind": str(row.get("kind") or ""),
+                        "visible": bool(row.get("visible")),
+                        "area": float(area) if isinstance(area, (int, float)) and not isinstance(area, bool) else 0.0})
+        return out
+
+
 
 @contextmanager
 def open_world(root: str | Path):
@@ -258,6 +285,18 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
     return output
 
 
+def sample_entities(root: str | Path, times: list[float]) -> list[list[dict]]:
+    """``entities()`` at each clip-local time, in one page load.
+
+    Clip-local times are resolved through the directory's ``timeOffset`` exactly as a
+    render is, so the caller works in the shot's own clock.
+    """
+    root = Path(root)
+    offset = time_offset(root)
+    with open_world(root) as stage:
+        return [stage.entities(offset + float(t)) for t in times]
+
+
 def render_stills(root: str | Path, jobs: list[tuple[dict, Path]]) -> list[Path]:
     """Photograph registered objects through ``setView``, one page load for all of them.
 
@@ -286,4 +325,5 @@ def render_stills(root: str | Path, jobs: list[tuple[dict, Path]]) -> list[Path]
 
 
 __all__ = ["CLIP_END", "Stage", "contact_sheet", "contract_frames", "open_world", "render",
+           "sample_entities",
            "render_stills", "time_offset"]

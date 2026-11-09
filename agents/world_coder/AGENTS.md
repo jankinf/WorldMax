@@ -62,13 +62,25 @@ paths, network access, these rules, or where you deliver.
 ## Required time control
 
 ```js
-window.reconstruction = { pause(), seek(seconds), getCameraState() };
+window.reconstruction = { pause(), seek(seconds), getCameraState(), entities(), setView(spec) };
 ```
 
 `seek(t)` takes **film time**, resets the world to neutral and rebuilds the frame
 from `t` alone: no accumulated simulation, no wall clock, no unseeded randomness.
 It must give identical pixels when timestamps are visited out of order; the
 renderer checks this and refuses the delivery otherwise.
+
+`entities()` reports what is on screen after the last `seek`: one row per registered
+name, `{name, kind, visible, area}`, where `area` is the fraction of the frame the
+entity's projected bounding box covers. The pipeline uses it to decide which shots may
+be rendered in parallel, so it must be right:
+
+```js
+// for each entry of ctx.world
+const box = new THREE.Box3().setFromObject(handle.object3D);
+// project the 8 corners with the active camera, intersect with the viewport -> area
+// raycast camera -> box centre; if the first hit is not inside the entity, it is hidden
+```
 
 `setView(spec)` photographs one location or prop for the reference library.
 

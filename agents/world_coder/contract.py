@@ -42,7 +42,7 @@ KINDS = ("location", "character", "prop")
 MIN_MARKS = 3
 MIN_CAMERAS = 3
 ESTABLISHING = "establishing"
-MAIN_TOKENS = ("reconstruction", "pause", "seek", "getCameraState", "setView",
+MAIN_TOKENS = ("reconstruction", "pause", "seek", "getCameraState", "entities", "setView",
                "world/registry.js", "shots/index.js")
 
 

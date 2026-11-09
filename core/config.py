@@ -114,6 +114,9 @@ class Settings:
     clip_retries: int = 2
     # Concurrent image calls when building the reference library and shot references.
     image_workers: int = 4
+    # Concurrent clip tasks. Only the API backend can use more than one: a local
+    # checkpoint owns its GPUs.
+    video_workers: int = 3
 
     @classmethod
     def load(cls, workspace_root: str | Path | None = None) -> "Settings":
@@ -134,7 +137,7 @@ class Settings:
         if not settings.model_root.is_absolute():
             settings.model_root = ROOT / settings.model_root
         for name in ("keep_steps", "seed", "coding_timeout", "coder_repairs", "clip_retries",
-                     "image_workers", "shot_seconds"):
+                     "image_workers", "shot_seconds", "video_workers"):
             setattr(settings, name, int(getattr(settings, name)))
         if settings.shot_seconds not in SHOT_SECONDS_CHOICES:
             raise ConfigError(f"shot_seconds must be one of {SHOT_SECONDS_CHOICES}, "
