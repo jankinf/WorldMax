@@ -280,8 +280,6 @@ def check_sources(root: Path, entries: list[dict]) -> list[str]:
     banned = {
         "new THREE.TextureLoader": "no external images or textures in a blockout",
         "new T.TextureLoader": "no external images or textures in a blockout",
-        ".castShadow": "no shadows in a blockout",
-        ".receiveShadow": "no shadows in a blockout",
         "MeshPhysicalMaterial": "flat colours only, not physical materials",
         "ShaderMaterial": "flat colours only, not custom shaders",
         "envMap": "no environment maps in a blockout",
@@ -294,6 +292,12 @@ def check_sources(root: Path, entries: list[dict]) -> list[str]:
         for token, why in banned.items():
             if token in text:
                 problems.append(f"case/{rel} uses {token!r}: {why}")
+        # A shadow is enabled by assigning true, not by naming the property: writing
+        # `mesh.castShadow = false` is a blockout saying no, and flagging it would be a
+        # false positive. The renderer also has shadows off, so only `= true` matters.
+        for prop in ("castShadow", "receiveShadow"):
+            if re.search(rf"\.{prop}\s*=\s*true", text):
+                problems.append(f"case/{rel} enables {prop}: a blockout has no shadows")
         # A limb is the one thing a blockout figure must not have, and the usual evasion
         # is to define it in a shared helper instead of the character module. Match whole
         # words: "establishing" must not read as "shin".

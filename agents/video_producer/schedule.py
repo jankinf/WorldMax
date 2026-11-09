@@ -37,6 +37,17 @@ PRESENCE = 0.2          # visible in at least one sample of the boundary second
 TAU_SERIAL = 0.60       # at or above: same things on both sides -> render B after A
 TAU_PARALLEL = 0.20     # below: nothing shared -> either order
 
+# The mode names, defined once. A mode string that appears in two places and drifts
+# in one of them turns the scheduler into a serial loop that still reports parallelism:
+# an earlier revision compared against "free" while mode_of() returned "parallel", so
+# every boundary advanced a wave and no two shots were ever rendered together.
+MODE_PARALLEL = "parallel"
+MODE_ANCHOR = "anchor"
+MODE_SERIAL = "serial"
+# A boundary in one of these modes reads the earlier shot's generated last frame, so the
+# later shot cannot start until the earlier one has finished.
+SERIAL_MODES = frozenset({MODE_ANCHOR, MODE_SERIAL})
+
 # Five samples inside each one-second boundary is enough to catch an entity that
 # crosses the cut and cheap enough to run before any generation is billed.
 BOUNDARY_TIMES = (0.0, 0.25, 0.5, 0.75, 1.0)
@@ -93,10 +104,10 @@ def overlap(before: dict, after: dict) -> dict:
 
 def mode_of(score: float) -> str:
     if score >= TAU_SERIAL:
-        return "serial"
+        return MODE_SERIAL
     if score <= TAU_PARALLEL:
-        return "parallel"
-    return "anchor"
+        return MODE_PARALLEL
+    return MODE_ANCHOR
 
 
 def plan(shots: list[dict], job, duration: float,
@@ -138,8 +149,9 @@ def plan(shots: list[dict], job, duration: float,
         # A serial or anchor boundary both read the earlier shot's *generated* last
         # frame, which does not exist until that shot has been rendered. They therefore
         # share the same ordering constraint; they differ only in what the frame is used
-        # for (a first keyframe versus an appearance reference).
-        ordered = index > 0 and boundaries[index - 1]["mode"] != "free"
+        # for (a first keyframe versus an appearance reference). A parallel boundary
+        # shares nothing with its predecessor, so its shot joins the same wave.
+        ordered = index > 0 and boundaries[index - 1]["mode"] in SERIAL_MODES
         level = 0 if index == 0 else level_of[shots[index - 1]["idx"]] + (1 if ordered else 0)
         level_of[shot["idx"]] = level
         while len(levels) <= level:
@@ -148,5 +160,6 @@ def plan(shots: list[dict], job, duration: float,
     return {"boundaries": boundaries, "levels": levels}
 
 
-__all__ = ["KIND_WEIGHT", "PRESENCE", "TAU_PARALLEL", "TAU_SERIAL",
+__all__ = ["KIND_WEIGHT", "MODE_ANCHOR", "MODE_PARALLEL", "MODE_SERIAL", "PRESENCE",
+           "SERIAL_MODES", "TAU_PARALLEL", "TAU_SERIAL",
            "measure", "mode_of", "overlap", "plan"]

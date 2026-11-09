@@ -414,7 +414,7 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
     sched = schedule.plan(ready, job, timing.duration, report=report)
     anchors: dict[int, Path] = {}
     for boundary in sched["boundaries"]:
-        if boundary["mode"] in ("serial", "anchor"):
+        if boundary["mode"] in schedule.SERIAL_MODES:
             anchors[boundary["after"]] = boundary
     report("[video] levels: " + " | ".join(
         "[" + ", ".join(f"{idx:03d}" for idx in level) + "]" for level in sched["levels"]))
@@ -443,6 +443,10 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
 
             if settings.video_backend == "api" and len(shots) > 1:
                 # Independent shots: submit them together and collect as each finishes.
+                # Only the collector thread touches `done`, the record list and the job
+                # ledger; workers return their result and nothing else. A worker that
+                # called job.progress() would race the others, and every writer rewrites
+                # the same job.json.
                 with ThreadPoolExecutor(max_workers=min(len(shots), settings.video_workers)) as pool:
                     futures = {pool.submit(render_one, shot): shot["idx"] for shot in shots}
                     for future in as_completed(futures):

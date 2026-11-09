@@ -143,6 +143,11 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
         # from the pixels the audience just saw rather than from a repainted still.
         start_reference = Path(anchor) if anchor and Path(anchor).is_file() else reference
         evidence = [Path(path) for path in (identity or []) if Path(path).is_file()]
+        if start_reference != reference:
+            # The prompt numbers the anchor first and this shot's own first frame second,
+            # so the model has to receive both, in that order. Without this the second
+            # picture in the legend is a sheet.
+            evidence = [Path(reference)] + evidence
         for window in range(timing.windows):
             proxy_window = ffmpeg.slice_frames(
                 proxy, scratch / f"proxy_{window}.mp4", window * CLIP_FRAMES, CLIP_FRAMES)
