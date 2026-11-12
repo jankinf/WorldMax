@@ -24,8 +24,8 @@ from pathlib import Path
 
 import httpx
 
-from .config import (ANCHOR_KEYFRAME, ANCHOR_REFERENCE, CLIP_FRAMES, FPS, FRAMES, KEEP_STEPS,
-                     STEPS, WINDOWS, Settings, check_video, shot_timing)
+from .config import (CLIP_FRAMES, FPS, FRAMES, KEEP_STEPS, STEPS, WINDOWS, Settings, check_video,
+                     shot_timing)
 
 # Resolution of the appearance-only references (the library images) sent beside the
 # boundary frame. The checkpoint default is 2048 for a single reference; several at
@@ -52,8 +52,7 @@ class ClipResult:
 def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
              output: Path, seed: int | None = None, keep_steps: int | None = None,
              runner=None, window_prompts: list[str] | None = None,
-             identity: list[Path] | None = None, anchor: Path | None = None,
-             anchor_role: str = ANCHOR_REFERENCE) -> ClipResult:
+             identity: list[Path] | None = None, anchor: Path | None = None) -> ClipResult:
     """Render one clip. ``proxy`` is the world's own render; ``reference`` is its first frame.
 
     ``runner`` is an already-loaded :class:`core.backbone.H3`; pass one when
@@ -71,20 +70,16 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
     pixels alone.
 
     ``anchor`` is the **generated last frame of the shot before this one**, passed when
-    the two shots are ordered. ``anchor_role`` says how it is used. ``"reference"`` (an
-    anchor-mode cut) leaves this shot's own repainted frame as the opening condition and
-    adds the anchor as extra appearance evidence, so camera and blocking still come from
-    this shot's proxy. ``"keyframe"`` (a serial cut) makes the anchor the opening frame
-    itself and demotes the repainted frame to appearance evidence.
+    the two shots are ordered. Both ordered modes attach it as an extra reference
+    image; the prompt alone says whether it is a strict opening-frame target or an
+    appearance reference. The camera and blocking still come from this shot's own
+    proxy, so a cut between viewpoints still cuts.
     """
     for path, label in ((proxy, "proxy clip"), (reference, "reference image")):
         if not Path(path).is_file():
             raise FileNotFoundError(f"the {label} is missing: {path}")
     if not prompt or not prompt.strip():
         raise ValueError("the video prompt must not be empty")
-    if anchor_role not in (ANCHOR_KEYFRAME, ANCHOR_REFERENCE):
-        raise ValueError(f"anchor_role must be {ANCHOR_KEYFRAME!r} or {ANCHOR_REFERENCE!r}, "
-                         f"got {anchor_role!r}")
     output = Path(output)
     if output.exists():
         raise FileExistsError(f"refusing to overwrite a rendered clip: {output}")
@@ -94,31 +89,11 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
 
     if settings.video_backend == "local":
         return _local(settings, proxy, reference, prompt, output, seed, keep_steps, runner, timing,
-                      window_prompts=window_prompts, identity=list(identity or []), anchor=anchor,
-                      anchor_role=anchor_role)
+                      window_prompts=window_prompts, identity=list(identity or []), anchor=anchor)
     if runner is not None:
         raise ValueError("a loaded runner only makes sense with the local backend")
     return _api(settings, proxy, reference, prompt, output, timing,
-                identity=list(identity or []), anchor=anchor, anchor_role=anchor_role)
-
-
-def _boundary_images(reference: Path, anchor: Path | None, anchor_role: str,
-                     identity: list[Path] | None) -> list[Path]:
-    """Images in attachment order; the first one conditions the opening frame.
-
-    ``anchor`` must already be known to exist. A serial cut puts the predecessor's last
-    frame first, so the clip opens on it; an anchor cut leaves the shot's own repainted
-    frame first and appends the predecessor frame as appearance evidence.
-    """
-    if anchor_role not in (ANCHOR_KEYFRAME, ANCHOR_REFERENCE):
-        raise ValueError(f"anchor_role must be {ANCHOR_KEYFRAME!r} or {ANCHOR_REFERENCE!r}, "
-                         f"got {anchor_role!r}")
-    extra = [Path(path) for path in (identity or []) if Path(path).is_file()]
-    if anchor is None:
-        return [Path(reference)] + extra
-    if anchor_role == ANCHOR_KEYFRAME:
-        return [Path(anchor), Path(reference)] + extra
-    return [Path(reference), Path(anchor)] + extra
+                identity=list(identity or []), anchor=anchor)
 
 
 # --------------------------------------------------------------------------- local backbone
@@ -128,15 +103,14 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
            seed: int | None, keep_steps: int | None, runner=None, timing=None,
            window_prompts: list[str] | None = None,
            identity: list[Path] | None = None,
-           anchor: Path | None = None,
-           anchor_role: str = ANCHOR_REFERENCE) -> ClipResult:
+           anchor: Path | None = None) -> ClipResult:
     """Render the shot as ``timing.windows`` model passes in a row.
 
     The model was trained on ``CLIP_FRAMES`` frames, so a longer shot is rendered
     window by window: each window gets its own slice of the proxy, window 0 starts
-    from the opening image, and every later window starts from the *real* last frame
-    of the window before it — which keeps the joins invisible. A serial anchor is the
-    opening image; an anchor reference sits beside the shot's own repainted frame.
+    from the reference image (or the predecessor's last frame when the scheduler
+    supplied one), and every later window starts from the *real* last frame of the
+    window before it — which keeps the joins invisible.
 
     ``identity`` is the shot's appearance evidence — the library images the reference
     was painted from. Every window receives them alongside its boundary frame, so a
@@ -165,11 +139,17 @@ def _local(settings: Settings, proxy: Path, reference: Path, prompt: str, output
         if owned:
             runner.load(settings.model_root)
         parts = []
-        # The first image conditions the opening frame. A serial anchor occupies that
-        # slot; an anchor reference does not — the shot's own repainted frame does.
-        anchor = Path(anchor) if anchor and Path(anchor).is_file() else None
-        images = _boundary_images(reference, anchor, anchor_role, identity)
-        start_reference, evidence = images[0], images[1:]
+        # The first window starts from the anchor (the previous shot's generated last
+        # frame) when the scheduler handed one over, so a continuous action continues
+        # from the pixels the audience just saw rather than from a repainted still.
+        # Both ordered modes attach it the same way; only the prompt states the role.
+        start_reference = Path(anchor) if anchor and Path(anchor).is_file() else reference
+        evidence = [Path(path) for path in (identity or []) if Path(path).is_file()]
+        if start_reference != reference:
+            # The prompt numbers the anchor first and this shot's own first frame second,
+            # so the model has to receive both, in that order. Without this the second
+            # picture in the legend is a sheet.
+            evidence = [Path(reference)] + evidence
         for window in range(timing.windows):
             proxy_window = ffmpeg.slice_frames(
                 proxy, scratch / f"proxy_{window}.mp4", window * CLIP_FRAMES, CLIP_FRAMES)
@@ -302,17 +282,16 @@ def _upload(client: httpx.Client, path: Path, mime: str = "video/mp4") -> str:
 
 def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
          timing=None, identity: list[Path] | None = None,
-         anchor: Path | None = None,
-         anchor_role: str = ANCHOR_REFERENCE) -> ClipResult:
+         anchor: Path | None = None) -> ClipResult:
     """Gateway backend. ``settings.video_reference`` picks the conditioning:
 
     ``"keyframes"`` sends the photoreal first frame (and tail when the reference
     stage drew one); any other value sends the proxy *video* as a reference clip,
     which is the mode that carries the world's motion on models such as
     ``wan3.0-video-prime``. The proxy is uploaded first because the gateway takes
-    URLs, not inline bytes. In ``"keyframes"`` mode a serial anchor becomes the
-    exact first keyframe; the host accepts no additional appearance images there, so
-    an anchor-mode reference cannot be attached and is reported as such.
+    URLs, not inline bytes. Both ordered modes attach the predecessor frame the same
+    way; the prompt says whether it is a strict opening-frame target or an appearance
+    reference.
     """
     from . import ffmpeg
 
@@ -339,18 +318,16 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
             # clip carries motion, the images carry appearance, the prompt carries
             # semantics. Media travel as URLs — the proxy and every sheet are uploaded
             # first, which is also what keeps the request under the gateway's body limit.
-            # The order is exactly the order the prompt numbers its pictures: a serial
-            # anchor first, otherwise this shot's own first frame first. Any other order
-            # makes the prompt name one picture while the model looks at another.
-            images = _boundary_images(reference, anchor, anchor_role, identity)
+            # The order is exactly the order the prompt numbers its pictures: the
+            # anchor first (when the scheduler supplied one), then the shot's own first
+            # frame, then the appearance sheets. Any other order makes the prompt name
+            # one picture while the model looks at another.
+            images = ([anchor] if anchor is not None else []) + [Path(reference)] \
+                + [Path(p) for p in (identity or [])]
             payload["images"] = [_upload(client, path, "image/png") for path in images]
             payload["video"] = [_upload(client, Path(proxy))]
         else:
-            # This endpoint takes one first frame and one last frame, not a list. A
-            # serial anchor is the only way to make the successor open on the pixels
-            # the audience just saw.
-            opening = anchor if (anchor is not None and anchor_role == ANCHOR_KEYFRAME) else reference
-            payload["image"] = _upload(client, Path(opening), "image/png")
+            payload["image"] = _upload(client, Path(reference), "image/png")
             tail = Path(reference).with_name("reference_last.png")
             if tail.is_file():
                 payload["image_tail"] = _upload(client, tail, "image/png")
@@ -393,19 +370,8 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
     finally:
         temporary.unlink(missing_ok=True)
     task_file.unlink(missing_ok=True)
-    if motion:
-        detail = (f"reference-video conditioned ({settings.video_model}); "
-                  "the proxy clip carries the motion")
-        if anchor is not None:
-            detail += ("; the previous shot's last frame leads the references"
-                       if anchor_role == ANCHOR_KEYFRAME
-                       else "; the previous shot's last frame is appearance evidence")
-    else:
-        detail = "keyframe-conditioned: proxy motion was not used"
-        if anchor is not None and anchor_role == ANCHOR_KEYFRAME:
-            detail += "; the previous shot's last frame is the first keyframe"
-        elif anchor is not None:
-            detail += "; the previous shot's last frame could not be attached"
+    detail = (f"reference-video conditioned ({settings.video_model}); the proxy clip carries the motion"
+              if motion else "keyframe-conditioned: proxy motion was not used")
     return ClipResult(output, "api", degraded=not motion, detail=detail)
 
 

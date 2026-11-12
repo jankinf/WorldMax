@@ -22,12 +22,11 @@ An entity counts as present when it is visible at any sample in the boundary sec
 the viewer has seen it just before or just after the cut, which is when the comparison
 happens. Weights favour what the eye tracks — a character over a prop over the room.
 
-An ordered boundary uses the earlier shot's last frame in one of two ways. Above the
-serial threshold the two sides share most of their foreground, so the frame becomes the
-successor's opening frame and the cut continues the pixels the viewer just saw. In the
-anchor band the frame is only appearance evidence: the successor still opens on its own
-repainted first frame, so its intended viewpoint survives the cut. Both roles wait for
-the frame; only the serial one starts from it.
+An ordered boundary sends the earlier shot's last frame to the successor in both bands.
+Above the serial threshold the prompt asks the successor's opening frame to continue
+those pixels across the cut; in the anchor band it asks only for appearance consistency,
+so the successor's intended viewpoint survives. Both wait for the frame; only the
+wording differs.
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ from pathlib import Path
 from typing import Callable
 
 from core import render
-from core.config import ANCHOR_KEYFRAME, ANCHOR_REFERENCE
+from core.config import ANCHOR_ALIGN, ANCHOR_REFERENCE
 
 # Weights: a face drifts visibly, a held prop less, a wall hardly at all.
 KIND_WEIGHT = {"character": 3.0, "prop": 2.0, "location": 0.5, "structure": 1.0}
@@ -55,10 +54,10 @@ MODE_SERIAL = "serial"
 # A boundary in one of these modes reads the earlier shot's generated last frame, so the
 # later shot cannot start until the earlier one has finished.
 SERIAL_MODES = frozenset({MODE_ANCHOR, MODE_SERIAL})
-# Ordered boundaries use the earlier shot's last frame differently: ``serial`` makes it
-# the successor's opening frame, ``anchor`` only an appearance reference. Both wait for
-# the frame; only ``serial`` starts from it.
-KEYFRAME_MODES = frozenset({MODE_SERIAL})
+# Ordered boundaries use the earlier shot's last frame differently in the prompt:
+# ``serial`` asks the successor's opening frame to continue it, ``anchor`` only asks
+# for appearance consistency. Both wait for the frame; only the wording differs.
+ALIGN_MODES = frozenset({MODE_SERIAL})
 
 # Five samples inside each one-second boundary is enough to catch an entity that
 # crosses the cut and cheap enough to run before any generation is billed.
@@ -123,15 +122,16 @@ def mode_of(score: float) -> str:
 
 
 def anchor_role(mode: str) -> str:
-    """How the earlier shot's last frame is used at a boundary of this mode.
+    """The wording an ordered boundary gets in the prompt.
 
-    Ordered boundaries read the same frame but put it in different places: a
-    ``serial`` cut starts the successor from it, an ``anchor`` cut only carries it
-    as appearance evidence. Raising on a non-ordered mode keeps a typo from quietly
-    turning a parallel boundary into a conditioned one.
+    Both ordered modes attach the earlier shot's last frame as an extra reference
+    image. A ``serial`` cut additionally asks the successor's opening frame to
+    continue it; an ``anchor`` cut asks for appearance consistency only. Raising on
+    a non-ordered mode keeps a typo from quietly turning a parallel boundary into a
+    conditioned one.
     """
-    if mode in KEYFRAME_MODES:
-        return ANCHOR_KEYFRAME
+    if mode in ALIGN_MODES:
+        return ANCHOR_ALIGN
     if mode in SERIAL_MODES:
         return ANCHOR_REFERENCE
     raise ValueError(f"{mode!r} is not an ordered boundary mode")
@@ -144,9 +144,9 @@ def plan(shots: list[dict], job, duration: float,
     ``levels`` is a list of waves: every shot in a wave may be rendered at once, and a
     wave starts only after the one before it finished. A boundary in ``serial`` or
     ``anchor`` mode hands the earlier shot's generated last frame to the later one;
-    ``role`` says whether that frame is the later shot's opening keyframe or only an
-    appearance reference. Because the frame must already exist in either case, both
-    roles advance a wave.
+    ``role`` says whether the prompt asks the later shot's opening frame to continue
+    that image or only to match its appearance. Because the frame must already exist
+    in either case, both roles advance a wave.
     """
     boundaries: list[dict] = []
     measured: list[dict] = []
@@ -201,6 +201,6 @@ def plan(shots: list[dict], job, duration: float,
     return {"boundaries": boundaries, "levels": levels}
 
 
-__all__ = ["ANCHOR_KEYFRAME", "ANCHOR_REFERENCE", "KIND_WEIGHT", "KEYFRAME_MODES",
+__all__ = ["ALIGN_MODES", "ANCHOR_ALIGN", "ANCHOR_REFERENCE", "KIND_WEIGHT",
            "MODE_ANCHOR", "MODE_PARALLEL", "MODE_SERIAL", "PRESENCE", "SERIAL_MODES",
            "TAU_PARALLEL", "TAU_SERIAL", "anchor_role", "measure", "mode_of", "overlap", "plan"]

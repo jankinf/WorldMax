@@ -52,10 +52,10 @@ class VideoWorker:
         """Render one shot's clip from its proxy and reference.
 
         ``anchor`` is the previous shot's generated last frame, passed when the
-        scheduler ordered the two shots. ``anchor_role`` says how it enters this
-        shot: ``keyframe`` opens the clip on it (a serial cut); ``reference`` keeps
-        this shot's own repainted first frame and uses it as appearance evidence
-        (an anchor cut).
+        scheduler ordered the two shots. ``anchor_role`` changes the prompt only:
+        ``align`` (a serial cut) requires this shot's opening frame to continue the
+        anchor; ``reference`` (an anchor cut) asks for appearance consistency while
+        keeping this shot's own framing. Both attach the image the same way.
         """
         idx = shot["idx"]
         out = job.shot_dir(idx)
@@ -83,11 +83,16 @@ class VideoWorker:
         # The prompt names the images, so it has to be built after they are known: the
         # API backend sends one call for the whole shot with every sheet attached, and a
         # legend that does not name them leaves the model guessing which picture is
-        # which. The windowed prompts below reuse the same legend. A serial anchor
-        # travels first (it opens the clip); an anchor-mode reference follows this
-        # shot's own first frame.
+        # which. The windowed prompts below reuse the same legend. The anchor, when
+        # present, travels first; the role only changes what the legend asks of it.
+        # The keyframe-only gateway endpoint takes no extra reference images, so an
+        # anchor cannot be attached there; naming it would ask the model to match a
+        # picture it never receives.
+        prompt_anchor = anchor
+        if self.settings.video_backend == "api" and self.settings.video_reference == "keyframes":
+            prompt_anchor = None
         prompt = prompt_for(shot, style, film_prompt, identity=identity_groups,
-                            anchor=anchor, anchor_role=anchor_role)
+                            anchor=prompt_anchor, anchor_role=anchor_role)
         # A shot longer than one model pass is rendered window by window; each pass
         # must read only its own beats, or the second pass replays the opening.
         timing = shot_timing(self.settings.shot_seconds)
@@ -97,7 +102,7 @@ class VideoWorker:
                 prompt_for(shot, style, film_prompt, window=index,
                            window_start=index * CLIP_SECONDS, window_seconds=CLIP_SECONDS,
                            window_count=timing.windows, identity=identity_groups,
-                           anchor=anchor, anchor_role=anchor_role)
+                           anchor=prompt_anchor, anchor_role=anchor_role)
                 for index in range(timing.windows)
             ]
         attempts = self.settings.clip_retries + 1
@@ -110,7 +115,7 @@ class VideoWorker:
                 result = video.generate(self.settings, proxy=proxy, reference=reference,
                                         prompt=prompt, output=clip, seed=seed, runner=self.runner,
                                         window_prompts=window_prompts, identity=identity,
-                                        anchor=anchor, anchor_role=anchor_role)
+                                        anchor=anchor)
             except video.RetryableError as exc:
                 # A billed task is in flight or unrecoverable-but-alive: resuming it
                 # costs nothing, so wait instead of paying for a new render.
@@ -274,10 +279,9 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
     then what each supplied medium is for (motion reference vs appearance
     reference). Nothing is left implicit in the caller.
 
-    ``anchor_role`` must match the attachment order the backend will send: a serial
-    cut puts the previous shot's last frame first as this shot's opening frame, an
-    anchor cut puts this shot's own repainted frame first and the previous frame
-    after it as appearance evidence.
+    ``anchor_role`` changes only the legend: a serial cut requires the opening frame
+    to continue the anchor, an anchor cut asks for appearance consistency while the
+    shot keeps its own framing. The attachment order is the same for both.
 
     A shot longer than one model window is rendered window by window, and the model
     sees only one window per call. Pass ``window`` to get that window's brief: its
@@ -366,41 +370,41 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
         "文字与视频冲突时，以视频为准。",
     ]
     if identity:
-        # The attachment order is the legend order. From window 1 on, the first picture
-        # is the previous window's generated last frame; the cross-shot frame is only
-        # appearance evidence there, whatever role it had at the cut.
+        # The attachment order is the legend order: [anchor], this shot's own first
+        # frame, then the sheets. From window 1 on the anchor is not attached; the
+        # first picture is the previous window's generated last frame.
         index = 1
         continued = window is not None and window > 0
-        keyframe = anchor is not None and anchor_role == schedule.ANCHOR_KEYFRAME
+        aligned = anchor is not None and anchor_role == schedule.ANCHOR_ALIGN
         if continued:
             rules.append(f"· Picture {index}（上一段的最后一帧）：本段从这一帧接续开始，"
                          "不要重新开场或重演已经发生过的动作。")
             index += 1
-            if keyframe:
+            if anchor is not None:
                 rules.append(f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、"
                              "道具与陈设的细节，不决定本段的构图与机位。")
                 index += 1
-            elif anchor is not None:
-                rules.append(f"· Picture {index}（上一镜的真实末帧，仅作外观参考）：两个镜头拍的是"
-                             "同一批人和物，本镜里出现的人物、服装、道具与光线必须与它一致；"
-                             "构图与机位仍以运动参考为准，不要照搬它的画面。")
-                index += 1
-        elif keyframe:
-            rules.append(f"· Picture {index}（上一镜的真实末帧，本镜首帧）：本镜第一个画面就从"
-                         "这一帧开始，人物、服装、道具、光线与构图都必须与它一致。")
+        elif anchor is not None:
+            if aligned:
+                rules.append(f"· Picture {index}（上一镜的真实末帧）：本镜的第一个画面必须与"
+                             "这一帧对齐、从它接续；人物、服装、道具、光线与构图都与它一致。")
+            else:
+                rules.append(f"· Picture {index}（上一镜的真实末帧，仅作外观参考）：两个镜头拍的"
+                             "是同一批人和物，本镜里出现的人物、服装、道具与光线必须与它一致；"
+                             "构图与机位仍以本镜首帧参考与运动参考为准，不要照搬它的画面。")
             index += 1
-            rules.append(f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、道具与"
-                         "陈设的细节，不得改变第一个画面的构图与机位；后续空间关系以运动参考为准。")
+            if aligned:
+                rules.append(f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、"
+                             "道具与陈设的细节，不得改变第一个画面与 Picture 1 的对齐关系；"
+                             "后续空间关系以运动参考为准。")
+            else:
+                rules.append(f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与"
+                             "光线，后续帧的空间关系以运动参考为准。")
             index += 1
         else:
             rules.append(f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与光线，"
                          "后续帧的空间关系以运动参考为准。")
             index += 1
-            if anchor is not None:
-                rules.append(f"· Picture {index}（上一镜的真实末帧，仅作外观参考）：两个镜头拍的是"
-                             "同一批人和物，本镜里出现的人物、服装、道具与光线必须与它一致；"
-                             "构图与机位仍以本镜首帧参考与运动参考为准，不要照搬它的画面。")
-                index += 1
         for sheet in identity:
             kind = {"location": "场景", "character": "人物", "prop": "道具"}.get(sheet.get("kind"), "参考")
             subjects = "、".join(sheet.get("subjects") or [])
@@ -412,9 +416,9 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
         if continued:
             rules.append("· 以上参考图只提供外观，不提供构图与左右布局；本段开头从 Picture 1 接续，"
                          "其后构图以运动参考为准。")
-        elif keyframe:
-            rules.append("· 以上参考图只提供外观，不提供构图与左右布局；第一个画面的构图以 "
-                         "Picture 1（上一镜末帧）为准，其后以运动参考为准。")
+        elif aligned:
+            rules.append("· 以上参考图只提供外观，不提供构图与左右布局；第一个画面以 Picture 1 "
+                         "为准并对齐它，其后构图以运动参考为准。")
         else:
             rules.append("· 以上参考图只提供外观，不提供构图与左右布局；构图一律以本镜首帧参考为准。")
     else:
