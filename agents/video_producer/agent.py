@@ -47,12 +47,15 @@ class VideoWorker:
             self.runner = None
 
     def render(self, job, shot: dict, style: str = "", film_prompt: str = "",
-               anchor: Path | None = None) -> dict:
+               anchor: Path | None = None,
+               anchor_role: str = schedule.ANCHOR_REFERENCE) -> dict:
         """Render one shot's clip from its proxy and reference.
 
         ``anchor`` is the previous shot's generated last frame, passed when the
-        scheduler found the two shots show the same things. It travels as an extra
-        appearance reference so the people and props do not drift across the cut.
+        scheduler ordered the two shots. ``anchor_role`` says how it enters this
+        shot: ``keyframe`` opens the clip on it (a serial cut); ``reference`` keeps
+        this shot's own repainted first frame and uses it as appearance evidence
+        (an anchor cut).
         """
         idx = shot["idx"]
         out = job.shot_dir(idx)
@@ -80,10 +83,11 @@ class VideoWorker:
         # The prompt names the images, so it has to be built after they are known: the
         # API backend sends one call for the whole shot with every sheet attached, and a
         # legend that does not name them leaves the model guessing which picture is
-        # which. The windowed prompts below reuse the same legend. The anchor, when
-        # present, travels first: it is the picture the next frame has to agree with.
+        # which. The windowed prompts below reuse the same legend. A serial anchor
+        # travels first (it opens the clip); an anchor-mode reference follows this
+        # shot's own first frame.
         prompt = prompt_for(shot, style, film_prompt, identity=identity_groups,
-                            anchor=anchor)
+                            anchor=anchor, anchor_role=anchor_role)
         # A shot longer than one model pass is rendered window by window; each pass
         # must read only its own beats, or the second pass replays the opening.
         timing = shot_timing(self.settings.shot_seconds)
@@ -93,7 +97,7 @@ class VideoWorker:
                 prompt_for(shot, style, film_prompt, window=index,
                            window_start=index * CLIP_SECONDS, window_seconds=CLIP_SECONDS,
                            window_count=timing.windows, identity=identity_groups,
-                           anchor=anchor)
+                           anchor=anchor, anchor_role=anchor_role)
                 for index in range(timing.windows)
             ]
         attempts = self.settings.clip_retries + 1
@@ -106,7 +110,7 @@ class VideoWorker:
                 result = video.generate(self.settings, proxy=proxy, reference=reference,
                                         prompt=prompt, output=clip, seed=seed, runner=self.runner,
                                         window_prompts=window_prompts, identity=identity,
-                                        anchor=anchor)
+                                        anchor=anchor, anchor_role=anchor_role)
             except video.RetryableError as exc:
                 # A billed task is in flight or unrecoverable-but-alive: resuming it
                 # costs nothing, so wait instead of paying for a new render.
@@ -133,6 +137,9 @@ class VideoWorker:
                       "frames": shot_timing(self.settings.shot_seconds).frames, "fps": FPS,
                       "seconds": shot_timing(self.settings.shot_seconds).duration,
                       "prompt": prompt, "seed": seed, "attempts": attempt}
+            if anchor is not None:
+                record["anchor"] = str(anchor)
+                record["anchorRole"] = anchor_role
             if window_prompts:
                 record["windowPrompts"] = window_prompts
             # The scheduler hands this frame to the next shot when the two show the
@@ -257,7 +264,8 @@ EVENTS_NOTE = ("（以下只说明剧情要点：谁做了什么、什么变了�
 def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: int | None = None,
                window_start: float = 0.0, window_seconds: float | None = None,
                window_count: int = 1, identity: list[dict] | None = None,
-               anchor: Path | None = None) -> str:
+               anchor: Path | None = None,
+               anchor_role: str = schedule.ANCHOR_REFERENCE) -> str:
     """The one brief the video model reads for this clip.
 
     Everything the model needs is integrated here, in the order a director would
@@ -265,6 +273,11 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
     camera grammar, the timed action of the segment, its sound and dialogue, and
     then what each supplied medium is for (motion reference vs appearance
     reference). Nothing is left implicit in the caller.
+
+    ``anchor_role`` must match the attachment order the backend will send: a serial
+    cut puts the previous shot's last frame first as this shot's opening frame, an
+    anchor cut puts this shot's own repainted frame first and the previous frame
+    after it as appearance evidence.
 
     A shot longer than one model window is rendered window by window, and the model
     sees only one window per call. Pass ``window`` to get that window's brief: its
@@ -353,19 +366,41 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
         "文字与视频冲突时，以视频为准。",
     ]
     if identity:
-        # The attachment order is: [anchor], reference.png, then the sheets. The legend
-        # numbers the pictures in exactly that order, or every sheet is named one place
-        # off and the model copies appearance from the wrong picture.
+        # The attachment order is the legend order. From window 1 on, the first picture
+        # is the previous window's generated last frame; the cross-shot frame is only
+        # appearance evidence there, whatever role it had at the cut.
         index = 1
-        if anchor is not None:
-            rules.append(
-                f"· Picture {index}（上一镜的真实末帧）：两个镜头拍的是同一批人和物，"
-                "本镜里出现的人物、服装、道具与光线必须与它一致；构图与机位仍以运动参考为准，"
-                "不要照搬它的画面。")
+        continued = window is not None and window > 0
+        keyframe = anchor is not None and anchor_role == schedule.ANCHOR_KEYFRAME
+        if continued:
+            rules.append(f"· Picture {index}（上一段的最后一帧）：本段从这一帧接续开始，"
+                         "不要重新开场或重演已经发生过的动作。")
             index += 1
-        rules.append(f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与光线，"
-                     "后续帧的空间关系以运动参考为准。")
-        index += 1
+            if keyframe:
+                rules.append(f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、"
+                             "道具与陈设的细节，不决定本段的构图与机位。")
+                index += 1
+            elif anchor is not None:
+                rules.append(f"· Picture {index}（上一镜的真实末帧，仅作外观参考）：两个镜头拍的是"
+                             "同一批人和物，本镜里出现的人物、服装、道具与光线必须与它一致；"
+                             "构图与机位仍以运动参考为准，不要照搬它的画面。")
+                index += 1
+        elif keyframe:
+            rules.append(f"· Picture {index}（上一镜的真实末帧，本镜首帧）：本镜第一个画面就从"
+                         "这一帧开始，人物、服装、道具、光线与构图都必须与它一致。")
+            index += 1
+            rules.append(f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、道具与"
+                         "陈设的细节，不得改变第一个画面的构图与机位；后续空间关系以运动参考为准。")
+            index += 1
+        else:
+            rules.append(f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与光线，"
+                         "后续帧的空间关系以运动参考为准。")
+            index += 1
+            if anchor is not None:
+                rules.append(f"· Picture {index}（上一镜的真实末帧，仅作外观参考）：两个镜头拍的是"
+                             "同一批人和物，本镜里出现的人物、服装、道具与光线必须与它一致；"
+                             "构图与机位仍以本镜首帧参考与运动参考为准，不要照搬它的画面。")
+                index += 1
         for sheet in identity:
             kind = {"location": "场景", "character": "人物", "prop": "道具"}.get(sheet.get("kind"), "参考")
             subjects = "、".join(sheet.get("subjects") or [])
@@ -374,7 +409,14 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
             rules.append(f"· Picture {index}（{kind}参考，{layout}）：{subjects}。"
                          "各格只提供该主体的外观，不表示它们同框，也不提供机位。")
             index += 1
-        rules.append("· 以上参考图只提供外观，不提供构图与左右布局；构图一律以本镜首帧参考为准。")
+        if continued:
+            rules.append("· 以上参考图只提供外观，不提供构图与左右布局；本段开头从 Picture 1 接续，"
+                         "其后构图以运动参考为准。")
+        elif keyframe:
+            rules.append("· 以上参考图只提供外观，不提供构图与左右布局；第一个画面的构图以 "
+                         "Picture 1（上一镜末帧）为准，其后以运动参考为准。")
+        else:
+            rules.append("· 以上参考图只提供外观，不提供构图与左右布局；构图一律以本镜首帧参考为准。")
     else:
         rules.append("· 外观参考（随提示词附带的图像）：人物面部、发型、服装、场景材质、陈设与光线以它为准。")
     rules.append("· 不得添加指令之外的人物、物体、字幕、水印或画面边框；不得出现分镜中没有的事件。")
@@ -427,7 +469,9 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
             def render_one(shot: dict) -> dict | None:
                 boundary = anchors.get(shot["idx"])
                 anchor = None
+                role = schedule.ANCHOR_REFERENCE
                 if boundary is not None:
+                    role = boundary["role"]
                     previous = job.shot_dir(boundary["before"]) / "last_frame.png"
                     if previous.is_file():
                         anchor = previous
@@ -436,7 +480,8 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                                "rendering without the anchor")
                 try:
                     return worker.render(job, shot, style,
-                                         getattr(shot_list, "film_prompt", ""), anchor=anchor)
+                                         getattr(shot_list, "film_prompt", ""), anchor=anchor,
+                                         anchor_role=role)
                 except Exception as exc:
                     report(f"[video] shot {shot['idx']:03d} failed: {type(exc).__name__}: {exc}")
                     return None
@@ -470,7 +515,7 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
     job.progress(STAGE, total, total)
     job.mark(STAGE, schedule={
         "levels": sched["levels"],
-        "boundaries": [{k: b[k] for k in ("before", "after", "mode", "score", "shared")}
+        "boundaries": [{k: b[k] for k in ("before", "after", "mode", "role", "score", "shared")}
                        for b in sched["boundaries"]],
     })
     if failed:

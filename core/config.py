@@ -48,6 +48,12 @@ REFERENCE_SIZE = (1536, 864)
 SHOT_SECONDS_CHOICES = (5, 10, 15)
 DEFAULT_SHOT_SECONDS = 10
 
+# How a predecessor's generated last frame is used at an ordered shot boundary.
+# Both roles make the successor wait; ``keyframe`` additionally makes it the opening
+# frame, while ``reference`` only adds it as appearance evidence.
+ANCHOR_KEYFRAME = "keyframe"
+ANCHOR_REFERENCE = "reference"
+
 
 @dataclass(frozen=True, slots=True)
 class Timing:

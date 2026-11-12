@@ -21,6 +21,13 @@ The score is an overlap of entity sets, not of pixels:
 An entity counts as present when it is visible at any sample in the boundary second:
 the viewer has seen it just before or just after the cut, which is when the comparison
 happens. Weights favour what the eye tracks — a character over a prop over the room.
+
+An ordered boundary uses the earlier shot's last frame in one of two ways. Above the
+serial threshold the two sides share most of their foreground, so the frame becomes the
+successor's opening frame and the cut continues the pixels the viewer just saw. In the
+anchor band the frame is only appearance evidence: the successor still opens on its own
+repainted first frame, so its intended viewpoint survives the cut. Both roles wait for
+the frame; only the serial one starts from it.
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ from pathlib import Path
 from typing import Callable
 
 from core import render
+from core.config import ANCHOR_KEYFRAME, ANCHOR_REFERENCE
 
 # Weights: a face drifts visibly, a held prop less, a wall hardly at all.
 KIND_WEIGHT = {"character": 3.0, "prop": 2.0, "location": 0.5, "structure": 1.0}
@@ -47,6 +55,10 @@ MODE_SERIAL = "serial"
 # A boundary in one of these modes reads the earlier shot's generated last frame, so the
 # later shot cannot start until the earlier one has finished.
 SERIAL_MODES = frozenset({MODE_ANCHOR, MODE_SERIAL})
+# Ordered boundaries use the earlier shot's last frame differently: ``serial`` makes it
+# the successor's opening frame, ``anchor`` only an appearance reference. Both wait for
+# the frame; only ``serial`` starts from it.
+KEYFRAME_MODES = frozenset({MODE_SERIAL})
 
 # Five samples inside each one-second boundary is enough to catch an entity that
 # crosses the cut and cheap enough to run before any generation is billed.
@@ -110,13 +122,31 @@ def mode_of(score: float) -> str:
     return MODE_ANCHOR
 
 
+def anchor_role(mode: str) -> str:
+    """How the earlier shot's last frame is used at a boundary of this mode.
+
+    Ordered boundaries read the same frame but put it in different places: a
+    ``serial`` cut starts the successor from it, an ``anchor`` cut only carries it
+    as appearance evidence. Raising on a non-ordered mode keeps a typo from quietly
+    turning a parallel boundary into a conditioned one.
+    """
+    if mode in KEYFRAME_MODES:
+        return ANCHOR_KEYFRAME
+    if mode in SERIAL_MODES:
+        return ANCHOR_REFERENCE
+    raise ValueError(f"{mode!r} is not an ordered boundary mode")
+
+
 def plan(shots: list[dict], job, duration: float,
          report: Callable[[str], None] = print) -> dict:
     """Measure every boundary and turn the scores into render levels.
 
     ``levels`` is a list of waves: every shot in a wave may be rendered at once, and a
     wave starts only after the one before it finished. A boundary in ``serial`` or
-    ``anchor`` mode hands the earlier shot's generated last frame to the later one.
+    ``anchor`` mode hands the earlier shot's generated last frame to the later one;
+    ``role`` says whether that frame is the later shot's opening keyframe or only an
+    appearance reference. Because the frame must already exist in either case, both
+    roles advance a wave.
     """
     boundaries: list[dict] = []
     measured: list[dict] = []
@@ -136,11 +166,22 @@ def plan(shots: list[dict], job, duration: float,
         else:
             result = overlap(before["last"], after["first"])
             result["reason"] = ""
+        mode = mode_of(result["score"])
+        # Unknown entities still force ordering, but there is no evidence that the two
+        # shots should share an opening frame, so the fallback keeps the weaker role.
+        # A parallel boundary has no anchor at all.
+        if before is None or after is None:
+            role = ANCHOR_REFERENCE
+        elif mode in SERIAL_MODES:
+            role = anchor_role(mode)
+        else:
+            role = None
         result.update({"before": shots[index]["idx"], "after": shots[index + 1]["idx"],
-                       "mode": mode_of(result["score"])})
+                       "mode": mode, "role": role})
         boundaries.append(result)
         report(f"[schedule] shot {result['before']:03d} -> {result['after']:03d}: "
                f"O={result['score']:.3f} {result['mode']}"
+               + (f" ({result['role']})" if result["role"] else "")
                + (f"  shared={result['shared']}" if result["shared"] else "  (nothing shared)"))
 
     levels: list[list[int]] = []
@@ -152,7 +193,7 @@ def plan(shots: list[dict], job, duration: float,
         # for (a first keyframe versus an appearance reference). A parallel boundary
         # shares nothing with its predecessor, so its shot joins the same wave.
         ordered = index > 0 and boundaries[index - 1]["mode"] in SERIAL_MODES
-        level = 0 if index == 0 else level_of[shots[index - 1]["idx"]] + (1 if ordered else 0)
+        level = (level_of[shots[index - 1]["idx"]] + 1) if ordered else 0
         level_of[shot["idx"]] = level
         while len(levels) <= level:
             levels.append([])
@@ -160,6 +201,6 @@ def plan(shots: list[dict], job, duration: float,
     return {"boundaries": boundaries, "levels": levels}
 
 
-__all__ = ["KIND_WEIGHT", "MODE_ANCHOR", "MODE_PARALLEL", "MODE_SERIAL", "PRESENCE",
-           "SERIAL_MODES", "TAU_PARALLEL", "TAU_SERIAL",
-           "measure", "mode_of", "overlap", "plan"]
+__all__ = ["ANCHOR_KEYFRAME", "ANCHOR_REFERENCE", "KIND_WEIGHT", "KEYFRAME_MODES",
+           "MODE_ANCHOR", "MODE_PARALLEL", "MODE_SERIAL", "PRESENCE", "SERIAL_MODES",
+           "TAU_PARALLEL", "TAU_SERIAL", "anchor_role", "measure", "mode_of", "overlap", "plan"]
