@@ -10,7 +10,7 @@ adjacent shots we can ask a question no text pipeline can answer:
 That is the whole idea. If the last second of shot A and the first second of shot B
 contain the same people, props and set pieces, a viewer compares them across the cut and
 an independently generated B drifts away from A. Those two must be joined: B is rendered
-after A and receives A's generated last frame as an appearance reference. If the two
+after A and receives A's generated last frame as an extra reference image. If the two
 shots show different things — a different place, or the opposite wall — nothing is
 compared, and they can be rendered in parallel.
 
@@ -189,9 +189,9 @@ def plan(shots: list[dict], job, duration: float,
     for index, shot in enumerate(shots):
         # A serial or anchor boundary both read the earlier shot's *generated* last
         # frame, which does not exist until that shot has been rendered. They therefore
-        # share the same ordering constraint; they differ only in what the frame is used
-        # for (a first keyframe versus an appearance reference). A parallel boundary
-        # shares nothing with its predecessor, so its shot joins the same wave.
+        # share the same ordering constraint; they differ only in the prompt wording
+        # (an opening-frame alignment versus appearance consistency). A parallel
+        # boundary shares nothing with its predecessor, so its shot joins the same wave.
         ordered = index > 0 and boundaries[index - 1]["mode"] in SERIAL_MODES
         level = (level_of[shots[index - 1]["idx"]] + 1) if ordered else 0
         level_of[shot["idx"]] = level

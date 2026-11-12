@@ -13,13 +13,15 @@ continue it or merely match its appearance.
 from __future__ import annotations
 
 import sys
+import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from agents.video_producer import agent, schedule  # noqa: E402
-from core.config import ANCHOR_ALIGN, ANCHOR_REFERENCE  # noqa: E402
+from core.config import ANCHOR_ALIGN, ANCHOR_REFERENCE, Settings  # noqa: E402
 
 
 class FakeJob:
@@ -116,6 +118,80 @@ def test_prompt_legend() -> None:
     print("legend: picture numbers follow the attachment order in both roles")
 
 
+def test_run_wires_roles(tmp: Path, monkeypatch) -> None:
+    """The producer hands each shot the frame and the prompt role the plan assigned."""
+    scores = {(0, 1): 0.4, (1, 2): 0.0, (2, 3): 0.8}
+
+    def measure(shot_dir: Path, duration: float) -> dict:
+        idx = int(Path(shot_dir).name.rsplit("_", 1)[-1])
+        return {"first": {"marker": idx}, "last": {"marker": idx}}
+
+    def overlap(before: dict, after: dict) -> dict:
+        score = scores[(before["marker"], after["marker"])]
+        return {"score": score, "shared": [], "only_before": [], "only_after": []}
+
+    class Job:
+        def __init__(self, root: Path):
+            self.root = root
+            self.marks = []
+
+        def shot_dir(self, idx: int) -> Path:
+            path = self.root / f"shot_{idx:03d}"
+            path.mkdir(exist_ok=True)
+            return path
+
+        def progress(self, *args) -> None:
+            pass
+
+        def mark(self, *args, **kwargs) -> None:
+            self.marks.append((args, kwargs))
+
+    calls = []
+
+    class FakeWorker:
+        def __init__(self, settings, report):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def render(self, job, shot, style, film_prompt, anchor=None, anchor_role="reference"):
+            calls.append((shot["idx"], anchor.name if anchor else None, anchor_role))
+            return {"idx": shot["idx"]}
+
+    monkeypatch.setattr(schedule, "measure", measure)
+    monkeypatch.setattr(schedule, "overlap", overlap)
+    monkeypatch.setattr(agent, "VideoWorker", FakeWorker)
+
+    shots = [{"idx": index, "shotSize": "wide"} for index in range(4)]
+    shot_list = SimpleNamespace(shots=shots, film_prompt="")
+    job = Job(tmp)
+    for shot in shots:
+        out = job.shot_dir(shot["idx"])
+        (out / "proxy.mp4").write_bytes(b"x")
+        (out / "reference.png").write_bytes(b"x")
+        (out / "last_frame.png").write_bytes(b"x")
+
+    settings = Settings.load()
+    settings.video_backend = "api"
+    records = agent.run(settings, job, SimpleNamespace(script={}), shot_list,
+                        report=lambda _: None)
+
+    assert len(records) == 4
+    assert set(calls) == {
+        (0, None, ANCHOR_REFERENCE),
+        (1, "last_frame.png", ANCHOR_REFERENCE),
+        (2, None, ANCHOR_REFERENCE),
+        (3, "last_frame.png", ANCHOR_ALIGN),
+    }, calls
+    levels = [mark for args, mark in job.marks if "schedule" in mark]
+    assert levels and levels[0]["schedule"]["levels"] == [[0, 2], [1, 3]], levels
+    print("run: anchors and prompt roles follow the plan")
+
+
 def main() -> int:
     class MonkeyPatch:
         def __init__(self):
@@ -138,6 +214,9 @@ def main() -> int:
     with MonkeyPatch() as patch:
         test_missing_entities_falls_back_to_reference(patch)
     test_prompt_legend()
+    with tempfile.TemporaryDirectory(prefix="worldmax-run-") as tmp:
+        with MonkeyPatch() as patch:
+            test_run_wires_roles(Path(tmp), patch)
     print("ALL SCHEDULE TESTS PASSED")
     return 0
 

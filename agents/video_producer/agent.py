@@ -145,6 +145,9 @@ class VideoWorker:
             if anchor is not None:
                 record["anchor"] = str(anchor)
                 record["anchorRole"] = anchor_role
+                # The keyframe-only endpoint accepts no extra image, so the prompt and
+                # the attachment list must agree on whether the anchor is present.
+                record["anchorAttached"] = prompt_anchor is not None
             if window_prompts:
                 record["windowPrompts"] = window_prompts
             # The scheduler hands this frame to the next shot when the two show the
@@ -454,11 +457,12 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
 
     # Decide the order from what the world shows. Two shots that show the same people
     # and props are joined: the later one is rendered after the earlier one and receives
-    # its generated last frame. Shots that show different things share a level and, on
-    # the API backend, are rendered at the same time.
+    # its generated last frame. The boundary's role then decides whether the prompt asks
+    # for first-frame alignment or only appearance consistency. Shots that show different
+    # things share a level and, on the API backend, are rendered at the same time.
     timing = shot_timing(settings.shot_seconds)
     sched = schedule.plan(ready, job, timing.duration, report=report)
-    anchors: dict[int, Path] = {}
+    anchors: dict[int, dict] = {}
     for boundary in sched["boundaries"]:
         if boundary["mode"] in schedule.SERIAL_MODES:
             anchors[boundary["after"]] = boundary
