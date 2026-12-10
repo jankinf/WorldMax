@@ -13,11 +13,11 @@ video_model: "MiniMax-H3"                # clip rendering (api backend); H3-Max 
 video_reference: "reference"            # reference: proxy video carries motion; keyframes: first/last only
 video_resolution: "768P"                 # MiniMax-H3 accepts 480P / 768P / 2K
 
-# Clip rendering. "local" runs the MiniMax-H3 ref2va checkpoint (proxy-conditioned,
-# best quality, needs the checkpoint + GPUs). "api" posts to the gateway, which
-# accepts the proxy clip and up to 9 reference images together, and returns the clip
-# through an async task (see core/video.py:_api).
+# The default "api" backend sends the proxy clip and reference images to the gateway.
+# Set "local" to run an optional MiniMax-H3 Ref2VA checkpoint on your own GPU.
 video_backend: "api"
+
+# Optional local video backend settings.
 model_root: "models/MiniMax-H3-ref2va"
 text_device: "cuda:1"
 generation_device: "cuda:0"

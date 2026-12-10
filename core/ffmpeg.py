@@ -227,7 +227,7 @@ def available() -> bool:
 def major_version() -> int:
     """The major version of the configured ffmpeg; 0 when unknown."""
     import re
-    match = re.search(r"version\s+(\d+)", version())
+    match = re.search(r"version\s+n?(\d+)", version())
     return int(match.group(1)) if match else 0
 
 

@@ -94,17 +94,15 @@ class Settings:
     coder_model: str = DEFAULT_CODER_MODEL
     api_key: str = ""
 
-    # Video: "local" runs the MiniMax-H3 ref2va checkpoint (proxy + reference
-    # image conditioning); "api" posts the same request to the gateway, which
-    # only accepts keyframe conditioning. See core/video.py.
-    video_backend: str = "local"
+    # The gateway is the default; local video inference is opt-in.
+    video_backend: str = "api"
     video_base_url: str = ""
     video_api_key: str = ""
     # Gateway backend: "reference" sends the proxy video (motion carried, needs a
     # model that accepts a reference video, e.g. wan3.0-video-prime); "keyframes"
     # sends only the first/last photoreal frames.
     video_reference: str = "reference"
-    video_resolution: str = "720P"
+    video_resolution: str = "768P"
     model_root: Path = ROOT / "models/MiniMax-H3-ref2va"
     text_device: str = "cuda:1"
     generation_device: str = "cuda:0"

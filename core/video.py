@@ -1,14 +1,12 @@
 """Video client for MiniMax-H3, in two backends behind one interface.
 
-``local`` runs the ref2va checkpoint the way CodeVideoModel does: the proxy clip
-and the reference image are both encoded and fed through the transformer, so
-every frame's motion, occlusion and camera path comes from the proxy. This is the
-backend that makes the pipeline's claim true.
+``api`` is the default. It sends the proxy clip and reference images to a
+compatible gateway. The optional keyframe mode sends the first frame and,
+when available, the last frame. That mode is recorded as ``degraded`` because
+it omits the proxy's motion.
 
-``api`` posts the same idea to the gateway. The hosted API is keyframe
-conditioned (first frame, or first+last), so it keeps appearance and endpoints
-but not the in-between structure. ``degraded`` says so in its return value, and
-the pipeline records it in ``job.json``.
+``local`` runs the MiniMax-H3 ref2va checkpoint on a local GPU. It encodes the
+proxy clip and reference images for the model.
 
 Both write an H.264/yuv420p clip at the render contract and return
 :class:`ClipResult`.

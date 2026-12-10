@@ -200,6 +200,7 @@ export type EditResult = {
 };
 
 export type Config = {
+  video_backend: Params['video_backend'];
   config: Record<string, string | number | boolean>;
   has_api_key: boolean;
   catalog: Catalog;

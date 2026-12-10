@@ -11,12 +11,15 @@ watching.
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import types
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -256,6 +259,38 @@ def test_dry_run(settings: Settings) -> None:
     print("dry-run: parameter precedence and bounds")
 
 
+def test_backend_preflight(outputs: Path) -> None:
+    assert Settings().video_backend == "api"
+    local = pipeline.create("local project", outputs=outputs, params={"video_backend": "local"})
+    legacy = pipeline.create("legacy project", outputs=outputs)
+
+    with patch.object(pipeline, "preflight", return_value=["stop before generation"]) as check:
+        for job, given, expected in ((local, None, "local"), (legacy, None, "api"),
+                                     (local, {"video_backend": "api"}, "api")):
+            try:
+                pipeline.run(job=job, params=given, settings=Settings())
+            except RuntimeError as exc:
+                assert "stop before generation" in str(exc)
+            else:
+                raise AssertionError("run should stop at preflight")
+            assert check.call_args.args[0].video_backend == expected
+
+    with patch.object(Settings, "load", return_value=Settings()), \
+            patch.object(pipeline, "preflight", return_value=[]) as check:
+        output = io.StringIO()
+        with redirect_stdout(output):
+            pipeline.main(["--job", str(local.root), "--dry-run"])
+        assert check.call_args.args[0].video_backend == "local"
+        assert json.loads(output.getvalue())["video_backend"] == "local"
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            pipeline.main(["API project", "--create-only", "--outputs", str(outputs)])
+        created = Job.open(json.loads(output.getvalue())["job"])
+        assert created.params["video_backend"] == "api"
+    print("backend: API default, stored local backend, and explicit override checked before running")
+
+
 def test_shot_length(settings: Settings) -> None:
     """A 5 s shot is one H3 window, a 15 s shot three; the film length follows."""
     for seconds, frames in ((5, 121), (15, 363)):
@@ -305,6 +340,7 @@ def main() -> int:
     install_stubs()
     with tempfile.TemporaryDirectory(prefix="worldmax-test-") as tmp:
         outputs = Path(tmp)
+        test_backend_preflight(outputs)
         job = test_happy_path(outputs, settings)
         test_failure_and_resume(job, settings)
         test_shot_limit_and_completion(outputs, settings)

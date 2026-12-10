@@ -326,7 +326,7 @@ export default function App() {
 
       {newOpen && catalog && (
         <NewProjectDialog open={newOpen} catalog={catalog} busy={creating} error={createError}
-          onCreate={(body) => void create(body)} onClose={() => setNewOpen(false)} />
+          videoBackend={config?.video_backend ?? 'api'} onCreate={(body) => void create(body)} onClose={() => setNewOpen(false)} />
       )}
       {detail && (
         <RebuildDialog job={detail} request={rebuildRequest}

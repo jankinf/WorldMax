@@ -13,17 +13,18 @@ export const DEFAULT_PARAMS: Params = {
   keywords: [],
   protagonist: '',
   extra: '',
-  video_backend: 'local',
+  video_backend: 'api',
 };
 
-export function loadDraft(): Params {
+export function loadDraft(videoBackend: Params['video_backend']): Params {
+  const defaults = {...DEFAULT_PARAMS, video_backend: videoBackend};
   try {
     const raw = window.localStorage.getItem(STORAGE);
-    if (raw) return {...DEFAULT_PARAMS, ...JSON.parse(raw)};
+    if (raw) return {...defaults, ...JSON.parse(raw)};
   } catch {
     // ignore
   }
-  return {...DEFAULT_PARAMS};
+  return defaults;
 }
 
 export function saveDraft(params: Params) {

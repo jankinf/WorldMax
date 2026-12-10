@@ -5,16 +5,17 @@ import {estimatedMinutes, estimatedSeconds, loadDraft, saveDraft} from './params
 import type {Catalog, Params} from './types';
 
 const LABELS: Record<string, string> = {
-  local: '本地 MiniMax-H3（proxy 约束运动，质量最好，需要 GPU）',
-  api: '网关 API（首尾帧插值，不需要 GPU，质量弱一些）',
+  api: '网关 API（无需本地 GPU）',
+  local: '本地 MiniMax-H3（可选，需 GPU 和模型权重）',
 };
 
 type Mode = 'idea' | 'script' | 'json';
 const MAX_SCRIPT = 60000;
 
-export function NewProjectDialog({open, catalog, busy, error, onCreate, onClose}: {
+export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCreate, onClose}: {
   open: boolean;
   catalog: Catalog;
+  videoBackend: Params['video_backend'];
   busy: boolean;
   error: string;
   onCreate: (body: Record<string, unknown>) => void;
@@ -26,16 +27,16 @@ export function NewProjectDialog({open, catalog, busy, error, onCreate, onClose}
   const [scriptText, setScriptText] = useState('');
   const [bundleText, setBundleText] = useState('');
   const [fileError, setFileError] = useState('');
-  const [params, setParams] = useState<Params>(() => loadDraft());
+  const [params, setParams] = useState<Params>(() => loadDraft(videoBackend));
   const [advanced, setAdvanced] = useState(false);
 
   useEffect(() => {
     if (open) {
       setMode('idea');
-      setParams(loadDraft());
+      setParams(loadDraft(videoBackend));
       setFileError('');
     }
-  }, [open]);
+  }, [open, videoBackend]);
 
   useEffect(() => {
     if (!open) return;
@@ -258,8 +259,8 @@ export function NewProjectDialog({open, catalog, busy, error, onCreate, onClose}
           <label className="field">
             <span>视频后端</span>
             <select value={params.video_backend} onChange={(event) => set('video_backend', event.target.value as Params['video_backend'])} disabled={busy}>
-              <option value="local">{LABELS.local}</option>
               <option value="api">{LABELS.api}</option>
+              <option value="local">{LABELS.local}</option>
             </select>
           </label>
           <label className="field">

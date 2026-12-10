@@ -5,7 +5,7 @@ import type {Config} from './types';
 const GROUPS: {title: string; note: string; fields: {key: string; label: string; hint: string; secret?: boolean; type?: 'text' | 'number'}[]}[] = [
   {
     title: '网关与模型',
-    note: '所有模型都走同一个 OpenAI 兼容网关。',
+    note: '剧本、图像和 coding agent 需要网关。视频默认也由网关生成。',
     fields: [
       {key: 'base_url', label: 'Base URL', hint: '默认 https://geekai.co/api/v1'},
       {key: 'api_key', label: 'API Key', hint: '文本、图像、视频与 coding agent 共用；留空表示沿用已保存的 key', secret: true},
@@ -17,9 +17,9 @@ const GROUPS: {title: string; note: string; fields: {key: string; label: string;
   },
   {
     title: '世界与视频',
-    note: '本地后端用 GPU 跑 MiniMax-H3，质量最好。',
+    note: '默认用网关 API。选择本地 MiniMax-H3 时需要 GPU 和模型权重。',
     fields: [
-      {key: 'video_backend', label: '视频后端', hint: 'local 或 api'},
+      {key: 'video_backend', label: '视频后端', hint: 'api（默认）或 local'},
       {key: 'model_root', label: 'Checkpoint 路径', hint: 'MiniMax-H3-ref2va 目录'},
       {key: 'text_device', label: '文本编码 GPU', hint: '例如 cuda:1'},
       {key: 'generation_device', label: '生成 GPU', hint: '例如 cuda:0'},

@@ -26,6 +26,7 @@ import json
 import signal
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import agents.reference_assets as reference_assets
@@ -70,9 +71,17 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
         problems.append(f"ffmpeg is too old ({ffmpeg.version()}); WorldMax needs ffmpeg >= 6 — "
                         f"point WORLDMAX_FFMPEG at a newer build")
     try:
-        import playwright  # noqa: F401
+        from playwright.sync_api import Error as PlaywrightError, sync_playwright
     except ImportError:
-        problems.append("playwright is not installed (pip install playwright && playwright install chromium)")
+        problems.append("playwright is not installed (python -m pip install -r requirements.txt)")
+    else:
+        try:
+            with sync_playwright() as playwright:
+                playwright.chromium.launch().close()
+        except PlaywrightError as exc:
+            detail = next(iter(str(exc).splitlines()), type(exc).__name__)
+            problems.append(f"Playwright Chromium could not start ({detail}). "
+                            "Install it with python -m playwright install chromium")
     if not session.available():
         problems.append("the `copilot` CLI is not on PATH; it is WorldMax's coding agent")
     if mode == "full" and settings.video_backend == "local":
@@ -162,6 +171,12 @@ def resolve_params(stored: dict | None, given: dict | None) -> dict:
     return params
 
 
+def _resolve_run(settings: Settings, stored: dict | None, given: dict | None) -> tuple[Settings, dict]:
+    params = resolve_params(stored, given)
+    params["video_backend"] = params["video_backend"] or settings.video_backend
+    return replace(settings, video_backend=params["video_backend"]), params
+
+
 def create(idea: str, *, title: str = "", params: dict | None = None,
            outputs: Path | None = None) -> Job:
     return Job.create(idea, title=title, params=resolve_params(None, params), outputs=outputs or ROOT / "outputs")
@@ -171,7 +186,7 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         settings: Settings | None = None, params: dict | None = None, title: str = "",
         outputs: Path | None = None, report=print, revise_world: Path | None = None,
         regenerate_asset: bool = False, allow_stale: bool = False) -> Path:
-    settings = settings or Settings.load()
+    settings, resolved = _resolve_run(settings or Settings.load(), job.params if job else None, params)
     edit_mode = bool(revise_world) or regenerate_asset
     problems = (preflight(settings, mode="world" if revise_world else "image")
                 if edit_mode else preflight(settings))
@@ -184,11 +199,11 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
             raise ValueError("--from only applies to an existing job (--job DIR)")
         if edit_mode:
             raise ValueError("--revise-world / --regenerate-asset need --job DIR")
-        job = create(idea, title=title, params=params, outputs=outputs)
+        job = create(idea, title=title, params=resolved, outputs=outputs)
         report(f"[pipeline] new job: {job}")
     else:
         report(f"[pipeline] resuming: {job}")
-        job.update_params(resolve_params(job.params, params))
+        job.update_params(resolved)
         if from_stage:
             moved = job.archive(from_stage)
             report(f"[pipeline] redoing from {from_stage}; previous results moved to {moved}"
@@ -254,8 +269,6 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
 
 def _stages(job: Job, settings: Settings, report) -> Path:
     p = job.params
-    if p.get("video_backend"):
-        settings.video_backend = p["video_backend"]
     settings.shot_seconds = int(p.get("shot_seconds") or settings.shot_seconds)
     report(f"[pipeline] params: {json.dumps(p, ensure_ascii=False)} "
            f"({p['shots']} shots x {settings.shot_seconds} s = "
@@ -322,7 +335,8 @@ def main(argv=None) -> None:
     parser.add_argument("--keywords", help="comma-separated keywords for the script writer")
     parser.add_argument("--protagonist", help="who the protagonist is")
     parser.add_argument("--extra", help="extra requirements for the script writer")
-    parser.add_argument("--video-backend", choices=("local", "api"))
+    parser.add_argument("--video-backend", choices=("api", "local"),
+                        help="video rendering backend. API is the default. Local requires a GPU and checkpoint.")
     parser.add_argument("--revise-world", type=Path, metavar="FILE",
                         help="apply a natural-language revision to an existing world, then stop")
     parser.add_argument("--regenerate-asset", action="store_true",
@@ -350,30 +364,22 @@ def main(argv=None) -> None:
         if args.keywords else None,
     }
     try:
-        if args.dry_run:
-            settings = Settings.load()
-            if args.video_backend:
-                settings.video_backend = args.video_backend
-            problems = preflight(settings)
-            resolved = resolve_params(job.params if (job := Job.open(args.job) if args.job else None) else None,
-                                      given)
-            print(json.dumps({"params": resolved,
-                              "video_backend": settings.video_backend,
-                              "problems": problems}, ensure_ascii=False, indent=2))
-            return
-        if args.create_only:
-            if args.job:
+        job = Job.open(args.job) if args.job else None
+        if args.dry_run or args.create_only:
+            if args.create_only and not args.dry_run and job is not None:
                 parser.error("--create-only needs an idea, not --job")
-            settings = Settings.load()
-            if args.video_backend:
-                settings.video_backend = args.video_backend
+            settings, resolved = _resolve_run(Settings.load(), job.params if job else None, given)
             problems = preflight(settings)
+            if args.dry_run:
+                print(json.dumps({"params": resolved,
+                                  "video_backend": settings.video_backend,
+                                  "problems": problems}, ensure_ascii=False, indent=2))
+                return
             if problems:
                 raise RuntimeError("WorldMax cannot start:\n  " + "\n  ".join(problems))
-            job = create(args.idea, title=args.title, params=given, outputs=args.outputs)
+            job = create(args.idea, title=args.title, params=resolved, outputs=args.outputs)
             print(json.dumps({"job": str(job.root)}, ensure_ascii=False))
             return
-        job = Job.open(args.job) if args.job else None
         if job is not None and args.all_shots:
             job.update_params({**job.params, "shots_limit": None})
         run(args.idea, job=job, from_stage=args.from_stage, params=given, title=args.title,

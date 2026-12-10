@@ -411,6 +411,7 @@ async function readConfig() {
   return {
     config: masked,
     has_api_key: Boolean(config[SECRET]),
+    video_backend: (process.env.WORLDMAX_VIDEO_BACKEND || config.video_backend) === 'local' ? 'local' : 'api',
     catalog,
     python,
     repo_root: repoRoot,
