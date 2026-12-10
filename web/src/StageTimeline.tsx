@@ -9,7 +9,7 @@ type Props = {
   onPick: (stage: string) => void;
 };
 
-const NEEDS = ['script', 'world', 'storyboard', 'assets', 'shots', 'references', 'video', 'final'];
+const NEEDS = ['script', 'storyboard', 'world', 'assets', 'shots', 'references', 'video', 'final'];
 
 export function StageTimeline({catalog, job, lastStage, lastDetail, onPick}: Props) {
   const done = job?.stages || {};

@@ -21,7 +21,7 @@ function resolveTheme(): Theme {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-const ALL_STAGES = ['script', 'world', 'storyboard', 'assets', 'shots', 'references', 'video', 'final'];
+const ALL_STAGES = ['script', 'storyboard', 'world', 'assets', 'shots', 'references', 'video', 'final'];
 const REBUILD_STAGES = ALL_STAGES.filter((stage) => stage !== 'script');
 
 export default function App() {

@@ -151,7 +151,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
             <small>{scriptText.length} / {MAX_SCRIPT} · 节拍数由剧本决定</small>
             <input type="file" accept=".txt,.md,text/plain,text/markdown"
               onChange={(event) => void readFile(event.target.files?.[0] || null, 'script')} disabled={busy} />
-            <small className="hint"><Info size={12} /> 粘贴剧本会跳过「生成情节链/剧本」，但仍会先建世界，再出分镜。</small>
+            <small className="hint"><Info size={12} /> 粘贴剧本后，WorldMax 提取结构、生成分镜，再按分镜建世界。</small>
           </label>
         )}
 

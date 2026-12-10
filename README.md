@@ -1,6 +1,6 @@
 # WorldMax
 
-一个生成长视频的多智能体框架。内核是 Code Video Model：整部片子由一个 coding agent 维护的**同一个三维世界**承载，每个镜头都在这个世界里取景，渲染出 proxy 视频，再由 MiniMax-H3 以 R2V 模式（proxy + 参考图）渲染成真实画面。ViMax 那一侧提供了剧本生成、参考图资产管理和断点续跑的流水线。
+一个生成长视频的多智能体框架。内核是 Code Video Model：整部片子由一个 coding agent 维护的**同一个三维世界**承载。每个镜头都在这个世界里取景，渲染出 proxy 视频，默认交给网关上的 MiniMax-H3，以参考视频和图片生成成片。ViMax 那一侧提供了剧本生成、参考图资产管理和断点续跑的流水线。
 
 ## 为什么这样设计
 
@@ -9,19 +9,19 @@
 | 片段各自生成，世界演进不连续 | 全片只有一个世界、一条时间轴；镜头 N 在镜头 N-1 之后的世界副本里编排，已有文件被冻结 |
 | 运动、机位、空间关系靠视频模型猜 | 在世界里算准，写进 proxy；视频模型只负责画质 |
 | 参考图和画面布局对不上 | 场景图、道具图从世界里拍出来再转成真实质感，和 proxy 的几何完全一致 |
-| 分镜写出来的画面世界里拍不了 | 分镜在世界建好之后才做，只能用世界里已有的点位（marks）和机位（cameras） |
+| 分镜写出来的画面世界里拍不了 | 先按剧本出分镜，世界根据分镜实现所需的场景、道具和状态，镜头编排时再校验和渲染 |
 
 ## 流程与 Agent
 
 ```
 创意
  ├─ ① script_writer      情节链（全局角色/场景/道具表、因果链、伏笔）→ 剧本（台词与动作）
- ├─ ② world_coder        建世界：每行一个模块；world.json 记录点位、机位、范围和故事里会出现的所有状态
- │                        → 流水线验证（文件、schema、渲染、逐个 setView），不通过就交回 coder 修复
- ├─ ③ storyboard         在世界地图上做分镜：每镜 10.08 秒（两个模型窗口），注明起始机位和每个角色站的点位
+ ├─ ② storyboard         把剧本拆成镜头，每镜可选 5、10 或 15 秒
+ ├─ ③ world_coder        按剧本和分镜建世界，world.json 记录点位、机位、范围和状态
+ │                        → 流水线验证文件、schema、渲染和 setView，失败时交回 coder 修复
  ├─ ④ reference_assets   资产库：场景（常态 + 每种时段/状态）和道具从世界里拍，再重绘为真实质感；
  │                        角色画定妆照和特写
- ├─ ② world_coder        逐镜头编排：在冻结的世界副本里写镜头程序，接上一镜的真实末帧 → proxy.mp4
+ ├─ ③ world_coder        逐镜头编排：在冻结的世界副本里写镜头程序，接上一镜的真实末帧 → proxy.mp4
  │                        改动世界文件会被还原并要求重做；新增模块通过 patch 合回世界
  ├─ ④ reference_assets   每镜参考帧：proxy 首帧（构图）+ 本镜用到的场景/角色/道具参考图 → reference.png
  └─ ⑤ video_producer     MiniMax-H3 R2V 生成每段 clip → 拼接 final.mp4
@@ -37,27 +37,39 @@
 
 各 agent 之间不互相 import，只通过运行目录里的文件交接，由 `agents/pipeline.py` 串起来。公共基础设施放在 `core/`：配置、文本/图像/视频客户端、渲染器、ffmpeg、运行目录。
 
-## 使用
+## 快速开始
+
+默认通过网关生成，需要网关 API Key、Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和 [GitHub Copilot CLI](https://github.com/github/copilot-cli)。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
+
+在仓库根目录创建虚拟环境并安装依赖。
 
 ```bash
-cd WorldMax
-# configs/worldmax.local.yaml 里填 api_key（文本、图像、视频、coding agent 共用这一个 key）
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m playwright install chromium
+cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
+```
 
-python -m agents.pipeline "一把旧钥匙打开了书店老板隐藏二十年的秘密" --genre suspense_thriller
+在 `configs/worldmax.local.yaml` 填入网关的 `api_key`，也可通过 `WORLDMAX_API_KEY` 提供。默认网关配置用于文本、图像、视频和 coding agent。自行更换网关时，确认它支持这些模型及视频参考接口。向网关生成视频时，项目的提示词、proxy 和参考图片会发送给服务商。
 
-# 先低成本试跑：只编排、渲染、拼接前 2 个镜头
-python -m agents.pipeline "..." --shots-limit 2
+```bash
+# 先做环境自检，不创建任务
+./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
 
-# 断点续跑（已有产物全部复用，不会重复付费）
-python -m agents.pipeline --job outputs/20261030-154200-xxx
+# 生成前 1 个镜头。上游剧本、分镜、建世界和资产库也会运行，并可能产生费用
+./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1
 
-# 从某一阶段重做；旧结果移到 job/archive/，不会删除
-python -m agents.pipeline --job outputs/... --from storyboard
+# 断点续跑，沿用任务目录中的参数
+./worldmax --job 'outputs/你的任务目录'
+
+# 打开本机网页工作台
+./worldmax web
 ```
 
 网页端还支持：
 
-- **剧本导入**：新建项目时粘贴纯文本剧本，WorldMax 只从中提取角色/场景/道具表、节拍和对齐后的场次，不重新创作剧情；也可以导入含 `plotChain` 与 `screenplay` 的结构化 JSON（网页里可下载模板）。导入后仍先建世界，再做分镜。
+- **剧本导入**：新建项目时粘贴纯文本剧本，WorldMax 只从中提取角色/场景/道具表、节拍和对齐后的场次，不重新创作剧情；也可以导入含 `plotChain` 与 `screenplay` 的结构化 JSON（网页里可下载模板）。导入后先做分镜，再根据分镜建世界。
 - **逐项编辑**：情节链、剧本、分镜、资产图（上传替换 / 按描述重画 / 改描述）都可以在网页里修改；世界可以用自然语言让 coding agent 修改。
 - **范围重建**：保存只写文件，并在 `job.json` 里标记待重建的 stage；用户在「查看并重建」里确认后，才归档并重做受影响的部分。有未重建修改时普通运行会被拒绝（CLI 可用 `--allow-stale` 显式忽略）。
 - **命令行入口**：`--revise-world FILE` 只修改并验证世界；`--regenerate-asset` 处理 `assets/regenerate_request.json` 里的一张资产图，两种模式都复用流水线的锁与日志。
@@ -65,45 +77,45 @@ python -m agents.pipeline --job outputs/... --from storyboard
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `--plots N` | 8 | 情节节点数（至少 3；≥5 时强制覆盖五个叙事阶段） |
-| `--shots N` | 16 | 目标镜头数，每个 10.08 秒（2 × 5.04 秒模型窗口） |
+| `--shots N` | 16 | 目标镜头数 |
+| `--shot-seconds` | 10 | 镜头时长选 5、10 或 15 秒 |
 | `--shots-limit N` | — | 只做前 N 个镜头并拼接 |
 | `--genre` | modern_urban | sci_fi、suspense_thriller、fantasy、martial_arts_xianxia、post_apocalyptic、military_realism、military_action、romance、comedy |
 | `--style` | cinematic_realism | 3d_animation、2d_anime、chinese_ink、cyberpunk、retro_film、dark_fantasy、minimalist_illustration |
-| `--from STAGE` | — | script / world / storyboard / assets / shots / references / video / final；旧结果移到 job 的 archive/ |
+| `--from STAGE` | — | script / storyboard / world / assets / shots / references / video / final。旧结果移到任务的 `archive/` |
 | `--revise-world FILE` | — | 只对已有世界应用 FILE 里的自然语言修改并验证，不继续跑下游 |
 | `--regenerate-asset` | — | 重画 `assets/regenerate_request.json` 指定的资产图，不继续跑下游 |
 | `--allow-stale` | — | 有待重建的网页编辑时仍强制运行（默认拒绝，避免沿用旧下游） |
-| `--video-backend` | local | `local`：H3 checkpoint，用 proxy 约束运动；`api`：网关首尾帧插值，不用 GPU，记为 degraded |
+| `--video-backend` | api | `api` 使用网关，`local` 使用本地 H3 checkpoint |
 
-画幅固定 16:9。渲染合约：960×544、24fps；一个镜头 242 帧（10.08 秒），由两段 H3 训练长度内的 121 帧窗口拼成，第二段从第一段的真实末帧接着生成。
+渲染合约为 960×544、24 fps。5、10、15 秒的镜头分别对应 121、242、363 帧。网关默认使用 `video_reference: reference`，同时提交 proxy 视频和参考图。改用 `keyframes` 时仅发送首尾帧，结果标记为 `degraded`。
 
 ## 自动执行与失败恢复
 
-一条命令从创意跑到成片，不需要人工干预；中途任何地方断掉，重跑同一条命令即可。
+一条命令可以从创意跑到成片。任务中断后，用 `--job` 指定原任务目录继续。
 
 - **阶段账本**：每个阶段在 `job.json` 的 `status` 与 `stages` 里记录开始时间、完成时间或错误；
   网页据此显示进度与失败原因，并给出「从这里继续」。
 - **失败即停、可续跑**：某个阶段失败时流水线停下并记录是哪个阶段、什么错误，
   已完成阶段与阶段内已完成的工作（世界修复轮、单个镜头、单段视频）全部保留；
   `--job` 重跑时只做未完成的部分。
-- **开跑前自检**：`ffmpeg/ffprobe`、Playwright、`copilot` CLI、本地 checkpoint、API key
-  在创建任务前一次性检查，缺什么直接报出来，不会跑到一半才失败。
+- **开跑前自检**会检查 FFmpeg、Playwright Chromium、`copilot` CLI 和网关 Key。选择本地视频后端时还会检查 checkpoint、PyTorch 和 Diffusers。
 - **阶段内重试**：世界和每个镜头被验证拒绝时，会自动带问题清单再交给 coding agent 修（`coder_repairs`）；
   已验证的世界、已渲染的镜头、已生成的视频都跳过。
 - **`--dry-run`**：打印解析后的参数与环境检查结果，不创建任务、不花钱。
 - **`--shots-limit N`**：先只做前 N 个镜头并拼成成片，确认方向再补全（已完成的不会重做）。
 - **SIGTERM / Ctrl-C**：记录为 `interrupted`，释放运行锁，下次可以直接续跑。
 
-## 运行环境要求
+## 可选的本地视频后端
 
-| 依赖 | 要求 | 说明 |
-|---|---|---|
-| Python | 能 import `torch` 与带 `ComponentsManager` 的 `diffusers`（即代码里的 cvm 环境） | 用 `WORLDMAX_PYTHON` 指定；开跑前自检会报错 |
-| ffmpeg | **>= 6**（用到 `-fps_mode`） | PATH 上的 `/usr/bin/ffmpeg` 往往只有 4.x；用 `WORLDMAX_FFMPEG` / `WORLDMAX_FFPROBE` 指向新版本 |
-| Playwright | 已安装 Chromium | 世界渲染器用 |
-| copilot CLI | 在 PATH 上 | 世界与镜头编排的 coding agent |
-| 本地视频后端 | 生成卡上约 **50 GB 空闲显存**（一张整卡最稳） | 共享机器上显存不够时，用 `--video-backend api` |
-| API 视频后端 | 无需 GPU | 首尾帧条件化，`job.json` 里标 `degraded` |
+`local` 只把视频生成换成本地 MiniMax-H3 Ref2VA 推理，剧本、图像和 coding agent 仍需网关。使用带 NVIDIA GPU 的独立 Python 环境，先按 [CodeVideoModel 安装指南](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation) 安装匹配的 CUDA PyTorch，再执行以下命令。
+
+```bash
+python -m pip install -r requirements-local.txt
+python -m playwright install chromium
+```
+
+使用上游的 `download_h3.py` 下载 checkpoint，默认目录是 `models/MiniMax-H3-ref2va`。模型权重适用 [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。将 `video_backend` 设为 `local`，或运行时传入 `--video-backend local`。按 GPU 数量配置 `text_device` 和 `generation_device`，使用独立环境时可通过 `WORLDMAX_PYTHON` 指定解释器。
 
 ## 配置 `configs/worldmax.local.yaml`
 
@@ -113,7 +125,10 @@ python -m agents.pipeline --job outputs/... --from storyboard
 | `text_model` / `coder_model` | deepseek-flash | 剧本与分镜 / coding agent（copilot CLI，BYOK 自动注入，无需 export） |
 | `image_model` | doubao-seedream-5.0-pro | 资产库和每镜参考帧 |
 | `video_model` | minimax-h3 | api 后端使用 |
-| `video_backend`, `model_root`, `text_device`, `generation_device`, `keep_steps`, `seed` | local … | 本地 H3；相对路径按 WorldMax 目录解析 |
+| `video_backend` | api | 视频后端，可选 `local` |
+| `video_reference` | reference | API 可选择 proxy 视频参考或 `keyframes` |
+| `video_resolution` | 768P | 网关端的生成分辨率 |
+| `model_root`、`text_device`、`generation_device`、`keep_steps` | 见示例配置 | 可选的本地视频后端设置 |
 | `coder_repairs` | 2 | 世界和每个镜头验证失败后，coder 最多再修几轮 |
 | `image_workers` | 4 | 图像并发数 |
 
