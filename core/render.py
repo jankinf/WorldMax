@@ -1,3 +1,6 @@
+# Adapted from CodeVideoModel's inference/render.py (Apache-2.0).
+# WorldMax modified this file to render shared worlds, shots, and asset views.
+
 """The world renderer: serve a world directory, seek, capture frames, export the camera.
 
 A world page exposes ``window.reconstruction``:

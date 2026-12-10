@@ -1,3 +1,6 @@
+# Local H3 inference adapts CodeVideoModel's cvm/video.py (Apache-2.0).
+# WorldMax modified it to render consecutive windows and added the gateway backend.
+
 """Video client for MiniMax-H3, in two backends behind one interface.
 
 ``api`` is the default. It sends the proxy clip and reference images to a

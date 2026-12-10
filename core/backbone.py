@@ -1,3 +1,6 @@
+# Adapted from CodeVideoModel's cvm/video.py (Apache-2.0).
+# WorldMax modified this file for reusable local H3 inference.
+
 """The MiniMax-H3 ref2va runtime, ported from CodeVideoModel's ``cvm/video.py``.
 
 Kept as one class so the video stage can load the checkpoint once and render

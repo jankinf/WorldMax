@@ -1,3 +1,5 @@
+# Adapted from ViMax (MIT). See LICENSES/ViMax-MIT.txt for its copyright notice.
+
 """The plot chain: the skeleton every later stage reads.
 
 Adapted from ViMax's ``plot_chain_models`` and cut down to what a *world* needs.
