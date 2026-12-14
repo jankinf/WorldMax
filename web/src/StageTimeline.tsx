@@ -9,17 +9,15 @@ type Props = {
   onPick: (stage: string) => void;
 };
 
-const NEEDS = ['script', 'storyboard', 'world', 'assets', 'shots', 'references', 'video', 'final'];
-
 export function StageTimeline({catalog, job, lastStage, lastDetail, onPick}: Props) {
   const done = job?.stages || {};
-  let activeIndex = NEEDS.findIndex((key) => !done[key]?.finished || done[key]?.error);
-  if (activeIndex < 0) activeIndex = NEEDS.length;
+  let activeIndex = catalog.stages.findIndex(({key}) => !done[key]?.finished || done[key]?.error);
+  if (activeIndex < 0) activeIndex = catalog.stages.length;
 
   return (
     <ol className="timeline">
-      {NEEDS.map((key, index) => {
-        const meta = catalog.stages.find((stage) => stage.key === key)!;
+      {catalog.stages.map((meta, index) => {
+        const {key} = meta;
         const entry = done[key];
         const status = entry?.finished ? 'done' : entry?.error ? 'failed'
           : job?.running && index === activeIndex ? 'running' : index < activeIndex ? 'pending' : 'waiting';

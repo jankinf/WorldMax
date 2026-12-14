@@ -21,9 +21,6 @@ function resolveTheme(): Theme {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-const ALL_STAGES = ['script', 'storyboard', 'world', 'assets', 'shots', 'references', 'video', 'final'];
-const REBUILD_STAGES = ALL_STAGES.filter((stage) => stage !== 'script');
-
 export default function App() {
   const [theme, setTheme] = useState<Theme>(resolveTheme);
   const [config, setConfig] = useState<Config | null>(null);
@@ -45,6 +42,7 @@ export default function App() {
   const logRef = useRef<HTMLDivElement>(null);
 
   const catalog: Catalog | undefined = config?.catalog;
+  const stages = catalog?.stages ?? [];
   const current = jobs.find((job) => job.id === selected) || null;
 
   useEffect(() => {
@@ -213,7 +211,7 @@ export default function App() {
         <div className="project-list">
           {jobs.length === 0 && <p className="empty-list">还没有项目。</p>}
           {jobs.map((job) => {
-            const done = ALL_STAGES.filter((key) => job.stages[key]?.finished && !job.stages[key]?.error).length;
+            const done = stages.filter(({key}) => job.stages[key]?.finished && !job.stages[key]?.error).length;
             return (
               <div key={job.id} className={`project-item${job.id === selected ? ' is-selected' : ''}`}>
                 <button type="button" className="project-open" onClick={() => { setSelected(job.id); setLastStage(''); }}>
@@ -221,12 +219,12 @@ export default function App() {
                     {job.running && <Loader2 size={12} className="spin" />}
                     {job.title || job.idea.slice(0, 24) || job.id}
                   </span>
-                  <small>{done}/8 阶段 · {job.running
+                  <small>{done}/{stages.length} 阶段 · {job.running
                     ? (job.status?.detail || '生成中')
                     : job.status?.state === 'failed' ? '失败 · 可续跑'
                     : job.status?.state === 'interrupted' ? '已中断 · 可续跑'
-                    : job.error ? '出错' : done === 8 ? (job.params.shots_limit ? '试跑完成' : '完成') : '未完成'}</small>
-                  <span className="project-bar"><i style={{width: `${Math.round((done / 8) * 100)}%`}} /></span>
+                    : job.error ? '出错' : stages.length && done === stages.length ? (job.params.shots_limit ? '试跑完成' : '完成') : '未完成'}</small>
+                  <span className="project-bar"><i style={{width: `${Math.round((done / Math.max(stages.length, 1)) * 100)}%`}} /></span>
                 </button>
                 <button type="button" className="project-remove" onClick={() => setDeleteTarget(job)} title="删除项目"><Trash2 size={13} /></button>
               </div>
@@ -258,7 +256,7 @@ export default function App() {
             {current?.running ? (
               <button type="button" className="danger-button" onClick={() => void stop()}><Square size={14} /> 停止</button>
             ) : current ? (
-              <RunMenu job={current} disabled={!current} onRun={(flags, from) => {
+              <RunMenu stages={stages} job={current} disabled={!current} onRun={(flags, from) => {
                 if (from) requestRebuild({from});
                 else if (Object.keys(current.stale || {}).length) requestRebuild({all_stale: true});
                 else void run(current, flags);
@@ -354,19 +352,16 @@ export default function App() {
   );
 }
 
-function RunMenu({job, disabled, onRun}: {
+function RunMenu({job, stages, disabled, onRun}: {
+  stages: Catalog['stages'];
   job: JobSummary;
   disabled: boolean;
   onRun: (flags: string[], from?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const pending = ALL_STAGES.filter((key) => !job.stages[key]?.finished || job.stages[key]?.error);
+  const pending = stages.filter(({key}) => !job.stages[key]?.finished || job.stages[key]?.error);
   const overrides = job.params;
   const half = Math.max(1, Math.floor(Number(overrides.shots || 6) / 2));
-  const stageLabels: Record<string, string> = {
-    screenplay: '剧本（会覆盖当前剧本）', world: '世界', storyboard: '分镜', assets: '资产库',
-    shots: '镜头编排', references: '参考帧', video: '视频', final: '成片',
-  };
   return (
     <div className="run-menu">
       <button type="button" className="primary-button" disabled={disabled} onClick={() => onRun([], undefined)}>
@@ -389,9 +384,9 @@ function RunMenu({job, disabled, onRun}: {
           )}
           <hr />
           <p>按范围重建（只重做受影响的部分，旧文件进 archive/）：</p>
-          {REBUILD_STAGES.map((stage) => (
+          {stages.filter(({key}) => key !== 'script').map(({key: stage, label}) => (
             <button key={stage} type="button" onClick={() => { setOpen(false); onRun([], stage); }}>
-              从「{stageLabels[stage] || stage}」重建
+              从「{label}」重建
             </button>
           ))}
           <hr />
