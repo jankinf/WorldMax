@@ -24,6 +24,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import statistics
 import subprocess
 import sys
 
@@ -136,8 +138,6 @@ def cmd_beats(a):
 
 
 def cmd_video(a):
-    import numpy as np
-    import os
     ffmpeg = os.environ.get("WORLDMAX_FFMPEG", "ffmpeg")
     width, height = 160, 90
     raw = subprocess.run(
@@ -149,18 +149,23 @@ def cmd_video(a):
     if frames < 2:
         print("no frames")
         return 1
-    data = np.frombuffer(raw[:frames * frame_bytes], dtype=np.uint8)
-    data = data.reshape(frames, height, width).astype(np.float32)
-    diffs = np.abs(np.diff(data, axis=0)).mean(axis=(1, 2))
-    med = float(np.median(diffs))
-    spikes = [(i + 1, round(float(v), 2)) for i, v in enumerate(diffs) if v > max(8.0, med * 6)]
+    # The agent may run this standalone tool outside the project environment.
+    pixels = memoryview(raw)
+    diffs = []
+    for start in range(frame_bytes, frames * frame_bytes, frame_bytes):
+        prev = pixels[start - frame_bytes:start]
+        curr = pixels[start:start + frame_bytes]
+        diffs.append(sum(abs(x - y) for x, y in zip(prev, curr)) / frame_bytes)
+    med = statistics.median(diffs)
+    spikes = [(i + 1, round(v, 2)) for i, v in enumerate(diffs) if v > max(8.0, med * 6)]
     zero = 0
     longest = 0
     for v in diffs:
         zero = zero + 1 if v < 0.02 else 0
         longest = max(longest, zero)
-    print(f"frames {frames}  mean diff {diffs.mean():.2f}  median {med:.2f}")
-    print(f"largest frame-to-frame change {diffs.max():.2f} at frame {int(diffs.argmax()) + 1}")
+    peak = max(diffs)
+    print(f"frames {frames}  mean diff {statistics.fmean(diffs):.2f}  median {med:.2f}")
+    print(f"largest frame-to-frame change {peak:.2f} at frame {diffs.index(peak) + 1}")
     print(f"longest run of identical frames: {longest}")
     print("jump cuts (diff > max(8, 6x median)): " + (", ".join(f"{i}@{v}" for i, v in spikes) or "none"))
     return 0
