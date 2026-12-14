@@ -165,3 +165,21 @@ WorldMax 的原创代码采用 [Apache-2.0](LICENSE)。上游代码的许可与�
 - CodeVideoModel 提供了 H3 Ref2VA 运行时和 Playwright 渲染器的上游实现，Copilot BYOK 接入也参考了该项目。 [CodeVideoModel Apache-2.0 许可证](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/LICENSE)
 - 随仓库分发的 Three.js 使用 MIT 许可证，文本位于 [vendor/LICENSE.threejs](vendor/LICENSE.threejs)。
 - WorldMax 新增：白模技能（`agents/world_coder/skills/blockout/`，只做方块白模以控制 token）、持久世界与冻结/还原/补丁机制、世界验证与修复轮次、按分镜建世界、从世界拍摄的资产库与状态变体、镜头时间偏移、混合音频的安全拼接、基于 archive 的重做
+
+## 开发检查
+
+在仓库根目录运行。离线测试使用模拟模型，流水线测试需要 PATH 内有 FFmpeg 和 ffprobe。
+
+```bash
+uv sync --locked
+uv run --locked ruff check
+uv run --locked vulture
+uv run --locked python -m unittest discover -s tests -v
+uv run --locked python tests/test_editor.py
+uv run --locked python tests/test_schedule.py
+uv run --locked python tests/test_pipeline.py
+npm --prefix web ci
+npm --prefix web run typecheck
+node --test web/config.test.mjs
+npm --prefix web run build
+```
