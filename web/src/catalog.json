@@ -28,7 +28,7 @@
     {"key": "assets", "label": "资产库", "agent": "reference_assets", "desc": "从世界拍摄并重绘参考图"},
     {"key": "shots", "label": "镜头编排", "agent": "world_coder", "desc": "逐镜头在世界里排练出 proxy"},
     {"key": "references", "label": "参考帧", "agent": "reference_assets", "desc": "每个镜头的真实感首帧"},
-    {"key": "video", "label": "视频生成", "agent": "video_producer", "desc": "MiniMax-H3 逐镜头生成"},
+    {"key": "video", "label": "视频生成", "agent": "video_producer", "desc": "按所选后端逐镜头生成"},
     {"key": "final", "label": "成片", "agent": "video_producer", "desc": "拼接为长视频"}
   ],
   "limits": {"plots": [3, 20], "shots": [3, 120], "shotSeconds": 10.083333333333334, "idea": 2000},

@@ -33,7 +33,7 @@ flowchart TD
  ├─ ③ world_coder        逐镜头编排：在冻结的世界副本里写镜头程序 → proxy.mp4
  │                        改动世界文件会被还原并要求重做；新增模块通过 patch 合回世界
  ├─ ④ reference_assets   每镜参考帧：proxy 首帧（构图）+ 本镜用到的场景/角色/道具参考图 → reference.png
- └─ ⑤ video_producer     MiniMax-H3 R2V 生成每段 clip → 拼接 final.mp4
+ └─ ⑤ video_producer     通过 API 或本地模型生成每段 clip → 拼接 final.mp4
 ```
 
 | Agent | 目录 | 产物 |

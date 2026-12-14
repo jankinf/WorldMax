@@ -99,7 +99,7 @@ class Settings:
     video_base_url: str = ""
     video_api_key: str = field(default="", repr=False)
     # Gateway backend: "reference" sends the proxy video (motion carried, needs a
-    # model that accepts a reference video, e.g. wan3.0-video-prime); "keyframes"
+    # model that accepts a reference video); "keyframes"
     # sends only the first/last photoreal frames.
     video_reference: str = "reference"
     video_resolution: str = ""

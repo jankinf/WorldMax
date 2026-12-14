@@ -1,7 +1,7 @@
 # Local H3 inference adapts CodeVideoModel's cvm/video.py (Apache-2.0).
 # WorldMax modified it to render consecutive windows and added the gateway backend.
 
-"""Video client for MiniMax-H3, in two backends behind one interface.
+"""Video client with gateway and local backends.
 
 ``api`` is the default. It sends the proxy clip and reference images to a
 compatible gateway. The optional keyframe mode sends the first frame and,
@@ -266,9 +266,7 @@ def _render_window(settings: Settings, runner, proxy: Path, reference: Path, pro
 def _upload(client: httpx.Client, path: Path, mime: str = "video/mp4") -> str:
     """Upload a local file and return the public URL the gateway hands back.
 
-    MiniMax-H3 takes its media as URLs, and the same endpoint serves images: the
-    appearance sheets are uploaded rather than inlined so a shot can send up to the
-    nine references the model accepts.
+    The gateway expects URLs for both the proxy and the appearance sheets.
     """
     response = client.post("/files", data={"purpose": "file-url", "format": "text"},
                            files={"file": (path.name, path.read_bytes(), mime)})
@@ -288,8 +286,7 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
 
     ``"keyframes"`` sends the photoreal first frame (and tail when the reference
     stage drew one); any other value sends the proxy *video* as a reference clip,
-    which is the mode that carries the world's motion on models such as
-    ``wan3.0-video-prime``. The proxy is uploaded first because the gateway takes
+    preserving the world's motion. The proxy is uploaded first because the gateway takes
     URLs, not inline bytes. Both ordered modes attach the predecessor frame the same
     way; the prompt says whether it is a strict opening-frame target or an appearance
     reference.
@@ -328,11 +325,8 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
             if settings.video_resolution:
                 payload["resolution"] = settings.video_resolution
             if motion:
-                # MiniMax-H3 accepts a reference video together with a list of reference
-                # images (up to nine), which is exactly the three-channel input: the proxy
-                # clip carries motion, the images carry appearance, the prompt carries
-                # semantics. Media travel as URLs — the proxy and every sheet are uploaded
-                # first, which is also what keeps the request under the gateway's body limit.
+                # Reference mode sends a proxy for motion and up to nine images
+                # for appearance. Uploading media keeps the JSON body small.
                 # The order is exactly the order the prompt numbers its pictures: the
                 # anchor first (when the scheduler supplied one), then the shot's own first
                 # frame, then the appearance sheets. Any other order makes the prompt name

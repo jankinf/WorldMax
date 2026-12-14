@@ -6,7 +6,7 @@
     reference_assets   canon library photographed from the world, repainted photoreal
     world_coder        every shot staged in the world, in order → proxy.mp4
     reference_assets   each shot's photoreal first frame from its proxy + the library
-    video_producer     MiniMax-H3 R2V per shot → final.mp4
+    video_producer     render each shot via API or a local model → final.mp4
 
 A job's parameters (beats, shots, genre, style, …) are stored in its ``job.json``
 when it is created, so resuming needs nothing but ``--job``; a parameter given
