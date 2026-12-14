@@ -20,3 +20,4 @@ eval/vimax_bench/models/
 eval/vimax_bench/local/
 configs/worldmax.local.yaml
 web/dist/
+.ruff_cache/
