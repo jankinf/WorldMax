@@ -36,5 +36,4 @@ jobs:
           node-version: "22"
       - run: npm ci
       - run: npm run typecheck
-      - run: node --test config.test.mjs
       - run: npm run build

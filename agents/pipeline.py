@@ -37,7 +37,7 @@ import agents.storyboard as storyboard
 import agents.video_producer as video_producer
 import agents.world_coder as world_coder
 from agents.reference_assets import asset_edit
-from core.config import ROOT, Settings, shot_timing
+from core.config import CHROMIUM, ROOT, Settings, shot_timing
 from core.job import STAGES, Job
 from core.jsonutil import read_json
 
@@ -73,7 +73,7 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
     else:
         try:
             with sync_playwright() as playwright:
-                playwright.chromium.launch().close()
+                playwright.chromium.launch(executable_path=CHROMIUM).close()
         except PlaywrightError as exc:
             detail = next(iter(str(exc).splitlines()), type(exc).__name__)
             problems.append(f"Playwright Chromium could not start ({detail}). "

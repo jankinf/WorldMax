@@ -203,6 +203,8 @@ export type Config = {
   video_backend: Params['video_backend'];
   config: Record<string, string | number | boolean>;
   has_api_key: boolean;
+  has_video_api_key: boolean;
+  overridden: string[];
   catalog: Catalog;
   python: string;
   repo_root: string;

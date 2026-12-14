@@ -12,6 +12,8 @@ const GROUPS: {title: string; note: string; fields: {key: string; label: string;
       {key: 'text_model', label: '文本模型', hint: '情节链、剧本、分镜'},
       {key: 'image_model', label: '图像模型', hint: '资产库与参考帧'},
       {key: 'video_model', label: '视频模型（api 后端）', hint: '网关上的视频模型'},
+      {key: 'video_base_url', label: '视频 Base URL', hint: '可选，留空沿用公共网关'},
+      {key: 'video_api_key', label: '视频 API Key', hint: '可选，留空保留原值', secret: true},
       {key: 'video_resolution', label: '视频生成分辨率', hint: '按模型支持的规格填写，留空使用服务端默认值'},
       {key: 'coder_model', label: 'Coding agent 模型', hint: '通过 copilot CLI 写世界代码'},
     ],
@@ -51,6 +53,7 @@ export function SettingsView({config, onSaved, onClose}: {
     return initial;
   });
   const [status, setStatus] = useState('');
+  const configured = (key: string) => key === 'api_key' ? config.has_api_key : config.has_video_api_key;
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -73,8 +76,8 @@ export function SettingsView({config, onSaved, onClose}: {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'save failed');
       onSaved(payload);
-      setStatus('已保存到 configs/worldmax.local.yaml');
-      setValues((current) => ({...current, api_key: ''}));
+      setStatus('已保存到 .env');
+      setValues((current) => ({...current, api_key: '', video_api_key: ''}));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally {
@@ -100,7 +103,8 @@ export function SettingsView({config, onSaved, onClose}: {
                 <label key={field.key}>
                   <span>
                     {field.label}
-                    {field.secret && <i className={config.has_api_key ? 'is-on' : ''}>{config.has_api_key ? '已配置' : '未配置'}</i>}
+                    {field.secret && <i className={configured(field.key) ? 'is-on' : ''}>{configured(field.key) ? '已配置' : '未配置'}</i>}
+                    {config.overridden.includes(field.key) && <i>环境变量优先</i>}
                   </span>
                   <input
                     type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}

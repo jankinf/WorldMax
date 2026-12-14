@@ -1,4 +1,4 @@
-"""Image client for doubao-seedream-5.0-pro through the gateway.
+"""Image client for a gateway that accepts reference images.
 
 The gateway follows the OpenAI images API: ``POST /images/generations`` with
 ``prompt``, ``size`` and an optional ``image`` list of data URIs. Every image in

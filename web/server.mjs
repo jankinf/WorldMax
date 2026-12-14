@@ -13,7 +13,6 @@ import {randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readSettings, saveSettings} from './config.mjs';
 
 const webRoot = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(webRoot, '..');
@@ -100,7 +99,7 @@ function execJson(args, payload) {
     child.stdout.on('data', (chunk) => (out += chunk));
     child.stderr.on('data', (chunk) => (err += chunk));
     child.on('error', (error) => reject(httpError(500, error.message)));
-    child.on('exit', (code) => {
+    child.on('close', (code) => {
       const line = out.trim().split(/\r?\n/).filter(Boolean).pop() || '';
       let parsed = null;
       try {
@@ -396,16 +395,9 @@ function httpError(status, message) {
 
 // ----------------------------------------------------------------------------- config
 
-const configPath = path.join(repoRoot, 'configs', 'worldmax.local.yaml');
-
-async function readConfig() {
-  const settings = await readSettings(configPath);
+async function readConfig(changes) {
+  const settings = await execJson(['-m', 'core.settings_io', changes ? 'save' : 'read'], changes);
   return {...settings, catalog, python, repo_root: repoRoot, checkpoint: settings.config.model_root || ''};
-}
-
-async function saveConfig(body) {
-  await saveSettings(configPath, body);
-  return readConfig();
 }
 
 // ----------------------------------------------------------------------------- artifacts
@@ -471,7 +463,7 @@ const server = createServer(async (request, response) => {
       return detail ? sendJson(response, 200, detail) : sendJson(response, 404, {error: 'job not found'});
     }
     if (url.pathname === '/api/config' && request.method === 'GET') return sendJson(response, 200, await readConfig());
-    if (url.pathname === '/api/config' && request.method === 'PUT') return sendJson(response, 200, await saveConfig(await readBody(request)));
+    if (url.pathname === '/api/config' && request.method === 'PUT') return sendJson(response, 200, await readConfig(await readBody(request)));
     if (url.pathname === '/api/script-template' && request.method === 'GET') {
       const result = await editorGlobal('template', {});
       return sendJson(response, 200, result.bundle || {});

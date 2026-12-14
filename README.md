@@ -49,10 +49,11 @@
 uv sync --locked --no-dev
 source .venv/bin/activate
 python -m playwright install chromium
-cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
+cp -n .env.example .env
+chmod 600 .env
 ```
 
-在 `configs/worldmax.local.yaml` 确认 `base_url` 和各模型 ID，填写 `api_key` 或设置 `WORLDMAX_API_KEY`。从旧版升级时，请补齐之前依赖代码默认值的字段。自检会列出缺失的设置，不会请求网关。向网关生成视频时，项目的提示词、proxy 和参考图片会发送给服务商。
+在项目根目录的 `.env` 填写前六项，包括网关地址、密钥和四个模型 ID。也可以在工作台的「设置」中填写。系统环境变量优先，模板不包含任何服务商地址或密钥。自检不请求网关。正式运行会把提示词、参考图和 proxy 视频发送给相应服务。
 
 ```bash
 # 先做环境自检，不创建任务
@@ -93,7 +94,7 @@ cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
 | `--allow-stale` | — | 有待重建的网页编辑时仍强制运行（默认拒绝，避免沿用旧下游） |
 | `--video-backend` | api | `api` 使用网关，`local` 使用本地 H3 checkpoint |
 
-渲染合约为 960×544、24 fps。5、10、15 秒的镜头分别对应 121、242、363 帧。网关默认使用 `video_reference: reference`，同时提交 proxy 视频和参考图。改用 `keyframes` 时仅发送首尾帧，结果标记为 `degraded`。
+渲染合约为 960×544、24 fps。5、10、15 秒的镜头分别对应 121、242、363 帧。网关默认使用 `WORLDMAX_VIDEO_REFERENCE=reference`，同时提交 proxy 视频和参考图。改用 `keyframes` 时仅发送首尾帧，结果标记为 `degraded`。
 
 ## 自动执行与失败恢复
 
@@ -105,7 +106,7 @@ cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
   已完成阶段与阶段内已完成的工作（世界修复轮、单个镜头、单段视频）全部保留；
   `--job` 重跑时只做未完成的部分。
 - **开跑前自检**会检查 FFmpeg、Playwright Chromium、`copilot` CLI 和网关 Key。选择本地视频后端时还会检查 checkpoint、PyTorch 和 Diffusers。
-- **阶段内重试**：世界和每个镜头被验证拒绝时，会自动带问题清单再交给 coding agent 修（`coder_repairs`）；
+- **阶段内重试**：世界和每个镜头被验证拒绝时，会自动带问题清单再交给 coding agent 修（`WORLDMAX_CODER_REPAIRS`）；
   已验证的世界、已渲染的镜头、已生成的视频都跳过。
 - **`--dry-run`**：打印解析后的参数与环境检查结果，不创建任务、不花钱。
 - **`--shots-limit N`**：先只做前 N 个镜头并拼成成片，确认方向再补全（已完成的不会重做）。
@@ -120,26 +121,25 @@ uv pip install --python "$VIRTUAL_ENV/bin/python" -r pyproject.toml -r requireme
 python -m playwright install chromium
 ```
 
-使用上游的 `download_h3.py` 下载 checkpoint，默认目录是 `models/MiniMax-H3-ref2va`。模型权重适用 [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。将 `video_backend` 设为 `local`，或运行时传入 `--video-backend local`。按 GPU 数量配置 `text_device` 和 `generation_device`，使用独立环境时可通过 `WORLDMAX_PYTHON` 指定解释器。
+使用上游的 `download_h3.py` 下载 checkpoint，默认目录是 `models/MiniMax-H3-ref2va`。模型权重适用 [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。将 `WORLDMAX_VIDEO_BACKEND` 设为 `local`，或运行时传入 `--video-backend local`。按 GPU 数量配置 `WORLDMAX_TEXT_DEVICE` 和 `WORLDMAX_GENERATION_DEVICE`，使用独立环境时可通过 `WORLDMAX_PYTHON` 指定解释器。
 
-## 配置 `configs/worldmax.local.yaml`
+## 配置 `.env`
 
-| 键 | 示例值 | 说明 |
-|---|---|---|
-| `base_url` / `api_key` | 见示例配置 | 所有模型共用的网关 |
-| `text_model` / `coder_model` | deepseek-flash | 剧本与分镜 / coding agent（copilot CLI，BYOK 自动注入，无需 export） |
-| `image_model` | doubao-seedream-5.0-pro | 资产库和每镜参考帧 |
-| `video_model` | MiniMax-H3 | api 后端使用 |
-| `video_backend` | api | 视频后端，可选 `local` |
-| `video_reference` | reference | API 可选择 proxy 视频参考或 `keyframes` |
-| `video_resolution` | 768P | 网关端的生成分辨率，留空不发送此参数 |
-| `model_root`、`text_device`、`generation_device`、`keep_steps` | 见示例配置 | 可选的本地视频后端设置 |
-| `coder_repairs` | 2 | 世界和每个镜头验证失败后，coder 最多再修几轮 |
-| `image_workers` | 4 | 图像并发数 |
+CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.env`。复制 [.env.example](.env.example) 后填写，勿提交本地文件。不要用 shell 执行它。含空格或 `#` 的值请用单引号包住。系统环境变量优先于文件，空值使用程序内置选项。
 
-网关需要支持文本 `/chat/completions`、Copilot BYOK 使用的 Responses 接口、可接收参考图的 `/images/generations`。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `video_base_url` 和 `video_api_key`，缺省时沿用公共网关。
+| 变量 | 用途 |
+|---|---|
+| `WORLDMAX_BASE_URL`、`WORLDMAX_API_KEY` | 公共网关 API 根地址（含版本路径）和密钥 |
+| `WORLDMAX_TEXT_MODEL`、`WORLDMAX_CODER_MODEL` | 文本生成和 Copilot BYOK 的模型 ID |
+| `WORLDMAX_IMAGE_MODEL`、`WORLDMAX_VIDEO_MODEL` | 参考图及 API 视频模型 ID |
+| `WORLDMAX_VIDEO_BACKEND` | 默认 `api`，本地推理填 `local` |
+| `WORLDMAX_VIDEO_REFERENCE`、`WORLDMAX_VIDEO_RESOLUTION` | 默认 `reference`，可选 `keyframes`。分辨率留空时由服务决定 |
+| `WORLDMAX_CHROMIUM` | 可选，填本机 Chrome 或 Chromium 可执行文件路径 |
+| `WORLDMAX_FFMPEG`、`WORLDMAX_FFPROBE` | 可选，覆盖 PATH 中的工具 |
 
-每个键也可以用环境变量 `WORLDMAX_<键名大写>` 覆盖。
+旧版用户在复制模板前运行 `uv run --locked python -m core.settings_io migrate`，将本地 `configs/worldmax.local.yaml` 转为 `.env`。迁移保留原文件，若已有 `.env` 则停止。原先的环境变量仍然有效。
+
+网关需要支持文本 `/chat/completions`、Copilot BYOK 使用的 Responses 接口、可接收参考图的 `/images/generations`。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `WORLDMAX_VIDEO_BASE_URL` 和 `WORLDMAX_VIDEO_API_KEY`，缺省时沿用公共网关。
 
 ## 运行目录
 
@@ -180,6 +180,5 @@ uv run --locked python tests/test_schedule.py
 uv run --locked python tests/test_pipeline.py
 npm --prefix web ci
 npm --prefix web run typecheck
-node --test web/config.test.mjs
 npm --prefix web run build
 ```

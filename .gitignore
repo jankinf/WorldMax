@@ -23,4 +23,5 @@ web/dist/
 .ruff_cache/
 env.local.sh
 .env
-.env.local
+.env.*
+!.env.example

@@ -1,0 +1,68 @@
+"""Exercise the same dotenv store the CLI and Web settings panel use."""
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from core.config import Settings
+from core.settings_io import migrate_yaml, public_settings, save_settings
+
+
+@patch.dict(os.environ, {}, clear=True)
+class DotenvTests(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.path = self.root / ".env"
+
+    def test_shared_config(self):
+        self.path.write_text("# keep\nUNRELATED_TOKEN=not-for-browser\nWORLDMAX_SEED=42\n")
+        secret = r"mock #'\$${NOT_EXPANDED}="
+        save_settings(self.root, {"api_key": secret, "video_api_key": "private", "video_backend": "local"})
+        save_settings(self.root, {"api_key": "", "video_api_key": None, "seed": 16})
+        config = Settings.load(self.root)
+        self.assertEqual(config.api_key, secret)
+        self.assertEqual(config.video_api_key, "private")
+        self.assertEqual(config.seed, 16)
+        self.assertIn("# keep", self.path.read_text())
+        os.environ["WORLDMAX_VIDEO_BACKEND"] = "api"
+        public = public_settings(self.root)
+        self.assertEqual(public["video_backend"], Settings.load(self.root).video_backend)
+        self.assertTrue(public["has_api_key"] and public["has_video_api_key"])
+        for text in ("not-for-browser", "mock", "private"):
+            self.assertNotIn(text, json.dumps(public))
+        if os.name == "posix":
+            self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    def test_invalid_input_does_not_change_file(self):
+        save_settings(self.root, {"base_url": "https://example.invalid"})
+        original = self.path.read_bytes()
+        for changes in ({"video_backend": "unknown"}, {"api_key": "bad\nline"}, {"PATH": "other"}):
+            with self.assertRaises(ValueError):
+                save_settings(self.root, changes)
+            self.assertEqual(self.path.read_bytes(), original)
+        self.path.write_text("WORLDMAX_API_KEY='broken")
+        with self.assertRaisesRegex(ValueError, "line 1"):
+            save_settings(self.root, {"seed": 1})
+        self.assertEqual(self.path.read_text(), "WORLDMAX_API_KEY='broken")
+
+    def test_migration_is_explicit_and_never_overwrites(self):
+        legacy = self.root / "configs" / "worldmax.local.yaml"
+        legacy.parent.mkdir()
+        legacy.write_text("api_key: test-only\nimage_workers: 2\n")
+        self.assertFalse(Settings.load(self.root).api_key)
+        migrate_yaml(self.root)
+        self.assertEqual(Settings.load(self.root).api_key, "test-only")
+        self.assertEqual(Settings.load(self.root).image_workers, 2)
+        with self.assertRaises(ValueError):
+            migrate_yaml(self.root)
+        self.assertTrue(legacy.is_file())
+
+    def test_template_is_unconfigured(self):
+        source = Path(__file__).resolve().parents[1] / ".env.example"
+        for line in source.read_text().splitlines():
+            if line and not line.startswith("#"):
+                self.assertRegex(line, r"^WORLDMAX_[A-Z_]+=$")

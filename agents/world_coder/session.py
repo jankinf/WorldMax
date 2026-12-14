@@ -12,7 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from core.config import Settings
+from core.config import CHROMIUM, FFMPEG, FFPROBE, Settings
 
 AGENT_NAME = "world-coder"
 AGENT_FILE = "world-coder.agent.md"
@@ -40,7 +40,11 @@ def environment(settings: Settings) -> dict:
         "PLAYWRIGHT_BROWSERS_PATH", "WORLDMAX_FFMPEG", "WORLDMAX_FFPROBE",
     }
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
+    if CHROMIUM:
+        env["WORLDMAX_CHROMIUM"] = CHROMIUM
     env.update({
+        "WORLDMAX_FFMPEG": FFMPEG,
+        "WORLDMAX_FFPROBE": FFPROBE,
         "COPILOT_PROVIDER_TYPE": "openai",
         "COPILOT_PROVIDER_BASE_URL": settings.base_url,
         "COPILOT_PROVIDER_API_KEY": settings.require_key("the coding agent"),

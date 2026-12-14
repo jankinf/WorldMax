@@ -350,8 +350,8 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
                 hint = ""
                 if "first_frame cannot be combined" in response.text:
                     hint = (" — this model rejects a first frame next to a reference video; "
-                            "set video_reference: reference on a model that supports it, "
-                            "or video_reference: keyframes to drop the proxy video")
+                            "set WORLDMAX_VIDEO_REFERENCE=reference on a model that supports it, "
+                            "or WORLDMAX_VIDEO_REFERENCE=keyframes to drop the proxy video")
                 raise RuntimeError(f"video create failed with HTTP {response.status_code}: "
                                    f"{response.text[:400]}{hint}")
             task_id = response.json().get("task_id")

@@ -34,7 +34,7 @@ from urllib.parse import unquote, urlsplit
 
 from PIL import Image, ImageDraw, ImageOps
 
-from .config import FFMPEG, FPS, FRAMES, HEIGHT, WIDTH
+from .config import CHROMIUM, FFMPEG, FPS, FRAMES, HEIGHT, WIDTH
 
 SUFFIXES = {".html", ".js", ".mjs", ".css", ".json", ".glsl", ".wgsl"}
 CLIP_END = (FRAMES - 1) / FPS
@@ -185,7 +185,7 @@ def open_world(root: str | Path):
     thread.start()
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(args=[
+            browser = pw.chromium.launch(executable_path=CHROMIUM, args=[
                 "--disable-dev-shm-usage", "--use-gl=angle",
                 "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
             try:

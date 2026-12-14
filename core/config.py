@@ -6,7 +6,7 @@ Two ideas live here:
   frame count, or the film cannot be concatenated without rescaling. MiniMax-H3
   needs one 121-frame window (5.042 s) per pass, so a shot is 2 windows = 242 frames.
 * the **settings object** — one place that resolves gateway URL, model names and
-  credentials from environment variables, then ``configs/worldmax.local.yaml``.
+  credentials from environment variables, then ``.env``.
 """
 
 from __future__ import annotations
@@ -18,14 +18,20 @@ from dataclasses import dataclass, fields
 from fractions import Fraction
 from pathlib import Path
 
-import yaml
+from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
 
 # Encoding uses options that only exist in ffmpeg >= 5.1 (-fps_mode). A machine
 # often has several ffmpeg builds; these let the user name the right one.
-FFMPEG = os.environ.get("WORLDMAX_FFMPEG") or "ffmpeg"
-FFPROBE = os.environ.get("WORLDMAX_FFPROBE") or "ffprobe"
+def tool_paths() -> tuple[str, str, str | None]:
+    tools = dotenv_values(ROOT / ".env", interpolate=False)
+    return (os.getenv("WORLDMAX_FFMPEG") or tools.get("WORLDMAX_FFMPEG") or "ffmpeg",
+            os.getenv("WORLDMAX_FFPROBE") or tools.get("WORLDMAX_FFPROBE") or "ffprobe",
+            os.getenv("WORLDMAX_CHROMIUM") or tools.get("WORLDMAX_CHROMIUM") or None)
+
+
+FFMPEG, FFPROBE, CHROMIUM = tool_paths()
 
 # --------------------------------------------------------------------------- render contract
 # Shared by the world coder, the reference stage, the video stage and ffmpeg.
@@ -118,22 +124,20 @@ class Settings:
 
     @classmethod
     def load(cls, workspace_root: str | Path | None = None) -> "Settings":
-        """Environment variables win, then ``configs/worldmax.local.yaml``."""
+        """Environment variables win, then ``.env``."""
         root = Path(workspace_root or ROOT).resolve()
-        file_values = _read_config(root / "configs" / "worldmax.local.yaml")
+        file_values = dotenv_values(root / ".env", interpolate=False)
         values = {}
         for item in fields(cls):
-            name = item.name
-            env = os.environ.get("WORLDMAX_" + name.upper())
-            if env not in (None, ""):
-                values[name] = env
-            elif name in file_values and file_values[name] not in (None, ""):
-                values[name] = file_values[name]
+            key = "WORLDMAX_" + item.name.upper()
+            value = os.getenv(key) or file_values.get(key)
+            if value:
+                values[item.name] = value
         settings = cls(**values)
         # A relative checkpoint path means "inside WorldMax", not "wherever I was started".
         settings.model_root = Path(settings.model_root).expanduser()
         if not settings.model_root.is_absolute():
-            settings.model_root = ROOT / settings.model_root
+            settings.model_root = root / settings.model_root
         for name in ("keep_steps", "seed", "coding_timeout", "coder_repairs", "clip_retries",
                      "image_workers", "shot_seconds", "video_workers"):
             setattr(settings, name, int(getattr(settings, name)))
@@ -162,7 +166,7 @@ class Settings:
         problems = []
         if missing:
             problems.append("Missing gateway settings: " + ", ".join(missing) +
-                            ". Set them in configs/worldmax.local.yaml or via WORLDMAX_<NAME>.")
+                            ". Set them in .env or via WORLDMAX_<NAME>.")
         return problems
 
     @property
@@ -176,18 +180,8 @@ class Settings:
         if self.api_key:
             return self.api_key
         raise ConfigError(
-            f"No API key for {what}. Set WORLDMAX_API_KEY, or put `api_key:` in "
-            f"{ROOT / 'configs' / 'worldmax.local.yaml'} (start from worldmax.example.yaml)."
+            f"No API key for {what}. Set WORLDMAX_API_KEY in the environment or {ROOT / '.env'}."
         )
-
-
-def _read_config(path: Path) -> dict:
-    if not path.exists():
-        return {}
-    payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    if not isinstance(payload, dict):
-        raise ConfigError(f"{path} must be a YAML mapping")
-    return payload
 
 
 # --------------------------------------------------------------------------- video inspection
