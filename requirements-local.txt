@@ -1,3 +1,2 @@
 # Optional MiniMax-H3 GPU runtime. Install the matching CUDA PyTorch wheels first.
--r requirements.txt
 -r https://raw.githubusercontent.com/code-video-model/CodeVideoModel/404e03d67c2977b441622ce94411470bb84984a8/requirements.txt

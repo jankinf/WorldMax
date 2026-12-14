@@ -73,7 +73,7 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
     try:
         from playwright.sync_api import Error as PlaywrightError, sync_playwright
     except ImportError:
-        problems.append("playwright is not installed (python -m pip install -r requirements.txt)")
+        problems.append("playwright is not installed (python -m uv sync --locked)")
     else:
         try:
             with sync_playwright() as playwright:

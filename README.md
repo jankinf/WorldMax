@@ -39,14 +39,13 @@
 
 ## 快速开始
 
-默认通过网关生成，需要网关 API Key、Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和 [GitHub Copilot CLI](https://github.com/github/copilot-cli)。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
+默认通过网关生成，需要网关 API Key、[uv](https://docs.astral.sh/uv/) 和 Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和 [GitHub Copilot CLI](https://github.com/github/copilot-cli)。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
 
 在仓库根目录创建虚拟环境并安装依赖。
 
 ```bash
-python3 -m venv .venv
+uv sync --locked --no-dev
 source .venv/bin/activate
-python -m pip install -r requirements.txt
 python -m playwright install chromium
 cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
 ```
@@ -111,7 +110,7 @@ cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
 `local` 只把视频生成换成本地 MiniMax-H3 Ref2VA 推理，剧本、图像和 coding agent 仍需网关。使用带 NVIDIA GPU 的独立 Python 环境，先按 [CodeVideoModel 安装指南](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation) 安装匹配的 CUDA PyTorch，再执行以下命令。
 
 ```bash
-python -m pip install -r requirements-local.txt
+uv pip install --python "$VIRTUAL_ENV/bin/python" -r pyproject.toml -r requirements-local.txt
 python -m playwright install chromium
 ```
 
