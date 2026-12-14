@@ -55,7 +55,7 @@ def settings(offset: float = 0.0, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> d
     timing = shot_timing(shot_seconds)
     return {"width": WIDTH, "height": HEIGHT, "fps": FPS, "frames": timing.frames,
             "shotSeconds": timing.duration, "clipFrames": CLIP_FRAMES, "windows": timing.windows,
-            "requestedSeconds": timing.seconds, "timeOffset": round(offset, 9)}
+            "requestedSeconds": timing.seconds, "timeOffset": offset}
 
 
 # --------------------------------------------------------------------------- registry
