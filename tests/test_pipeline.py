@@ -131,7 +131,7 @@ def stub_storyboard(job, chain, screenplay, *, target_shots, settings, report):
                       "continuesPrevious": False})
     write_json(job.shots_path, {"filmPrompt": "fp", "shots": shots})
     job.mark("storyboard", shots=len(shots))
-    return types.SimpleNamespace(shots=shots)
+    return storyboard.ShotList(shots=shots, shot_seconds=settings.shot_seconds)
 
 
 def stub_assets(settings, job, chain, world, report):
@@ -259,6 +259,14 @@ def test_shot_limit_and_completion(outputs: Path, settings: Settings) -> Job:
     assert job.params["shots_limit"] is None
     check_video(final, frames=FRAMES * 3)
     print("shots-limit cleared: film completed with the third shot")
+    messages = []
+    final = pipeline.run(job=job, settings=settings, params={"shots_limit": 1}, report=messages.append)
+    check_video(final, frames=FRAMES)
+    assert job.meta["stages"]["references"]["done"] == 1
+    assert job.meta["stages"]["video"]["done"] == 1
+    assert (job.shot_dir(2) / "video.mp4").exists()
+    assert "--all-shots" in messages[-1]
+    print("existing project: only the first shot is selected, later clips are preserved")
     return job
 
 

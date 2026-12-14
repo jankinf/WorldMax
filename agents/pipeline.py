@@ -306,12 +306,16 @@ def _stages(job: Job, settings: Settings, report) -> Path:
         settings, job, chain, world, report))
     _stage(job, "shots", report, lambda: world_coder.code_shots(
         job, chain, shot_list, settings, limit=p["shots_limit"], report=report))
+    # An older run may already have proxies and clips beyond the trial limit.
+    # Pass the same explicit range to every consumer, including the final join.
+    limit = p["shots_limit"]
+    selected = replace(shot_list, shots=shot_list.shots[:limit]) if limit is not None else shot_list
     _stage(job, "references", report, lambda: reference_assets.run(
-        settings, job, chain, shot_list, library, report=report, world=world))
+        settings, job, chain, selected, library, report=report, world=world))
     _stage(job, "video", report, lambda: video_producer.run(
-        settings, job, chain, shot_list, partial=p["shots_limit"] is not None, report=report))
+        settings, job, chain, selected, report=report))
     final = _stage(job, "final", report, lambda: video_producer.assemble(
-        job, shot_list, partial=p["shots_limit"] is not None, report=report))
+        job, selected, report=report))
     _summary(job, report)
     report(f"[pipeline] done: {final}")
     if p["shots_limit"] is not None and p["shots_limit"] < len(shot_list.shots):
