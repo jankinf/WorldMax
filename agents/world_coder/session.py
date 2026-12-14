@@ -1,6 +1,6 @@
 """Driving the coding agent: one ``copilot`` CLI session per world unit.
 
-The CLI runs headless with full tool access in an isolated directory. Its model
+The CLI runs headless with full tool access in a job directory. Its model
 credentials point at the same gateway as the rest of WorldMax, so a run needs no
 GitHub account — ``COPILOT_PROVIDER_*`` is the BYOK path CodeVideoModel uses.
 """
@@ -31,7 +31,15 @@ def available() -> bool:
 
 
 def environment(settings: Settings) -> dict:
-    env = dict(os.environ)
+    # Keep the toolchain and renderer usable without forwarding unrelated credentials.
+    allowed = {
+        "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM",
+        "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT",
+        "VIRTUAL_ENV", "CONDA_PREFIX", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SSL_CERT_FILE",
+        "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+        "PLAYWRIGHT_BROWSERS_PATH", "WORLDMAX_FFMPEG", "WORLDMAX_FFPROBE",
+    }
+    env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     env.update({
         "COPILOT_PROVIDER_TYPE": "openai",
         "COPILOT_PROVIDER_BASE_URL": settings.base_url,
@@ -40,10 +48,6 @@ def environment(settings: Settings) -> dict:
         "COPILOT_PROVIDER_MODEL_ID": settings.coder_model,
         "COPILOT_PROVIDER_WIRE_MODEL": settings.coder_model,
     })
-    # A relay plus a local proxy is the usual source of hung sessions.
-    for name in ("http_proxy", "https_proxy", "all_proxy",
-                 "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
-        env.pop(name, None)
     return env
 
 

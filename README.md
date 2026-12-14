@@ -41,6 +41,8 @@
 
 默认通过网关生成，需要网关 API Key、[uv](https://docs.astral.sh/uv/) 和 Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和 [GitHub Copilot CLI](https://github.com/github/copilot-cli)。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
 
+> **运行权限**  GitHub Copilot CLI 会编写并运行 Three.js 世界和镜头代码，还会根据检查结果修改文件。构建与代码审查使用 `--allow-all-tools` 自动执行工具。任务目录不提供系统级隔离。请在独立开发环境中使用可信剧本和素材，并只给网关密钥授予所需权限。工作台默认仅监听本机，请勿直接暴露到公网。
+
 在仓库根目录创建虚拟环境并安装依赖。
 
 ```bash

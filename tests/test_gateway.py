@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from agents.world_coder.session import environment
 from core.config import Settings
 
 
@@ -21,3 +22,12 @@ class GatewayTests(unittest.TestCase):
             self.assertTrue(settings.gateway_problems())
             settings.video_backend = "local"
             self.assertEqual(settings.gateway_problems(), [])
+
+    @patch.dict(os.environ, {"PATH": "/bin", "GH_TOKEN": "fake",
+                             "WORLDMAX_VIDEO_API_KEY": "video-only"}, clear=True)
+    def test_coder_inherits_only_the_toolchain_and_selected_provider(self):
+        env = environment(Settings(api_key="gateway-only"))
+        self.assertEqual(env["PATH"], "/bin")
+        self.assertEqual(env["COPILOT_PROVIDER_API_KEY"], "gateway-only")
+        self.assertNotIn("GH_TOKEN", env)
+        self.assertNotIn("WORLDMAX_VIDEO_API_KEY", env)
