@@ -70,10 +70,6 @@ class ShotList:
                    shot_seconds=timing.seconds)
 
 
-def _location(chain, name: str) -> dict:
-    return next((row for row in chain.locations if row.get("name") == name), {})
-
-
 def _beats(value, timing, where: str) -> list[dict]:
     beats = require_list(value, f"{where}.beats", min_length=1)
     out, cursor = [], 0.0

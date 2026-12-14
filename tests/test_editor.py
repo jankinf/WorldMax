@@ -239,7 +239,6 @@ def test_targeted_rebuild(tmp: Path) -> None:
 
 def test_asset_replace(tmp: Path) -> None:
     job = make_job(tmp, "asset")
-    chain = load_chain(job)
     front = job.assets_dir / "characters" / "老周" / "front.png"
     close = job.assets_dir / "characters" / "老周" / "closeup.png"
     front.parent.mkdir(parents=True)

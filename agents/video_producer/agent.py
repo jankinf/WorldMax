@@ -165,9 +165,6 @@ class VideoWorker:
 SHOT_SIZE_NAMES = {"extreme_wide": "extreme wide", "wide": "wide", "full": "full",
                    "medium": "medium", "medium_close": "medium close", "close_up": "close-up",
                    "extreme_close_up": "extreme close-up", "over_the_shoulder": "over-the-shoulder"}
-CAMERA_MOVE_NAMES = {"static": "static", "dolly_in": "dolly in", "dolly_out": "dolly out",
-                     "pan": "pan", "tilt": "tilt", "track": "tracking", "arc": "arc",
-                     "crane": "crane", "handheld": "handheld"}
 
 
 WINDOW_HEADER = (

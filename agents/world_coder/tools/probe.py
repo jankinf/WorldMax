@@ -92,8 +92,8 @@ def cmd_project(a):
         heads[name] = (x, y)
         print(f"{name:14s} {x:7.1f} {y:7.1f}  {'ok' if inside else 'OUT OF FRAME'}")
     if "head" in heads and "feet" in heads:
-        hx, hy = heads["head"]
-        fx, fy = heads["feet"]
+        _, hy = heads["head"]
+        _, fy = heads["feet"]
         print(f"figure height: {abs(fy - hy):.0f} px ({abs(fy - hy) / height:.0%} of frame)")
     if "head" in heads:
         top = heads["head"][1]

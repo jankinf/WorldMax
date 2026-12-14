@@ -34,8 +34,8 @@ import math
 import re
 from pathlib import Path
 
-from core.config import (CLIP_FRAMES, DEFAULT_SHOT_SECONDS, DURATION, FPS, FRAMES, HEIGHT,
-                         WINDOWS, WIDTH, shot_timing)
+from core.config import (CLIP_FRAMES, DEFAULT_SHOT_SECONDS, FPS, HEIGHT,
+                         WIDTH, shot_timing)
 from core.jsonutil import slug
 
 KINDS = ("location", "character", "prop")

@@ -38,7 +38,6 @@ WIDTH, HEIGHT, FPS = 960, 544, 24
 CLIP_FRAMES = 121            # what MiniMax-H3 renders in one pass
 WINDOWS = 2                  # clips per shot (default)
 FRAMES = CLIP_FRAMES * WINDOWS
-DURATION = FRAMES / FPS
 CLIP_SECONDS = CLIP_FRAMES / FPS
 STEPS, KEEP_STEPS, SEED = 20, 5, 42
 REFERENCE_SIZE = (1536, 864)

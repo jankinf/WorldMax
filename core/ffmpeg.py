@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .config import DURATION, FFMPEG, FFPROBE, FPS, FRAMES, HEIGHT, WIDTH, check_video, probe
+from .config import FFMPEG, FFPROBE, FPS, FRAMES, HEIGHT, WIDTH, check_video, probe
 
 AUDIO_RATE, AUDIO_CHANNELS = 48000, 2
 
@@ -94,7 +94,6 @@ def keep_frames(clip: str | Path, output: str | Path, frames: int) -> Path:
     """The first ``frames`` frames of ``clip``, video re-encoded and audio kept."""
     clip, output = Path(clip), Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    stream = next(s for s in probe(clip)["streams"] if s["codec_type"] == "video")
     audio = any(s["codec_type"] == "audio" for s in probe(clip)["streams"])
     command = [FFMPEG, "-v", "error", "-y", "-i", str(clip), "-map", "0:v:0"]
     if audio:

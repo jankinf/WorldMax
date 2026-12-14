@@ -65,8 +65,8 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
 
     problems = []
     if not ffmpeg.available():
-        problems.append(f"ffmpeg/ffprobe are not usable (the renderer encodes every clip with them); "
-                        f"set WORLDMAX_FFMPEG / WORLDMAX_FFPROBE")
+        problems.append("ffmpeg/ffprobe are not usable (the renderer encodes every clip with them); "
+                        "set WORLDMAX_FFMPEG / WORLDMAX_FFPROBE")
     elif ffmpeg.major_version() < 6:
         problems.append(f"ffmpeg is too old ({ffmpeg.version()}); WorldMax needs ffmpeg >= 6 — "
                         f"point WORLDMAX_FFMPEG at a newer build")
@@ -392,7 +392,7 @@ def main(argv=None) -> None:
         sys.exit(130)
     except Exception as exc:  # the job already recorded which stage failed
         print(f"\nWorldMax stopped: {type(exc).__name__}: {exc}", file=sys.stderr)
-        print(f"finished work is kept; resume with: python -m agents.pipeline --job <job dir>",
+        print("finished work is kept; resume with: python -m agents.pipeline --job <job dir>",
               file=sys.stderr)
         sys.exit(1)
 

@@ -36,11 +36,6 @@ def write_json(path: str | Path, payload: Any) -> Path:
     return _atomic_write(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
-def write_json_atomic(path: str | Path, payload: Any) -> Path:
-    """Alias kept for callers that want the intent to be obvious."""
-    return write_json(path, payload)
-
-
 def write_text(path: str | Path, text: str) -> Path:
     path = Path(path)
     return _atomic_write(path, text)
@@ -54,19 +49,6 @@ def slug(text: str, fallback: str = "item", max_length: int = 40) -> str:
 
 def digest(path: str | Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def tree_hashes(root: str | Path, *, suffixes: tuple[str, ...] | None = None) -> dict[str, str]:
-    """``{relative path: sha256}`` for every file under ``root``, for provenance."""
-    root = Path(root)
-    hashes = {}
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        if suffixes is not None and path.suffix not in suffixes:
-            continue
-        hashes[str(path.relative_to(root))] = digest(path)
-    return hashes
 
 
 def extract_json_object(text: str) -> dict:
@@ -87,12 +69,6 @@ def extract_json_object(text: str) -> dict:
         if isinstance(payload, dict):
             return payload
     raise ValueError(f"no JSON object in the model reply; first 400 chars: {cleaned[:400]}")
-
-
-def require(mapping: dict, key: str, where: str):
-    if key not in mapping:
-        raise ValueError(f"{where} is missing `{key}`")
-    return mapping[key]
 
 
 def require_text(value: Any, where: str) -> str:

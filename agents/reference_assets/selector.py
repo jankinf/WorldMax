@@ -117,7 +117,7 @@ def identity_groups(shot: dict, lib: dict, entries: list[tuple[str, str]],
             sheet = {"kind": kind,
                      "subjects": [g["subject"] for g in chunk],
                      "paths": [p for g in chunk for p in g["paths"]],
-                     "labels": [l for g in chunk for l in g["labels"]]}
+                     "labels": [label for g in chunk for label in g["labels"]]}
             if out_dir is not None:
                 # One subject is passed through untouched: there is nothing to pack.
                 if len(sheet["paths"]) == 1:

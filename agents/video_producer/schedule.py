@@ -61,7 +61,6 @@ ALIGN_MODES = frozenset({MODE_SERIAL})
 
 # Five samples inside each one-second boundary is enough to catch an entity that
 # crosses the cut and cheap enough to run before any generation is billed.
-BOUNDARY_TIMES = (0.0, 0.25, 0.5, 0.75, 1.0)
 SAMPLES = 5
 
 

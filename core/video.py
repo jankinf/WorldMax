@@ -25,7 +25,7 @@ from pathlib import Path
 
 import httpx
 
-from .config import (CLIP_FRAMES, FPS, FRAMES, KEEP_STEPS, STEPS, WINDOWS, Settings, check_video,
+from .config import (CLIP_FRAMES, KEEP_STEPS, STEPS, Settings, check_video,
                      shot_timing)
 
 # Resolution of the appearance-only references (the library images) sent beside the
