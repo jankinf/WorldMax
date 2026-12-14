@@ -48,11 +48,10 @@ def generate(settings: Settings, prompt: str, output: str | Path, *,
         "model": settings.image_model,
         "prompt": prompt.strip(),
         "size": size if isinstance(size, str) else f"{size[0]}x{size[1]}",
-        "sequential_image_generation": "disabled",
-        "response_format": "url",
-        "watermark": False,
         "n": 1,
     }
+    if settings.image_options == "extended":
+        payload.update(sequential_image_generation="disabled", response_format="url", watermark=False)
     if references:
         payload["image"] = [data_uri(path) for path in references]
 
@@ -91,10 +90,12 @@ def _request(settings: Settings, payload: dict) -> dict:
             else:
                 if response.status_code < 400:
                     body = response.json()
-                    data = body.get("data")
-                    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
-                        raise ImageError(f"the gateway returned no image: {str(body)[:300]}")
-                    return data[0]
+                    data = body.get("data", body) if isinstance(body, dict) else body
+                    if isinstance(data, list) and data:
+                        data = data[0]
+                    if isinstance(data, dict) and (data.get("url") or data.get("b64_json")):
+                        return data
+                    raise ImageError("the gateway returned no image URL or base64 data")
                 last = ImageError(f"HTTP {response.status_code}: {response.text[:300]}")
                 if response.status_code != 429 and response.status_code < 500:
                     raise last

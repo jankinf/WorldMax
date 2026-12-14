@@ -1,4 +1,6 @@
 """Gateway contracts and restart behavior, using only in-memory transports."""
+import base64
+import io
 import json
 import tempfile
 import unittest
@@ -7,7 +9,9 @@ from unittest.mock import patch
 
 import httpx
 
-from core import video
+from PIL import Image
+
+from core import image, video
 from core.config import Settings, shot_timing
 
 
@@ -72,3 +76,33 @@ class VideoTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.render()
         self.assertEqual(self.calls, [])
+
+    def test_keyframes_with_flat_status_response(self):
+        self.settings.video_reference = "keyframes"
+        self.create = {"id": "123"}
+        self.status = {"status": "completed", "url": "https://media.invalid/result"}
+        self.assertTrue(self.render().degraded)
+        self.assertIn("image", self.payload)
+        self.assertNotIn("video", self.payload)
+        self.assertEqual(self.calls, ["/api/files", "/api/videos/generations", "/api/videos/123", "/result"])
+
+
+class ImageTests(unittest.TestCase):
+    def test_image_envelopes_and_request_options(self):
+        client = httpx.Client
+        buf = io.BytesIO()
+        Image.new("RGB", (2, 2)).save(buf, "PNG")
+        result = {"b64_json": base64.b64encode(buf.getvalue()).decode()}
+        for mode, response in (("basic", result), ("extended", {"data": [result]})):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                settings = Settings(base_url="https://gateway.invalid", api_key="fake", image_options=mode)
+                def respond(request):
+                    self.assertEqual(request.url.path, "/images/generations")
+                    self.assertEqual("sequential_image_generation" in json.loads(request.content), mode == "extended")
+                    return httpx.Response(200, json=response)
+                def offline(**kwargs):
+                    return client(transport=httpx.MockTransport(respond), **kwargs)
+                with patch.object(httpx, "Client", offline):
+                    path = image.generate(settings, "test", Path(tmp) / "result.png")
+                    with Image.open(path) as img:
+                        self.assertEqual(img.size, (2, 2))

@@ -89,6 +89,7 @@ class Settings:
     base_url: str = ""
     text_model: str = ""
     image_model: str = ""
+    image_options: str = "extended"
     video_model: str = ""
     coder_model: str = ""
     api_key: str = ""
@@ -144,6 +145,8 @@ class Settings:
         if settings.shot_seconds not in SHOT_SECONDS_CHOICES:
             raise ConfigError(f"shot_seconds must be one of {SHOT_SECONDS_CHOICES}, "
                               f"got {settings.shot_seconds!r}")
+        if settings.image_options not in ("extended", "basic"):
+            raise ConfigError("WORLDMAX_IMAGE_OPTIONS must be extended or basic")
         if settings.video_reference not in ("reference", "keyframes"):
             raise ConfigError("video_reference must be 'reference' or 'keyframes', "
                               f"got {settings.video_reference!r}")

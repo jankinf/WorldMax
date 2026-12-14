@@ -355,7 +355,8 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
                             "or WORLDMAX_VIDEO_REFERENCE=keyframes to drop the proxy video")
                 raise RuntimeError(f"video create failed with HTTP {response.status_code}: "
                                    f"{response.text[:400]}{hint}")
-            task_id = response.json().get("task_id")
+            created = response.json()
+            task_id = created.get("task_id") or created.get("id")
             if not task_id:
                 raise RuntimeError(f"video create returned no task_id: {response.text[:400]}")
             _write_task(task_file, task_id, settings.video_model, output)
@@ -428,12 +429,13 @@ def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: f
             raise RuntimeError(f"video poll failed with HTTP {response.status_code}: {response.text[:300]}")
         network_errors = 0
         body = response.json()
-        last_status = body.get("task_status")
-        if last_status == "succeed":
+        last_status = body.get("task_status") or body.get("status")
+        if last_status in ("succeed", "succeeded", "completed"):
             results = body.get("video_result") or []
-            if not results or not results[0].get("url"):
+            url = results[0].get("url") if results else body.get("url")
+            if not url:
                 raise RuntimeError(f"task {task_id} succeeded without a video url")
-            return results[0]["url"]
+            return url
         if last_status == "failed":
             raise TaskFailedError(f"task {task_id} failed: {str(body)[:400]}")
     raise RetryableError(f"task {task_id} did not finish within the poll window; last status "

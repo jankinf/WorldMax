@@ -31,3 +31,13 @@ Use a gateway with the following contracts. A chat-compatible endpoint alone can
 `--dry-run` checks local prerequisites and settings. A 401 or 403 points to authentication or model permissions. For 404s, check the base prefix. For rejected media, check the accepted durations, image count and reference mode. Resume an interrupted task with `--job` and keep its `video.task.json` private.
 
 自检不会发送请求。出现 401 或 403 时核对密钥与模型权限。404 时检查版本路径。媒体被拒收时检查镜头时长、参考图数量及参考模式。中断后保留原任务目录，通过 `--job` 续跑。不要分享带有下载地址的任务记录。
+
+## Protocol variants · 兼容格式
+
+The image client accepts a direct object or a `data` object/list containing `url` or `b64_json`. Set `WORLDMAX_IMAGE_OPTIONS=basic` to omit the extended sequential-generation, response-format and watermark fields. Both modes still require the gateway to accept reference images when supplied.
+
+图片接口支持直接返回结果对象，也支持 `data` 对象或数组。若服务拒收扩展字段，可设置 `WORLDMAX_IMAGE_OPTIONS=basic`，参考图的传递格式保持不变。
+
+The video client also accepts `id` on creation and `status=completed` or `succeeded` with a top-level `url` when polling. These are response variants for the same endpoint paths. The offline tests exercise both formats.
+
+视频任务也支持创建时返回 `id`，轮询完成时返回 `status=completed` 或 `succeeded` 与顶层 `url`。这些变体使用相同的请求路径，均有离线测试覆盖。
