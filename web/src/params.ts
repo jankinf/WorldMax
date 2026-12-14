@@ -1,4 +1,3 @@
-import {useState} from 'react';
 import type {Catalog, Genre, Params, Style} from './types';
 
 const STORAGE = 'worldmax-new-project';
@@ -53,9 +52,4 @@ export function genreLabel(catalog: Catalog | undefined, key: string): string {
 
 export function styleLabel(catalog: Catalog | undefined, key: string): string {
   return catalog?.styles.find((style: Style) => style.key === key)?.label || key;
-}
-
-export function useSlug(initial = ''): [string, (value: string) => void] {
-  const [value, setValue] = useState(initial);
-  return [value, setValue];
 }
