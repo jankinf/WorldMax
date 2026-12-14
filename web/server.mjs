@@ -13,7 +13,7 @@ import {randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {parse as parseYaml} from 'yaml';
+import {readSettings, saveSettings} from './config.mjs';
 
 const webRoot = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(webRoot, '..');
@@ -397,53 +397,15 @@ function httpError(status, message) {
 // ----------------------------------------------------------------------------- config
 
 const configPath = path.join(repoRoot, 'configs', 'worldmax.local.yaml');
-const SECRET = 'api_key';
 
 async function readConfig() {
-  let config = {};
-  try {
-    config = parseYaml(await readFile(configPath, 'utf8')) || {};
-  } catch {
-    config = {};
-  }
-  const masked = {...config};
-  if (masked[SECRET]) masked[SECRET] = '';
-  return {
-    config: masked,
-    has_api_key: Boolean(config[SECRET]),
-    video_backend: (process.env.WORLDMAX_VIDEO_BACKEND || config.video_backend) === 'local' ? 'local' : 'api',
-    catalog,
-    python,
-    repo_root: repoRoot,
-    checkpoint: config.model_root || '',
-  };
+  const settings = await readSettings(configPath);
+  return {...settings, catalog, python, repo_root: repoRoot, checkpoint: settings.config.model_root || ''};
 }
 
 async function saveConfig(body) {
-  const current = await readConfig();
-  const merged = {...current.config};
-  for (const [key, value] of Object.entries(body)) {
-    if (value === undefined) continue;
-    if (key === SECRET && (value === '' || value === null)) continue; // blank keeps the stored key
-    merged[key] = value;
-  }
-  if (!merged[SECRET] && current.has_api_key) {
-    const raw = parseYaml(await readFile(configPath, 'utf8')) || {};
-    merged[SECRET] = raw[SECRET];
-  }
-  const lines = [
-    '# WorldMax configuration. Written by the web UI; edit by hand if you prefer.',
-    ...Object.entries(merged).map(([key, value]) => `${key}: ${formatYaml(value)}`),
-    '',
-  ];
-  await writeFile(configPath, lines.join('\n'), 'utf8');
+  await saveSettings(configPath, body);
   return readConfig();
-}
-
-function formatYaml(value) {
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (value === null) return 'null';
-  return JSON.stringify(String(value));
 }
 
 // ----------------------------------------------------------------------------- artifacts
