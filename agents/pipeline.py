@@ -50,21 +50,16 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
 
     Checked once, before a job is created: a missing ffmpeg, browser, coding
     agent or checkpoint is a configuration error, not a mid-film accident.
-    ``mode="image"`` only checks the shared API key (a repaint needs no GPU);
+    ``mode="image"`` only checks the image gateway settings (a repaint needs no GPU);
     ``mode="world"`` checks the coding tools but not the video backend.
     """
     from core import ffmpeg
-    from core.config import ConfigError
     from agents.world_coder import session
 
+    problems = settings.gateway_problems(mode)
     if mode == "image":
-        try:
-            settings.require_key()
-            return []
-        except ConfigError as exc:
-            return [str(exc)]
+        return problems
 
-    problems = []
     if not ffmpeg.available():
         problems.append("ffmpeg/ffprobe are not usable (the renderer encodes every clip with them); "
                         "set WORLDMAX_FFMPEG / WORLDMAX_FFPROBE")
@@ -100,10 +95,6 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
         except ImportError as exc:
             problems.append(f"video_backend is local but {exc.name} is not installed in "
                             f"{sys.executable}; run with the H3 environment (WORLDMAX_PYTHON)")
-    try:
-        settings.require_key()
-    except ConfigError as exc:
-        problems.append(str(exc))
     return problems
 
 

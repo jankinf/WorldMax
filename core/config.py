@@ -72,13 +72,7 @@ def shot_timing(seconds: int | None = None) -> Timing:
     frames = CLIP_FRAMES * windows
     return Timing(seconds=seconds, windows=windows, frames=frames, duration=frames / FPS)
 
-# --------------------------------------------------------------------------- defaults
-DEFAULT_BASE_URL = "https://geekai.co/api/v1"
-DEFAULT_TEXT_MODEL = "deepseek-flash"
-DEFAULT_IMAGE_MODEL = "doubao-seedream-5.0-pro"
-DEFAULT_VIDEO_MODEL = "minimax-h3"
-DEFAULT_CODER_MODEL = "deepseek-flash"
-
+# --------------------------------------------------------------------------- settings
 
 class ConfigError(RuntimeError):
     """A required setting is missing; raised before any paid call is made."""
@@ -86,11 +80,11 @@ class ConfigError(RuntimeError):
 
 @dataclass(slots=True)
 class Settings:
-    base_url: str = DEFAULT_BASE_URL
-    text_model: str = DEFAULT_TEXT_MODEL
-    image_model: str = DEFAULT_IMAGE_MODEL
-    video_model: str = DEFAULT_VIDEO_MODEL
-    coder_model: str = DEFAULT_CODER_MODEL
+    base_url: str = ""
+    text_model: str = ""
+    image_model: str = ""
+    video_model: str = ""
+    coder_model: str = ""
     api_key: str = ""
 
     # The gateway is the default; local video inference is opt-in.
@@ -101,7 +95,7 @@ class Settings:
     # model that accepts a reference video, e.g. wan3.0-video-prime); "keyframes"
     # sends only the first/last photoreal frames.
     video_reference: str = "reference"
-    video_resolution: str = "768P"
+    video_resolution: str = ""
     model_root: Path = ROOT / "models/MiniMax-H3-ref2va"
     text_device: str = "cuda:1"
     generation_device: str = "cuda:0"
@@ -152,6 +146,24 @@ class Settings:
         if settings.video_backend not in ("local", "api"):
             raise ConfigError(f"video_backend must be 'local' or 'api', got {settings.video_backend!r}")
         return settings
+
+    def gateway_problems(self, mode: str = "full") -> list[str]:
+        """Require only the services the requested operation will use."""
+        fields = ["base_url", "api_key"]
+        if mode != "image":
+            fields.append("coder_model")
+        if mode != "world":
+            fields.append("image_model")
+        if mode == "full":
+            fields.append("text_model")
+            if self.video_backend == "api":
+                fields.append("video_model")
+        missing = [name for name in fields if not getattr(self, name)]
+        problems = []
+        if missing:
+            problems.append("Missing gateway settings: " + ", ".join(missing) +
+                            ". Set them in configs/worldmax.local.yaml or via WORLDMAX_<NAME>.")
+        return problems
 
     @property
     def video_endpoint(self) -> tuple[str, str]:

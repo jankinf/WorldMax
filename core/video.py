@@ -309,10 +309,11 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
             "model": settings.video_model,
             "prompt": prompt.strip(),
             "duration": max(1, int(round(timing.duration))),
-            "resolution": settings.video_resolution,
             "aspect_ratio": "16:9",
             "async": True,
         }
+        if settings.video_resolution:
+            payload["resolution"] = settings.video_resolution
         if motion:
             # MiniMax-H3 accepts a reference video together with a list of reference
             # images (up to nine), which is exactly the three-channel input: the proxy

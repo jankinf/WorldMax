@@ -7,11 +7,12 @@ const GROUPS: {title: string; note: string; fields: {key: string; label: string;
     title: '网关与模型',
     note: '剧本、图像和 coding agent 需要网关。视频默认也由网关生成。',
     fields: [
-      {key: 'base_url', label: 'Base URL', hint: '默认 https://geekai.co/api/v1'},
+      {key: 'base_url', label: 'Base URL', hint: '填写兼容网关的 API 根地址，包含版本路径'},
       {key: 'api_key', label: 'API Key', hint: '文本、图像、视频与 coding agent 共用；留空表示沿用已保存的 key', secret: true},
       {key: 'text_model', label: '文本模型', hint: '情节链、剧本、分镜'},
       {key: 'image_model', label: '图像模型', hint: '资产库与参考帧'},
       {key: 'video_model', label: '视频模型（api 后端）', hint: '网关上的视频模型'},
+      {key: 'video_resolution', label: '视频生成分辨率', hint: '按模型支持的规格填写，留空使用服务端默认值'},
       {key: 'coder_model', label: 'Coding agent 模型', hint: '通过 copilot CLI 写世界代码'},
     ],
   },

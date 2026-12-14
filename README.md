@@ -50,7 +50,7 @@ python -m playwright install chromium
 cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
 ```
 
-在 `configs/worldmax.local.yaml` 填入网关的 `api_key`，也可通过 `WORLDMAX_API_KEY` 提供。默认网关配置用于文本、图像、视频和 coding agent。自行更换网关时，确认它支持这些模型及视频参考接口。向网关生成视频时，项目的提示词、proxy 和参考图片会发送给服务商。
+在 `configs/worldmax.local.yaml` 确认 `base_url` 和各模型 ID，填写 `api_key` 或设置 `WORLDMAX_API_KEY`。从旧版升级时，请补齐之前依赖代码默认值的字段。自检会列出缺失的设置，不会请求网关。向网关生成视频时，项目的提示词、proxy 和参考图片会发送给服务商。
 
 ```bash
 # 先做环境自检，不创建任务
@@ -122,18 +122,20 @@ python -m playwright install chromium
 
 ## 配置 `configs/worldmax.local.yaml`
 
-| 键 | 默认 | 说明 |
+| 键 | 示例值 | 说明 |
 |---|---|---|
-| `base_url` / `api_key` | geekai.co | 所有模型共用的网关 |
+| `base_url` / `api_key` | 见示例配置 | 所有模型共用的网关 |
 | `text_model` / `coder_model` | deepseek-flash | 剧本与分镜 / coding agent（copilot CLI，BYOK 自动注入，无需 export） |
 | `image_model` | doubao-seedream-5.0-pro | 资产库和每镜参考帧 |
-| `video_model` | minimax-h3 | api 后端使用 |
+| `video_model` | MiniMax-H3 | api 后端使用 |
 | `video_backend` | api | 视频后端，可选 `local` |
 | `video_reference` | reference | API 可选择 proxy 视频参考或 `keyframes` |
-| `video_resolution` | 768P | 网关端的生成分辨率 |
+| `video_resolution` | 768P | 网关端的生成分辨率，留空不发送此参数 |
 | `model_root`、`text_device`、`generation_device`、`keep_steps` | 见示例配置 | 可选的本地视频后端设置 |
 | `coder_repairs` | 2 | 世界和每个镜头验证失败后，coder 最多再修几轮 |
 | `image_workers` | 4 | 图像并发数 |
+
+网关需要支持文本 `/chat/completions`、Copilot BYOK 使用的 Responses 接口、可接收参考图的 `/images/generations`。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `video_base_url` 和 `video_api_key`，缺省时沿用公共网关。
 
 每个键也可以用环境变量 `WORLDMAX_<键名大写>` 覆盖。
 

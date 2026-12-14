@@ -11,7 +11,7 @@ coder_model: "deepseek-flash"           # the world-coding agent (copilot CLI)
 image_model: "doubao-seedream-5.0-pro"  # canon library + per-shot reference
 video_model: "MiniMax-H3"                # clip rendering (api backend); H3-Max rejects a reference video
 video_reference: "reference"            # reference: proxy video carries motion; keyframes: first/last only
-video_resolution: "768P"                 # MiniMax-H3 accepts 480P / 768P / 2K
+video_resolution: "768P"                 # optional; omit to use the gateway default
 
 # The default "api" backend sends the proxy clip and reference images to the gateway.
 # Set "local" to run an optional MiniMax-H3 Ref2VA checkpoint on your own GPU.
