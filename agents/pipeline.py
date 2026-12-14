@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import signal
 import sys
 import time
@@ -161,6 +162,10 @@ def resolve_params(stored: dict | None, given: dict | None) -> dict:
     params = dict(DEFAULTS)
     params.update({k: v for k, v in (stored or {}).items() if k in DEFAULTS})
     params.update({k: v for k, v in (given or {}).items() if k in DEFAULTS and v is not None})
+    if given and given.get("all_shots"):
+        params["shots_limit"] = None
+    if params["shots_limit"] is not None and params["shots_limit"] < 1:
+        raise ValueError("--shots-limit must be at least 1")
     if params["plots"] < 3:
         raise ValueError("--plots must be at least 3 (setup, turn, resolution)")
     if params["shots"] < params["plots"]:
@@ -309,6 +314,9 @@ def _stages(job: Job, settings: Settings, report) -> Path:
         job, shot_list, partial=p["shots_limit"] is not None, report=report))
     _summary(job, report)
     report(f"[pipeline] done: {final}")
+    if p["shots_limit"] is not None and p["shots_limit"] < len(shot_list.shots):
+        report(f"[pipeline] trial complete ({p['shots_limit']}/{len(shot_list.shots)} shots). "
+               f"Finish the film: ./worldmax --job {shlex.quote(str(job.root))} --all-shots")
     return final
 
 
@@ -327,9 +335,10 @@ def main(argv=None) -> None:
                         help=f"target number of shots (default {DEFAULTS['shots']})")
     parser.add_argument("--shot-seconds", dest="shot_seconds", type=int, choices=(5, 10, 15),
                         help="length of one shot in seconds: 5, 10 (default) or 15")
-    parser.add_argument("--shots-limit", type=int, metavar="N",
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--shots-limit", type=int, metavar="N",
                         help="only stage, render and join the first N shots (a cheap trial run)")
-    parser.add_argument("--all-shots", action="store_true", help="clear a stored --shots-limit")
+    scope.add_argument("--all-shots", action="store_true", help="clear a stored --shots-limit")
     parser.add_argument("--genre")
     parser.add_argument("--style", dest="style")
     parser.add_argument("--keywords", help="comma-separated keywords for the script writer")
@@ -357,7 +366,8 @@ def main(argv=None) -> None:
         parser.error("--revise-world / --regenerate-asset cannot be combined with --from")
 
     given = {
-        "plots": args.plots, "shots": args.shots, "shots_limit": args.shots_limit, "genre": args.genre,
+        "plots": args.plots, "shots": args.shots, "genre": args.genre,
+        "shots_limit": args.shots_limit, "all_shots": args.all_shots,
         "style": args.style, "extra": args.extra, "protagonist": args.protagonist,
         "video_backend": args.video_backend, "shot_seconds": args.shot_seconds,
         "keywords": [k.strip() for k in args.keywords.replace("，", ",").split(",") if k.strip()]
@@ -380,8 +390,6 @@ def main(argv=None) -> None:
             job = create(args.idea, title=args.title, params=resolved, outputs=args.outputs)
             print(json.dumps({"job": str(job.root)}, ensure_ascii=False))
             return
-        if job is not None and args.all_shots:
-            job.update_params({**job.params, "shots_limit": None})
         run(args.idea, job=job, from_stage=args.from_stage, params=given, title=args.title,
             outputs=args.outputs, revise_world=args.revise_world,
             regenerate_asset=args.regenerate_asset, allow_stale=args.allow_stale)

@@ -241,8 +241,22 @@ def test_shot_limit_and_completion(outputs: Path, settings: Settings) -> Job:
     assert job.params["shots_limit"] == 2
     print("shots-limit: film joined from 2 clips")
 
-    job.update_params({**job.params, "shots_limit": None})
-    final = pipeline.run(job=job, settings=settings, report=lambda line: None)
+    args = ["--job", str(job.root)]
+    for flags, expected in (([], 2), (["--all-shots"], None)):
+        with redirect_stdout(io.StringIO()) as buf:
+            pipeline.main([*args, *flags, "--dry-run"])
+        assert json.loads(buf.getvalue())["params"]["shots_limit"] == expected
+        assert job.params["shots_limit"] == 2
+    with patch.object(pipeline, "preflight", return_value=["missing dependency"]):
+        try:
+            pipeline.run(job=job, settings=settings, params={"all_shots": True})
+        except RuntimeError:
+            assert job.params["shots_limit"] == 2
+        else:
+            raise AssertionError("preflight should stop the run")
+    with redirect_stdout(io.StringIO()):
+        pipeline.main([*args, "--all-shots"])
+    assert job.params["shots_limit"] is None
     check_video(final, frames=FRAMES * 3)
     print("shots-limit cleared: film completed with the third shot")
     return job

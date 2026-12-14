@@ -59,8 +59,11 @@ cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
 # 生成前 1 个镜头。上游剧本、分镜、建世界和资产库也会运行，并可能产生费用
 ./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1
 
-# 断点续跑，沿用任务目录中的参数
+# 如果试跑中断，继续第一镜，保留原来的限制
 ./worldmax --job 'outputs/你的任务目录'
+
+# 第一镜满意后，解除限制，复用已完成的第一镜并补齐剩余镜头
+./worldmax --job 'outputs/你的任务目录' --all-shots
 
 # 打开本机网页工作台
 ./worldmax web
@@ -78,7 +81,8 @@ cp -n configs/worldmax.example.yaml configs/worldmax.local.yaml
 | `--plots N` | 8 | 情节节点数（至少 3；≥5 时强制覆盖五个叙事阶段） |
 | `--shots N` | 16 | 目标镜头数 |
 | `--shot-seconds` | 10 | 镜头时长选 5、10 或 15 秒 |
-| `--shots-limit N` | — | 只做前 N 个镜头并拼接 |
+| `--shots-limit N` | — | 只做前 N 个镜头并拼接，限制会保存在任务中 |
+| `--all-shots` | — | 清除试跑限制并补齐整片。加 `--dry-run` 可预览参数，不修改任务 |
 | `--genre` | modern_urban | sci_fi、suspense_thriller、fantasy、martial_arts_xianxia、post_apocalyptic、military_realism、military_action、romance、comedy |
 | `--style` | cinematic_realism | 3d_animation、2d_anime、chinese_ink、cyberpunk、retro_film、dark_fantasy、minimalist_illustration |
 | `--from STAGE` | — | script / storyboard / world / assets / shots / references / video / final。旧结果移到任务的 `archive/` |
