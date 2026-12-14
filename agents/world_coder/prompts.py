@@ -52,7 +52,21 @@ export function build(ctx) {          // ctx = { THREE, scene, renderer, camera,
 }
 ```
 
-`ctx.world` maps each registered **name** to its handle. `window.reconstruction`:
+`ctx.world` maps each registered **name** to its handle. The generated
+`./shots/index.js` exports `shotModules`. It is empty while building the world.
+Implement this dispatch in `case/main.js` even when there are no shots yet:
+
+```js
+// Once after building the world handles:
+for (const { module } of shotModules) module.build(ctx);
+
+// Inside seek(t), after reset and updates, before rendering:
+for (const { window: [t0, t1], module } of shotModules) {
+  if (t0 <= t && t < t1) module.apply(ctx, t, t - t0);
+}
+```
+
+`window.reconstruction`:
 
 - `seek(t)` — film time. Reset the world to neutral (every location visible in
   its own region with state and time of day null; every character and prop hidden

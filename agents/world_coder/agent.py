@@ -23,12 +23,13 @@ import os
 import shutil
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Callable
 
 from core import ffmpeg
 from core.config import ROOT, Settings, shot_timing
 from core.jsonutil import read_json, write_json, write_text
-from core.render import render, render_stills
+from core.render import open_world, render, render_stills
 
 from . import contract, session
 from .prompts import repair_brief, shot_brief, world_brief
@@ -41,8 +42,9 @@ RENDER_PY = '''"""Render this directory: python render.py preview | video | stil
 import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from core.render import render, render_stills
+from core.render import open_world, render, render_stills
 
 mode = sys.argv[1] if len(sys.argv) > 1 else "preview"
 if mode == "still":
@@ -226,12 +228,43 @@ def _world_frames(world: Path) -> list[Path]:
     return ([preview] + frames) if preview.is_file() else frames
 
 
+def _verify_shot_dispatch(world: Path) -> None:
+    """An empty index can hide a broken runtime. Exercise a real, nonzero shot window."""
+    seconds = read_json(world / "settings.json")["requestedSeconds"]
+    start, end = contract.shot_window(1, seconds)
+    with TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        for folder in ("case", "vendor"):
+            shutil.copytree(world / folder, root / folder)
+        shots = root / "case" / "shots"
+        write_text(shots / "index.js", contract.shots_index_js([1], seconds))
+        write_text(shots / "shot_001" / "main.js", """
+            window.probeBuilds = 0;
+            window.probeCalls = [];
+            export function build(ctx) { window.probeBuilds++; }
+            export function apply(ctx, t, local) { window.probeCalls.push([t, local]); }
+        """)
+        with open_world(root) as stage:
+            builds, calls = stage.page.evaluate("""async ([start, end]) => {
+                window.probeCalls.length = 0;
+                for (const t of [0, start, start + 0.5, end])
+                    await window.reconstruction.seek(t);
+                return [window.probeBuilds, window.probeCalls];
+            }""", [start, end])
+        if builds != 1 or calls != [[start, 0], [start + 0.5, 0.5]]:
+            raise ValueError(
+                "case/main.js must call row.module.build(ctx) once and row.module.apply(ctx, t, t - t0) "
+                "inside row.window = [t0, t1) only. "
+                f"Probe observed {builds} builds and calls {calls!r}.")
+
+
 def _verify_world(world: Path, chain, entries: list[dict], states: dict) -> list[str]:
     problems = contract.check_files(world, entries) + contract.check_manifest(world, chain, states)
     if contract.check_files(world, entries):
         return problems  # nothing to render yet
     try:
         render(world, "preview")
+        _verify_shot_dispatch(world)
     except Exception as exc:  # the page's own error is the useful message
         problems.append(f"film-mode render failed: {exc}")
         return problems
