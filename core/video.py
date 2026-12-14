@@ -305,34 +305,6 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
                       timeout=httpx.Timeout(180.0, connect=60.0),
                       transport=httpx.HTTPTransport(retries=4), trust_env=False) as client:
         motion = settings.video_reference != "keyframes"
-        payload = {
-            "model": settings.video_model,
-            "prompt": prompt.strip(),
-            "duration": max(1, int(round(timing.duration))),
-            "aspect_ratio": "16:9",
-            "async": True,
-        }
-        if settings.video_resolution:
-            payload["resolution"] = settings.video_resolution
-        if motion:
-            # MiniMax-H3 accepts a reference video together with a list of reference
-            # images (up to nine), which is exactly the three-channel input: the proxy
-            # clip carries motion, the images carry appearance, the prompt carries
-            # semantics. Media travel as URLs — the proxy and every sheet are uploaded
-            # first, which is also what keeps the request under the gateway's body limit.
-            # The order is exactly the order the prompt numbers its pictures: the
-            # anchor first (when the scheduler supplied one), then the shot's own first
-            # frame, then the appearance sheets. Any other order makes the prompt name
-            # one picture while the model looks at another.
-            images = ([anchor] if anchor is not None else []) + [Path(reference)] \
-                + [Path(p) for p in (identity or [])]
-            payload["images"] = [_upload(client, path, "image/png") for path in images]
-            payload["video"] = [_upload(client, Path(proxy))]
-        else:
-            payload["image"] = _upload(client, Path(reference), "image/png")
-            tail = Path(reference).with_name("reference_last.png")
-            if tail.is_file():
-                payload["image_tail"] = _upload(client, tail, "image/png")
         # Creating a task is what gets billed. Its id is written beside the output
         # *before* anything else can fail, so a crash, a poll timeout or an outer
         # retry resumes that task instead of paying for a second render.
@@ -344,7 +316,36 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
         elif task_id:
             logging.info("resuming billed video task %s (no new create call)", task_id)
             url = _poll(client, task_id, settings)
+            _write_task(task_file, task_id, settings.video_model, output, url=url)
         else:
+            payload = {
+                "model": settings.video_model,
+                "prompt": prompt.strip(),
+                "duration": max(1, int(round(timing.duration))),
+                "aspect_ratio": "16:9",
+                "async": True,
+            }
+            if settings.video_resolution:
+                payload["resolution"] = settings.video_resolution
+            if motion:
+                # MiniMax-H3 accepts a reference video together with a list of reference
+                # images (up to nine), which is exactly the three-channel input: the proxy
+                # clip carries motion, the images carry appearance, the prompt carries
+                # semantics. Media travel as URLs — the proxy and every sheet are uploaded
+                # first, which is also what keeps the request under the gateway's body limit.
+                # The order is exactly the order the prompt numbers its pictures: the
+                # anchor first (when the scheduler supplied one), then the shot's own first
+                # frame, then the appearance sheets. Any other order makes the prompt name
+                # one picture while the model looks at another.
+                images = ([anchor] if anchor is not None else []) + [Path(reference)] \
+                    + [Path(p) for p in (identity or [])]
+                payload["images"] = [_upload(client, path, "image/png") for path in images]
+                payload["video"] = [_upload(client, Path(proxy))]
+            else:
+                payload["image"] = _upload(client, Path(reference), "image/png")
+                tail = Path(reference).with_name("reference_last.png")
+                if tail.is_file():
+                    payload["image_tail"] = _upload(client, tail, "image/png")
             response = client.post("/videos/generations", json=payload)
             if response.status_code >= 400:
                 hint = ""
@@ -383,9 +384,11 @@ def _resume_task(task_file: Path) -> tuple[str | None, str | None]:
         return None, None
     try:
         record = json.loads(task_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None, None
-    return record.get("task_id"), record.get("url")
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"Cannot read {task_file.name}. Refusing to create a duplicate task.") from exc
+    if not isinstance(record, dict) or not record.get("task_id"):
+        raise RuntimeError(f"Missing task ID in {task_file.name}. Check the existing task before retrying.")
+    return record["task_id"], record.get("url")
 
 
 def _write_task(task_file: Path, task_id: str, model: str, output: Path,
