@@ -24,7 +24,7 @@ In API reference mode, both ordered cuts attach the previous clip's last frame. 
 
 Use a Bash shell with [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, [GitHub Copilot CLI](https://github.com/github/copilot-cli), and a [compatible gateway](docs/gateway.md). Node.js and npm are needed for the web workspace. API mode needs no local model weights.
 
-> **Before running** — Copilot CLI writes, executes and reviews scene code. Some sessions use `--allow-all-tools` without interactive approval. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](SECURITY.md).
+> **Before running** — Copilot CLI writes, executes and reviews scene code. Some sessions use `--allow-all-tools` without interactive approval. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](SECURITY.md) or use the [API CLI container](docs/container.md).
 
 ```bash
 uv sync --locked --no-dev

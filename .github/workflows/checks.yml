@@ -37,3 +37,19 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+
+  container:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t worldmax-cli .
+      - name: Check the CLI and browser without credentials
+        run: |
+          docker run --rm --entrypoint copilot worldmax-cli --version
+          docker run --rm --shm-size=1g worldmax-cli "Offline check" --dry-run > check.json
+          python - <<'PY'
+          import json
+          with open("check.json") as result:
+              problems = json.load(result)["problems"]
+          assert len(problems) == 1 and "Missing gateway settings" in problems[0], problems
+          PY

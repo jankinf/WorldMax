@@ -1,0 +1,17 @@
+**
+!agents/
+!agents/**
+!core/
+!core/**
+!vendor/
+!vendor/**
+!LICENSE
+!LICENSES/
+!LICENSES/**
+!THIRD_PARTY_NOTICES.md
+!pyproject.toml
+!uv.lock
+!worldmax
+**/__pycache__/
+**/*.pyc
+**/.env*
