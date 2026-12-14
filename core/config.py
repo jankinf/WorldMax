@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from fractions import Fraction
 from pathlib import Path
 
@@ -92,12 +92,12 @@ class Settings:
     image_options: str = "extended"
     video_model: str = ""
     coder_model: str = ""
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)
 
     # The gateway is the default; local video inference is opt-in.
     video_backend: str = "api"
     video_base_url: str = ""
-    video_api_key: str = ""
+    video_api_key: str = field(default="", repr=False)
     # Gateway backend: "reference" sends the proxy video (motion carried, needs a
     # model that accepts a reference video, e.g. wan3.0-video-prime); "keyframes"
     # sends only the first/last photoreal frames.

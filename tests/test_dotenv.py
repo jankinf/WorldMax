@@ -27,6 +27,8 @@ class DotenvTests(TestCase):
         self.assertEqual(config.api_key, secret)
         self.assertEqual(config.video_api_key, "private")
         self.assertEqual(config.seed, 16)
+        self.assertNotIn("mock", repr(config))
+        self.assertNotIn("private", repr(config))
         self.assertIn("# keep", self.path.read_text())
         os.environ["WORLDMAX_VIDEO_BACKEND"] = "api"
         public = public_settings(self.root)
