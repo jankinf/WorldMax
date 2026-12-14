@@ -345,6 +345,10 @@ def test_last_frame() -> None:
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "32000", "-ac", "1",
             str(clip),
         ], check=True)
+        probe = subprocess.run(
+            [sys.executable, str(ROOT / "agents/world_coder/tools/probe.py"), "video", str(clip)],
+            check=True, capture_output=True, text=True)
+        assert "frames 121 " in probe.stdout
         got = ffmpeg.last_frame(clip, Path(tmp) / "last.png")
         expected = Path(tmp) / "expected.png"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip),
