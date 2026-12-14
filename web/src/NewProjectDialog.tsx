@@ -79,7 +79,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
     if (!ready || busy) return;
     // In script modes the real beat count comes from the script, not the hidden
     // plots slider; keep the create-time parameters mutually legal.
-    const effective = mode === 'idea' ? params : {...params, plots: Math.min(5, params.shots)};
+    const effective = mode === 'idea' ? params : {...params, plots: catalog.limits.plots[0]};
     if (mode === 'idea') {
       onCreate({mode, idea: idea.trim(), title: title.trim(), params: effective});
       return;
@@ -205,7 +205,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
         <div className={mode === 'idea' ? 'slider-grid' : ''}>
           {mode === 'idea' && (
             <Slider label="情节节点" value={params.plots} min={catalog.limits.plots[0]} max={catalog.limits.plots[1]}
-              hint="因果链上的几拍；至少 5 个，覆盖起因→发展→中点→高潮→结局。"
+              hint="选 3 个节点即可试跑。5 个以上需覆盖起因、发展、中点、高潮和结局。"
               onChange={(value) => {
                 const next = {...params, plots: value};
                 if (next.shots < value) next.shots = value;
@@ -213,7 +213,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
                 saveDraft(next);
               }} disabled={busy} />
           )}
-          <Slider label="镜头数" value={params.shots} min={Math.max(catalog.limits.shots[0], mode === 'idea' ? params.plots : 5)}
+          <Slider label="镜头数" value={params.shots} min={Math.max(catalog.limits.shots[0], mode === 'idea' ? params.plots : catalog.limits.plots[0])}
             max={catalog.limits.shots[1]}
             hint={mode === 'idea'
               ? `每个镜头 ${params.shot_seconds} 秒（实际 ${(params.shot_seconds === 5 ? 5.04 : params.shot_seconds === 15 ? 15.13 : 10.08).toFixed(2)} 秒），决定片长。`

@@ -31,7 +31,7 @@
     {"key": "video", "label": "视频生成", "agent": "video_producer", "desc": "MiniMax-H3 逐镜头生成"},
     {"key": "final", "label": "成片", "agent": "video_producer", "desc": "拼接为长视频"}
   ],
-  "limits": {"plots": [5, 20], "shots": [5, 120], "shotSeconds": 10.083333333333334, "idea": 2000},
+  "limits": {"plots": [3, 20], "shots": [3, 120], "shotSeconds": 10.083333333333334, "idea": 2000},
   "plotStages": {
     "setup": "起因/铺垫", "rising": "发展/升级", "midpoint": "中点/转折",
     "climax": "高潮/决战", "resolution": "结局/尾声"

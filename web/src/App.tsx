@@ -6,7 +6,7 @@ import {RebuildDialog, describeStale} from './RebuildDialog';
 import {StageTimeline} from './StageTimeline';
 import {SettingsView} from './SettingsView';
 import {genreLabel, styleLabel} from './params';
-import type {Catalog, Config, EditResult, JobDetail, JobSummary, Params, RebuildPlan, RunEvent} from './types';
+import type {Catalog, Config, EditResult, JobDetail, JobSummary, RebuildPlan, RunEvent} from './types';
 
 type Theme = 'light' | 'dark';
 const THEME_KEY = 'worldmax-theme';
@@ -225,7 +225,7 @@ export default function App() {
                     ? (job.status?.detail || '生成中')
                     : job.status?.state === 'failed' ? '失败 · 可续跑'
                     : job.status?.state === 'interrupted' ? '已中断 · 可续跑'
-                    : job.error ? '出错' : done === 8 ? '完成' : '未完成'}</small>
+                    : job.error ? '出错' : done === 8 ? (job.params.shots_limit ? '试跑完成' : '完成') : '未完成'}</small>
                   <span className="project-bar"><i style={{width: `${Math.round((done / 8) * 100)}%`}} /></span>
                 </button>
                 <button type="button" className="project-remove" onClick={() => setDeleteTarget(job)} title="删除项目"><Trash2 size={13} /></button>
@@ -258,7 +258,7 @@ export default function App() {
             {current?.running ? (
               <button type="button" className="danger-button" onClick={() => void stop()}><Square size={14} /> 停止</button>
             ) : current ? (
-              <RunMenu job={current} detail={detail} disabled={!current} onRun={(flags, from) => {
+              <RunMenu job={current} disabled={!current} onRun={(flags, from) => {
                 if (from) requestRebuild({from});
                 else if (Object.keys(current.stale || {}).length) requestRebuild({all_stale: true});
                 else void run(current, flags);
@@ -354,15 +354,14 @@ export default function App() {
   );
 }
 
-function RunMenu({job, detail, disabled, onRun}: {
+function RunMenu({job, disabled, onRun}: {
   job: JobSummary;
-  detail: JobDetail | null;
   disabled: boolean;
   onRun: (flags: string[], from?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const pending = ALL_STAGES.filter((key) => !job.stages[key]?.finished || job.stages[key]?.error);
-  const overrides = (detail?.meta.params || {}) as Partial<Params>;
+  const overrides = job.params;
   const half = Math.max(1, Math.floor(Number(overrides.shots || 6) / 2));
   const stageLabels: Record<string, string> = {
     screenplay: '剧本（会覆盖当前剧本）', world: '世界', storyboard: '分镜', assets: '资产库',
@@ -371,7 +370,7 @@ function RunMenu({job, detail, disabled, onRun}: {
   return (
     <div className="run-menu">
       <button type="button" className="primary-button" disabled={disabled} onClick={() => onRun([], undefined)}>
-        <Play size={14} /> {pending.length ? '继续生成' : '重新拼接'}
+        <Play size={14} /> {overrides.shots_limit ? (pending.length ? '继续试跑' : '重新拼接试片') : (pending.length ? '继续生成' : '重新拼接')}
       </button>
       <button type="button" className="icon-button" onClick={() => setOpen((value) => !value)} aria-label="更多运行方式">
         <ChevronDown size={16} />
@@ -381,7 +380,7 @@ function RunMenu({job, detail, disabled, onRun}: {
           <p>参数保存在项目里，继续生成会沿用它们。</p>
           {overrides.shots_limit ? (
             <button type="button" onClick={() => { setOpen(false); onRun(['--all-shots']); }}>
-              跑完整片（当前是试跑前 {overrides.shots_limit} 个镜头）
+              补齐整片（当前试跑前 {overrides.shots_limit} 个镜头）
             </button>
           ) : (
             <button type="button" onClick={() => { setOpen(false); onRun(['--shots-limit', String(half)]); }}>
