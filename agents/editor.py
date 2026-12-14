@@ -23,7 +23,7 @@ from agents.script_writer.plot_models import PlotChain
 from agents.script_writer.screenplay_models import Screenplay, validate_scenes
 from agents.storyboard.models import validate as validate_storyboard
 from agents.world_coder import contract
-from core.job import Job
+from core.job import Job, JobBusyError
 from core.jsonutil import read_json, write_json, write_text
 
 ACTIONS = (
@@ -47,13 +47,6 @@ class EditorError(RuntimeError):
 
 def _stderr(line: str) -> None:
     print(line, file=sys.stderr)
-
-
-def _job(path: str, *, allow_running: bool = False) -> Job:
-    job = Job.open(path)
-    if not allow_running and job.running_pid:
-        raise EditorError("this job is running; stop it before editing", "conflict")
-    return job
 
 
 def _update_params(job: Job, plots: int | None = None, shots: int | None = None) -> None:
@@ -428,8 +421,15 @@ def main(argv=None) -> None:
         else:
             if not args.job:
                 raise EditorError("--job is required for this action", "conflict")
-            job = _job(str(args.job), allow_running=args.action == "plan_rebuild")
-            result = handlers[args.action](job, payload)
+            job = Job.open(args.job)
+            if args.action == "plan_rebuild":
+                result = plan_rebuild(job, payload)
+            else:
+                try:
+                    with job.exclusive():
+                        result = handlers[args.action](job, payload)
+                except JobBusyError as exc:
+                    raise EditorError(str(exc), "conflict") from exc
     except EditorError as exc:
         print(json.dumps({"ok": False, "kind": exc.kind, "error": str(exc)}, ensure_ascii=False))
         sys.exit(2 if exc.kind == "validation" else 1)

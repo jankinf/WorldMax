@@ -191,12 +191,18 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         settings: Settings | None = None, params: dict | None = None, title: str = "",
         outputs: Path | None = None, report=print, revise_world: Path | None = None,
         regenerate_asset: bool = False, allow_stale: bool = False) -> Path:
-    settings, resolved = _resolve_run(settings or Settings.load(), job.params if job else None, params)
+    settings = settings or Settings.load()
     edit_mode = bool(revise_world) or regenerate_asset
-    problems = (preflight(settings, mode="world" if revise_world else "image")
-                if edit_mode else preflight(settings))
-    if problems:
-        raise RuntimeError("WorldMax cannot start:\n  " + "\n  ".join(problems))
+
+    def prepare(stored):
+        effective, resolved = _resolve_run(settings, stored, params)
+        problems = (preflight(effective, mode="world" if revise_world else "image")
+                    if edit_mode else preflight(effective))
+        if problems:
+            raise RuntimeError("WorldMax cannot start:\n  " + "\n  ".join(problems))
+        return effective, resolved
+
+    new_job = job is None
     if job is None:
         if idea is None:
             raise ValueError("supply an idea or an existing job")
@@ -204,21 +210,33 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
             raise ValueError("--from only applies to an existing job (--job DIR)")
         if edit_mode:
             raise ValueError("--revise-world / --regenerate-asset need --job DIR")
+        effective, resolved = prepare(None)
         job = create(idea, title=title, params=resolved, outputs=outputs)
         report(f"[pipeline] new job: {job}")
-    else:
-        report(f"[pipeline] resuming: {job}")
-        job.update_params(resolved)
-        if from_stage:
-            moved = job.archive(from_stage)
-            report(f"[pipeline] redoing from {from_stage}; previous results moved to {moved}"
-                   if moved else f"[pipeline] redoing from {from_stage}; nothing to move")
-    if not edit_mode and job.stale and not allow_stale:
-        stages = "、".join(sorted(job.stale))
-        raise ValueError(
-            f"this job has edits that were not rebuilt yet ({stages}); "
-            f"run a rebuild from the web, or pass --allow-stale to ignore them")
-    job.lock()
+    with job.exclusive():
+        if not new_job:
+            report(f"[pipeline] resuming: {job}")
+            effective, resolved = prepare(job.params)
+            stale = set(job.stale)
+            if from_stage:
+                stale.difference_update(STAGES[STAGES.index(from_stage):])
+                if from_stage == "script":
+                    stale.discard("screenplay")
+            if not edit_mode and stale and not allow_stale:
+                stages = "、".join(sorted(stale))
+                raise ValueError(
+                    f"this job has edits that were not rebuilt yet ({stages}); "
+                    f"run a rebuild from the web, or pass --allow-stale to ignore them")
+            if from_stage:
+                moved = job.archive(from_stage)
+                report(f"[pipeline] redoing from {from_stage}; previous results moved to {moved}"
+                       if moved else f"[pipeline] redoing from {from_stage}; nothing to move")
+            job.update_params(resolved)
+        return _execute(job, effective, report, revise_world, regenerate_asset)
+
+
+def _execute(job: Job, settings: Settings, report, revise_world: Path | None,
+             regenerate_asset: bool) -> Path:
     job.set_status("running", stage="world" if revise_world else ("assets" if regenerate_asset
                    else job.status.get("stage", "")))
     history = (job.root / "run.log").open("a", encoding="utf-8")
@@ -269,7 +287,6 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
     finally:
         signal.signal(signal.SIGTERM, previous_term)
         history.close()
-        job.unlock()
 
 
 def _stages(job: Job, settings: Settings, report) -> Path:

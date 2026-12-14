@@ -21,9 +21,12 @@ from __future__ import annotations
 import os
 import shutil
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
+
+from filelock import FileLock, Timeout
 
 from .config import ROOT
 from .jsonutil import read_json, slug, write_json
@@ -50,6 +53,10 @@ ARTIFACTS = {
               "shots/*/video.proxy_last.png"],
     "final": ["final"],
 }
+
+
+class JobBusyError(RuntimeError):
+    """Another process is writing this job."""
 
 
 @dataclass
@@ -256,12 +263,23 @@ class Job:
     def lock_path(self) -> Path:
         return self.root / "run.lock"
 
-    def lock(self) -> None:
-        """Mark the job as being run by this process, so the web UI can show it live."""
-        write_json(self.lock_path, {"pid": os.getpid(), "started": time.strftime("%Y-%m-%dT%H:%M:%S")})
-
-    def unlock(self) -> None:
-        self.lock_path.unlink(missing_ok=True)
+    @contextmanager
+    def exclusive(self):
+        """Lock the job across processes. The PID file only reports activity to the UI."""
+        # Keep the lock inode separate: write_json atomically replaces the PID file.
+        guard = FileLock(self.root / ".run.guard", timeout=0)
+        try:
+            guard.acquire()
+        except Timeout as exc:
+            raise JobBusyError(f"job is already running or being edited: {self.root}") from exc
+        try:
+            write_json(self.lock_path, {"pid": os.getpid(), "started": time.strftime("%Y-%m-%dT%H:%M:%S")})
+            try:
+                yield
+            finally:
+                self.lock_path.unlink(missing_ok=True)
+        finally:
+            guard.release()
 
     @property
     def running_pid(self) -> int | None:
@@ -387,4 +405,4 @@ def _drop_stale(meta: dict, key: str) -> None:
         meta.pop("stale", None)
 
 
-__all__ = ["ARTIFACTS", "Job", "MEDIA_FILES", "STAGES"]
+__all__ = ["ARTIFACTS", "Job", "MEDIA_FILES", "STAGES", "JobBusyError"]
