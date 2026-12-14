@@ -1,11 +1,11 @@
 # WorldMax Web
 
 本地 web 工作台：新建项目、选参数、看流水线进度、逐页查看产物、下载成片。
-所有决策都在 Python 流水线里，web 只负责创建项目、启动 `agents.pipeline` 并读取它写出的文件。生成任务需要按[快速开始](../README.md#快速开始)配置 Python 和网关 Key，视频默认走网关 API。
+所有决策都在 Python 流水线里，web 只负责创建项目、启动 `agents.pipeline` 并读取它写出的文件。生成任务需要按[快速开始](../README.zh-CN.md#快速开始)配置 Python 和网关 Key，视频默认走网关 API。
 
 ```bash
 # 一次性：给服务器装上依赖并构建前端
-cd web && npm install && npm run build && cd ..
+cd web && npm ci && npm run build && cd ..
 
 # 启动（默认 http://127.0.0.1:4174）
 node web/server.mjs

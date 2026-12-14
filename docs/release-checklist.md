@@ -13,7 +13,7 @@
 - [x] 通过环境变量或本地配置指定网关、模型和生成分辨率。
 - [x] 限制 Copilot 子进程继承的环境变量，说明自动执行权限。
 - [x] Web 支持三节点试跑，进度和重建顺序使用同一份阶段配置。
-- [x] 配置 GitHub Actions，检查命令见 [README](../README.md#开发检查)。
+- [x] 配置 GitHub Actions，检查命令见 [README](../README.zh-CN.md#开发检查)。
 
 ## 首次公开前
 

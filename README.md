@@ -1,49 +1,30 @@
 # WorldMax
 
-一个生成长视频的多智能体框架。内核是 Code Video Model：整部片子由一个 coding agent 维护的**同一个三维世界**承载。每个镜头都在这个世界里取景，渲染出 proxy 视频，默认交给网关上的 MiniMax-H3，以参考视频和图片生成成片。ViMax 那一侧提供了剧本生成、参考图资产管理和断点续跑的流水线。
+**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Gateway requirements](docs/gateway.md) · [Troubleshooting](#troubleshooting)
 
-## 为什么这样设计
+WorldMax turns a story into a multi-shot film set in a shared Three.js world. A coding agent stages each shot in that world. A browser renders a rough animation called a *proxy* to guide motion and framing. Reference images guide appearance, and a video model renders the clips.
 
-| 传统长视频 Agent 的问题 | WorldMax 的做法 |
-|---|---|
-| 片段各自生成，世界演进不连续 | 全片只有一个世界、一条时间轴；镜头 N 在镜头 N-1 之后的世界副本里编排，已有文件被冻结 |
-| 运动、机位、空间关系靠视频模型猜 | 在世界里算准，写进 proxy；视频模型只负责画质 |
-| 参考图和画面布局对不上 | 场景图、道具图从世界里拍出来再转成真实质感，和 proxy 的几何完全一致 |
-| 分镜写出来的画面世界里拍不了 | 先按剧本出分镜，世界根据分镜实现所需的场景、道具和状态，镜头编排时再校验和渲染 |
+## How shots connect
 
-## 流程与 Agent
+The [scheduler](agents/video_producer/schedule.py) samples the last second of one shot and the first second of the next, five times each. It compares visible entities using a weighted intersection over union. A character carries more weight than a background location, and larger subjects carry more weight than smaller ones.
 
-```
-创意
- ├─ ① script_writer      情节链（全局角色/场景/道具表、因果链、伏笔）→ 剧本（台词与动作）
- ├─ ② storyboard         把剧本拆成镜头，每镜可选 5、10 或 15 秒
- ├─ ③ world_coder        按剧本和分镜建世界，world.json 记录点位、机位、范围和状态
- │                        → 流水线验证文件、schema、渲染和 setView，失败时交回 coder 修复
- ├─ ④ reference_assets   资产库：场景（常态 + 每种时段/状态）和道具从世界里拍，再重绘为真实质感；
- │                        角色画定妆照和特写
- ├─ ③ world_coder        逐镜头编排：在冻结的世界副本里写镜头程序，接上一镜的真实末帧 → proxy.mp4
- │                        改动世界文件会被还原并要求重做；新增模块通过 patch 合回世界
- ├─ ④ reference_assets   每镜参考帧：proxy 首帧（构图）+ 本镜用到的场景/角色/道具参考图 → reference.png
- └─ ⑤ video_producer     MiniMax-H3 R2V 生成每段 clip → 拼接 final.mp4
+```mermaid
+flowchart TD
+    A[Visible entities across a cut] --> B{Overlap score}
+    B -->|≤ 0.20| C[Parallel · independent shot]
+    B -->|Between 0.20 and 0.60| D[Anchor · match appearance]
+    B -->|≥ 0.60| E[Serial · continue the action]
+    D --> F[Wait for the previous clip]
+    E --> F
 ```
 
-| Agent | 目录 | 产物 |
-|---|---|---|
-| 写剧本 | `agents/script_writer/` | `script/plot_chain.json`、`screenplay.json`、`screenplay.txt` |
-| 全局 coding agent | `agents/world_coder/` | `world/`（世界 + `world.json`），`shots/shot_NNN/proxy.mp4`；按 `skills/blockout/SKILL.md` 只做粗糙白模 |
-| 分镜脚本 | `agents/storyboard/` | `storyboard/shots.json` |
-| 参考图资产管理 | `agents/reference_assets/` | `assets/library.json` 及各图，`shots/shot_NNN/reference.png` |
-| 视频生成 | `agents/video_producer/` | `shots/shot_NNN/video.mp4`，`final/final.mp4` |
+In API reference mode, both ordered cuts attach the previous clip's last frame. The prompt tells the model whether to match appearance or continue the action. If measurements fail, WorldMax waits for the previous clip and uses the weaker appearance instruction. Keyframe mode omits this extra attachment. Independent shots can render concurrently on the API backend.
 
-各 agent 之间不互相 import，只通过运行目录里的文件交接，由 `agents/pipeline.py` 串起来。公共基础设施放在 `core/`：配置、文本/图像/视频客户端、渲染器、ffmpeg、运行目录。
+## Quick start
 
-## 快速开始
+Use a Bash shell with [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, [GitHub Copilot CLI](https://github.com/github/copilot-cli), and a [compatible gateway](docs/gateway.md). Node.js and npm are needed for the web workspace. API mode needs no local model weights.
 
-默认通过网关生成，需要网关 API Key、[uv](https://docs.astral.sh/uv/) 和 Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和 [GitHub Copilot CLI](https://github.com/github/copilot-cli)。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
-
-> **运行权限**  GitHub Copilot CLI 会编写并运行 Three.js 世界和镜头代码，还会根据检查结果修改文件。构建与代码审查使用 `--allow-all-tools` 自动执行工具。任务目录不提供系统级隔离。请在独立开发环境中使用可信剧本和素材，并只给网关密钥授予所需权限。工作台默认仅监听本机，请勿直接暴露到公网。
-
-在仓库根目录创建虚拟环境并安装依赖。
+> **Before running** — Copilot CLI writes, executes and reviews scene code. Some sessions use `--allow-all-tools` without interactive approval. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](SECURITY.md).
 
 ```bash
 uv sync --locked --no-dev
@@ -53,132 +34,57 @@ cp -n .env.example .env
 chmod 600 .env
 ```
 
-在项目根目录的 `.env` 填写前六项，包括网关地址、密钥和四个模型 ID。也可以在工作台的「设置」中填写。系统环境变量优先，模板不包含任何服务商地址或密钥。自检不请求网关。正式运行会把提示词、参考图和 proxy 视频发送给相应服务。
+**Upgrading from YAML?** Replace the last two commands with `python -m core.settings_io migrate`. This reads the old local YAML once, preserves it and refuses to overwrite an existing `.env`.
+
+Fill the first six entries in [the template](.env.example) **in your local `.env`**. Set the gateway base URL including the version prefix, API key, and the text, coding, image and video model IDs. The CLI and web editor share the same Python dotenv reader. Nonempty process variables take precedence. The file is read as data with interpolation disabled.
 
 ```bash
-# 先做环境自检，不创建任务
-./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
+# Check the environment without contacting the gateway.
+./worldmax "A gardener revives a wilting seedling" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
 
-# 生成前 1 个镜头。上游剧本、分镜、建世界和资产库也会运行，并可能产生费用
-./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1
-
-# 如果试跑中断，继续第一镜，保留原来的限制
-./worldmax --job 'outputs/你的任务目录'
-
-# 第一镜满意后，解除限制，复用已完成的第一镜并补齐剩余镜头
-./worldmax --job 'outputs/你的任务目录' --all-shots
-
-# 打开本机网页工作台
-./worldmax web
+# Start the first shot. The upstream story, world and asset stages also run.
+./worldmax "A gardener revives a wilting seedling" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1
 ```
 
-网页端还支持：
+Use the job directory printed by the pipeline in place of `outputs/JOB`.
 
-- **剧本导入**：新建项目时粘贴纯文本剧本，WorldMax 只从中提取角色/场景/道具表、节拍和对齐后的场次，不重新创作剧情；也可以导入含 `plotChain` 与 `screenplay` 的结构化 JSON（网页里可下载模板）。导入后先做分镜，再根据分镜建世界。
-- **逐项编辑**：情节链、剧本、分镜、资产图（上传替换 / 按描述重画 / 改描述）都可以在网页里修改；世界可以用自然语言让 coding agent 修改。
-- **范围重建**：保存只写文件，并在 `job.json` 里标记待重建的 stage；用户在「查看并重建」里确认后，才归档并重做受影响的部分。有未重建修改时普通运行会被拒绝（CLI 可用 `--allow-stale` 显式忽略）。
-- **命令行入口**：`--revise-world FILE` 只修改并验证世界；`--regenerate-asset` 处理 `assets/regenerate_request.json` 里的一张资产图，两种模式都复用流水线的锁与日志。
+| Goal | Command |
+|---|---|
+| Continue an interrupted trial with the saved limit | `./worldmax --job outputs/JOB` |
+| Preview the full run without changing the job | `./worldmax --job outputs/JOB --all-shots --dry-run` |
+| Keep completed clips and finish the film | `./worldmax --job outputs/JOB --all-shots` |
+| Archive and rebuild from the storyboard | `./worldmax --job outputs/JOB --from storyboard` |
 
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `--plots N` | 8 | 情节节点数（至少 3；≥5 时强制覆盖五个叙事阶段） |
-| `--shots N` | 16 | 目标镜头数 |
-| `--shot-seconds` | 10 | 镜头时长选 5、10 或 15 秒 |
-| `--shots-limit N` | — | 只做前 N 个镜头并拼接，限制会保存在任务中 |
-| `--all-shots` | — | 清除试跑限制并补齐整片。加 `--dry-run` 可预览参数，不修改任务 |
-| `--genre` | modern_urban | sci_fi、suspense_thriller、fantasy、martial_arts_xianxia、post_apocalyptic、military_realism、military_action、romance、comedy |
-| `--style` | cinematic_realism | 3d_animation、2d_anime、chinese_ink、cyberpunk、retro_film、dark_fantasy、minimalist_illustration |
-| `--from STAGE` | — | script / storyboard / world / assets / shots / references / video / final。旧结果移到任务的 `archive/` |
-| `--revise-world FILE` | — | 只对已有世界应用 FILE 里的自然语言修改并验证，不继续跑下游 |
-| `--regenerate-asset` | — | 重画 `assets/regenerate_request.json` 指定的资产图，不继续跑下游 |
-| `--allow-stale` | — | 有待重建的网页编辑时仍强制运行（默认拒绝，避免沿用旧下游） |
-| `--video-backend` | api | `api` 使用网关，`local` 使用本地 H3 checkpoint |
+The pipeline writes the stage ledger to `job.json`, individual clips under `shots/`, and the assembled film to `final/final.mp4` inside the job directory.
 
-渲染合约为 960×544、24 fps。5、10、15 秒的镜头分别对应 121、242、363 帧。网关默认使用 `WORLDMAX_VIDEO_REFERENCE=reference`，同时提交 proxy 视频和参考图。改用 `keyframes` 时仅发送首尾帧，结果标记为 `degraded`。
+## Web workspace
 
-## 自动执行与失败恢复
+Run `./worldmax web` and open [localhost](http://127.0.0.1:4174). The current UI is in Chinese. Start with an idea, paste a screenplay, or import structured JSON. You can edit the story, storyboard and assets, then review which stages need rebuilding. The settings panel writes to the local `.env`. Blank key fields preserve stored secrets.
 
-一条命令可以从创意跑到成片。任务中断后，用 `--job` 指定原任务目录继续。
+![WorldMax project form with story input, visual styles and shot controls](docs/images/workspace.png)
 
-- **阶段账本**：每个阶段在 `job.json` 的 `status` 与 `stages` 里记录开始时间、完成时间或错误；
-  网页据此显示进度与失败原因，并给出「从这里继续」。
-- **失败即停、可续跑**：某个阶段失败时流水线停下并记录是哪个阶段、什么错误，
-  已完成阶段与阶段内已完成的工作（世界修复轮、单个镜头、单段视频）全部保留；
-  `--job` 重跑时只做未完成的部分。
-- **开跑前自检**会检查 FFmpeg、Playwright Chromium、`copilot` CLI 和网关 Key。选择本地视频后端时还会检查 checkpoint、PyTorch 和 Diffusers。
-- **阶段内重试**：世界和每个镜头被验证拒绝时，会自动带问题清单再交给 coding agent 修（`WORLDMAX_CODER_REPAIRS`）；
-  已验证的世界、已渲染的镜头、已生成的视频都跳过。
-- **`--dry-run`**：打印解析后的参数与环境检查结果，不创建任务、不花钱。
-- **`--shots-limit N`**：先只做前 N 个镜头并拼成成片，确认方向再补全（已完成的不会重做）。
-- **SIGTERM / Ctrl-C**：记录为 `interrupted`，释放运行锁，下次可以直接续跑。
+## Optional local rendering
 
-## 可选的本地视频后端
-
-`local` 只把视频生成换成本地 MiniMax-H3 Ref2VA 推理，剧本、图像和 coding agent 仍需网关。使用带 NVIDIA GPU 的独立 Python 环境，先按 [CodeVideoModel 安装指南](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation) 安装匹配的 CUDA PyTorch，再执行以下命令。
+Local MiniMax-H3 Ref2VA replaces video inference only. The script, image and coding stages still use the gateway. In a separate activated GPU environment, install CUDA PyTorch per the [upstream instructions](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation).
 
 ```bash
 uv pip install --python "$VIRTUAL_ENV/bin/python" -r pyproject.toml -r requirements-local.txt
 python -m playwright install chromium
 ```
 
-使用上游的 `download_h3.py` 下载 checkpoint，默认目录是 `models/MiniMax-H3-ref2va`。模型权重适用 [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。将 `WORLDMAX_VIDEO_BACKEND` 设为 `local`，或运行时传入 `--video-backend local`。按 GPU 数量配置 `WORLDMAX_TEXT_DEVICE` 和 `WORLDMAX_GENERATION_DEVICE`，使用独立环境时可通过 `WORLDMAX_PYTHON` 指定解释器。
+Download the checkpoint with the upstream downloader under its [model license](THIRD_PARTY_NOTICES.md#minimax-h3-model-weights). Set `WORLDMAX_MODEL_ROOT`, `WORLDMAX_TEXT_DEVICE` and `WORLDMAX_GENERATION_DEVICE` for your machine. Use `--video-backend local` to opt in. The GPU stack is separate from the API lockfile.
 
-## 配置 `.env`
+## Troubleshooting
 
-CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.env`。复制 [.env.example](.env.example) 后填写，勿提交本地文件。不要用 shell 执行它。含空格或 `#` 的值请用单引号包住。系统环境变量优先于文件，空值使用程序内置选项。
-
-| 变量 | 用途 |
+| Symptom | What to check |
 |---|---|
-| `WORLDMAX_BASE_URL`、`WORLDMAX_API_KEY` | 公共网关 API 根地址（含版本路径）和密钥 |
-| `WORLDMAX_TEXT_MODEL`、`WORLDMAX_CODER_MODEL` | 文本生成和 Copilot BYOK 的模型 ID |
-| `WORLDMAX_IMAGE_MODEL`、`WORLDMAX_VIDEO_MODEL` | 参考图及 API 视频模型 ID |
-| `WORLDMAX_VIDEO_BACKEND` | 默认 `api`，本地推理填 `local` |
-| `WORLDMAX_VIDEO_REFERENCE`、`WORLDMAX_VIDEO_RESOLUTION` | 默认 `reference`，可选 `keyframes`。分辨率留空时由服务决定 |
-| `WORLDMAX_CHROMIUM` | 可选，填本机 Chrome 或 Chromium 可执行文件路径 |
-| `WORLDMAX_FFMPEG`、`WORLDMAX_FFPROBE` | 可选，覆盖 PATH 中的工具 |
+| Missing settings | Edit the root `.env`. Check exported variables if a saved change has no effect. |
+| Browser launch failed | Install Chromium in the active environment or set `WORLDMAX_CHROMIUM` to a local Chrome or Chromium executable. |
+| Missing tools | Run `copilot --version`, `ffmpeg -version` and `ffprobe -version` in the same shell. |
+| Preflight passes but a remote call fails | Verify [model access and gateway endpoints](docs/gateway.md). Preflight makes no remote calls. |
+| A resumed job still renders one shot | Use `--all-shots` to clear the saved trial limit. |
+| Job is busy | Check the running CLI or workspace before retrying. Do not remove an active lock. |
 
-旧版用户在复制模板前运行 `uv run --locked python -m core.settings_io migrate`，将本地 `configs/worldmax.local.yaml` 转为 `.env`。迁移保留原文件，若已有 `.env` 则停止。原先的环境变量仍然有效。
+## Development and licensing
 
-网关需要支持文本 `/chat/completions`、Copilot BYOK 使用的 Responses 接口、可接收参考图的 `/images/generations`。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `WORLDMAX_VIDEO_BASE_URL` 和 `WORLDMAX_VIDEO_API_KEY`，缺省时沿用公共网关。
-
-## 运行目录
-
-```
-outputs/<时间>-<标题>/
-  job.json                 各阶段完成情况
-  script/                  plot_chain.json, screenplay.json, screenplay.txt
-  world/                   case/（世界代码）, world.json, views/, logs/, TASK.md, REPAIR.md
-  storyboard/shots.json
-  assets/                  characters/ locations/（含 variants/）props/（含 states/）library.json
-  shots/shot_000/          TASK.md, case/, proxy.mp4, proxy_preview.png, reference.png, video.mp4, manifest.json
-  final/final.mp4, final.png
-  archive/                 --from 移走的旧结果
-```
-
-## 许可证
-
-WorldMax 的原创代码采用 [Apache-2.0](LICENSE)。上游代码的许可与版权声明见 [第三方声明](THIRD_PARTY_NOTICES.md)。
-
-## 来源
-
-- ViMax 提供了情节链模型与校验、剧本分批扩写、题材要点和参考图选择思路。 [ViMax MIT 许可证](LICENSES/ViMax-MIT.txt)
-- CodeVideoModel 提供了 H3 Ref2VA 运行时和 Playwright 渲染器的上游实现，Copilot BYOK 接入也参考了该项目。 [CodeVideoModel Apache-2.0 许可证](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/LICENSE)
-- 随仓库分发的 Three.js 使用 MIT 许可证，文本位于 [vendor/LICENSE.threejs](vendor/LICENSE.threejs)。
-- WorldMax 新增：白模技能（`agents/world_coder/skills/blockout/`，只做方块白模以控制 token）、持久世界与冻结/还原/补丁机制、世界验证与修复轮次、按分镜建世界、从世界拍摄的资产库与状态变体、镜头时间偏移、混合音频的安全拼接、基于 archive 的重做
-
-## 开发检查
-
-在仓库根目录运行。离线测试使用模拟模型，流水线测试需要 PATH 内有 FFmpeg 和 ffprobe。
-
-```bash
-uv sync --locked
-uv run --locked ruff check
-uv run --locked vulture
-uv run --locked python -m unittest discover -s tests -v
-uv run --locked python tests/test_editor.py
-uv run --locked python tests/test_schedule.py
-uv run --locked python tests/test_pipeline.py
-npm --prefix web ci
-npm --prefix web run typecheck
-npm --prefix web run build
-```
+See [contributing](CONTRIBUTING.md) for offline checks and [the release checklist](docs/release-checklist.md) for planned work. WorldMax's original code uses [Apache-2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for CodeVideoModel, ViMax, Three.js and model weights.
