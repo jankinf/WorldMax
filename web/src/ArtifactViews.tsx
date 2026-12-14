@@ -1,6 +1,7 @@
 import {Fragment, useMemo, useState} from 'react';
 import {Download, ExternalLink, Play, ScrollText, Film, MapPin, Users} from 'lucide-react';
 import {artifactUrl} from './api';
+import {ScheduleView} from './ScheduleView';
 import {AssetDialog, type AssetTarget} from './AssetDialog';
 import {EditButton} from './editing';
 import {PlotEditor} from './PlotEditor';
@@ -483,6 +484,9 @@ function ShotsView({job, onRequestRebuild}: {
             </div>
           </header>
           {hasStale && <p className="hint">有未重建的修改；先在顶部「查看并重建」，再单独重做某个镜头。</p>}
+          {job.meta.stages.video?.schedule && (
+            <ScheduleView schedule={job.meta.stages.video.schedule} current={current.idx} select={setSelected} />
+          )}
           <div className="shot-media">
             <figure>
               <video src={artifactUrl(job.id, current.files.video)} controls preload="none" />

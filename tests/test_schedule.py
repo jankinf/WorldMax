@@ -190,6 +190,8 @@ def test_run_wires_roles(tmp: Path, monkeypatch) -> None:
     # Job.mark replaces the stage entry, so only the last write survives.
     final = job.marks[-1][1]
     assert final["done"] == 4
+    assert [row["mode"] for row in final["schedule"]["boundaries"]] == ["anchor", "parallel", "serial"]
+    assert all(row["reason"] == "" for row in final["schedule"]["boundaries"])
     assert final["schedule"]["levels"] == [[0, 2], [1, 3]], final
     print("run: anchors and prompt roles follow the plan")
 

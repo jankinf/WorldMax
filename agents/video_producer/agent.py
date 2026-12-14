@@ -520,7 +520,7 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
     job.progress(STAGE, total, total)
     schedule_record = {
         "levels": sched["levels"],
-        "boundaries": [{k: b[k] for k in ("before", "after", "mode", "role", "score", "shared")}
+        "boundaries": [{k: b[k] for k in ("before", "after", "mode", "role", "score", "shared", "reason")}
                        for b in sched["boundaries"]],
     }
     if failed:

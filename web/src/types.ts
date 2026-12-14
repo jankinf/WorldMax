@@ -36,7 +36,15 @@ export type Params = {
   video_backend: 'local' | 'api';
 };
 
-export type StageStatus = {finished?: string; started?: string; error?: string;
+export type ShotSchedule = {
+  levels: number[][];
+  boundaries: Array<{
+    before: number; after: number; mode: 'parallel' | 'anchor' | 'serial';
+    role: 'align' | 'reference' | null; score: number; shared: string[]; reason?: string;
+  }>;
+};
+
+export type StageStatus = {schedule?: ShotSchedule; finished?: string; started?: string; error?: string;
   progress?: {done: number; total: number | null; detail: string}; [key: string]: unknown};
 
 export type JobStatus = {state?: 'running' | 'done' | 'failed' | 'interrupted';

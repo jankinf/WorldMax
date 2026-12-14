@@ -563,3 +563,17 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .shot-plan .beat-cell p { margin: 0 0 3px; line-height: 1.5; }
 .shot-plan .beat-cell small { color: var(--faint); display: block; line-height: 1.4; }
 .shot-plan .cast-cell small { display: block; color: var(--faint); }
+
+.shot-schedule {
+  display: grid; gap: 10px; padding: 12px; font-size: 12px;
+  background: var(--surface-soft); color: var(--muted); border-radius: 10px;
+}
+.schedule-row, .schedule-levels, .schedule-level {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.schedule-row strong { color: var(--ink); }
+.schedule-levels { max-height: 140px; overflow: auto; }
+.schedule-level { background: var(--surface); border: 1px solid var(--line); padding: 5px 8px; border-radius: 8px; }
+.schedule-level button { background: transparent; color: var(--blue); padding: 3px 6px; border: none; border-radius: 5px; }
+.schedule-level button:hover, .schedule-level button[aria-pressed=true] { background: var(--blue-soft); }
+.schedule-row meter { accent-color: var(--blue); width: 96px; }
