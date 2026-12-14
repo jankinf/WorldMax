@@ -71,7 +71,6 @@ export function RebuildDialog({job, request, onClose, onStarted}: {
               <span><b>{plan.counts.shots_restaged}</b> 个镜头重排</span>
               <span><b>{plan.counts.image_calls}</b> 张参考帧</span>
               <span><b>{plan.counts.video_clips}</b> 段视频</span>
-              <span>约 <b>{plan.counts.estimate_minutes}</b> 分钟</span>
             </div>
             <div className="plan-columns">
               <div>

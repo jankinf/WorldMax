@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from 'react';
 import {Boxes, Clapperboard, FileJson, FileText, Film, Info, Loader2, Sparkles, Wand2, X} from 'lucide-react';
 import {readFileAsText} from './api';
-import {estimatedMinutes, estimatedSeconds, loadDraft, saveDraft} from './params';
+import {estimatedSeconds, loadDraft, saveDraft} from './params';
 import type {Catalog, Params} from './types';
 
 const LABELS: Record<string, string> = {
@@ -55,7 +55,6 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
 
   const selectedStyle = catalog.styles.find((style) => style.key === params.style);
   const seconds = estimatedSeconds(params);
-  const minutes = estimatedMinutes(params);
   const tooLong = useMemo(() => seconds > 600, [seconds]);
   const jsonError = useMemo(() => {
     if (mode !== 'json' || !bundleText.trim()) return '';
@@ -112,7 +111,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
           <span className="dialog-icon is-create"><Sparkles size={18} /></span>
           <div className="dialog-copy">
             <h2 id="new-project-title">新建长视频</h2>
-            <p>从一句话创意开始，或直接拿已经写好的剧本来建世界、出分镜。</p>
+            <p>从一句话创意开始，或直接拿已经写好的剧本来出分镜、建世界。</p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label="关闭"><X size={18} /></button>
         </header>
@@ -232,7 +231,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
 
         <div className="estimate">
           <Clapperboard size={16} />
-          <span>预计片长约 <b>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</b> · 生成大约需要 <b>{minutes}</b> 分钟</span>
+          <span>预计片长约 <b>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</b></span>
           {tooLong && <em>超过 10 分钟的片子建议先切成几段分别生成</em>}
         </div>
 

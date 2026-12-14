@@ -61,9 +61,8 @@ def _counts(job: Job, kind: str, count: int) -> dict:
     elif kind in ("shots_target", "media"):
         clips = image_calls = count
         coder = count if kind == "shots_target" else 0
-    minutes = round(coder * 3 + image_calls * 0.4 + clips * 4 + (2 if kind != "final" else 0))
     return {"shots_restaged": coder, "image_calls": image_calls, "video_clips": clips,
-            "coder_sessions": coder, "estimate_minutes": minutes}
+            "coder_sessions": coder}
 
 
 def _plan_from(job: Job, stage: str) -> dict:

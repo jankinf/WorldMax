@@ -171,7 +171,6 @@ export type RebuildCounts = {
   image_calls: number;
   video_clips: number;
   coder_sessions: number;
-  estimate_minutes: number;
 };
 
 export type RebuildPlan = {
