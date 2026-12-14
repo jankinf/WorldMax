@@ -187,8 +187,10 @@ def test_run_wires_roles(tmp: Path, monkeypatch) -> None:
         (2, None, ANCHOR_REFERENCE),
         (3, "last_frame.png", ANCHOR_ALIGN),
     }, calls
-    levels = [mark for args, mark in job.marks if "schedule" in mark]
-    assert levels and levels[0]["schedule"]["levels"] == [[0, 2], [1, 3]], levels
+    # Job.mark replaces the stage entry, so only the last write survives.
+    final = job.marks[-1][1]
+    assert final["done"] == 4
+    assert final["schedule"]["levels"] == [[0, 2], [1, 3]], final
     print("run: anchors and prompt roles follow the plan")
 
 

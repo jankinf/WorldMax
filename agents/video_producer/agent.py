@@ -518,15 +518,16 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                     else:
                         records.append(result)
     job.progress(STAGE, total, total)
-    job.mark(STAGE, schedule={
+    schedule_record = {
         "levels": sched["levels"],
         "boundaries": [{k: b[k] for k in ("before", "after", "mode", "role", "score", "shared")}
                        for b in sched["boundaries"]],
-    })
+    }
     if failed:
         raise RuntimeError(f"{len(failed)} shot(s) have no clip: {failed}; "
                            f"resume to render only these")
     job.mark(STAGE, done=len(records), total=total, backend=settings.video_backend,
+             schedule=schedule_record,
              degraded=sum(bool(r.get("degraded")) for r in records))
     return records
 
