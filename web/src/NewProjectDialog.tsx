@@ -172,7 +172,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
         <div className="field-row">
           <label className="field">
             <span>片名（可选）</span>
-            <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80}
+            <input type="text" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80}
               placeholder={mode === 'idea' ? '留空则用创意自动命名' : '留空则用剧本标题'} disabled={busy} />
           </label>
           <label className="field">
