@@ -211,6 +211,7 @@ export type Config = {
   config: Record<string, string | number | boolean>;
   has_api_key: boolean;
   has_video_api_key: boolean;
+  has_coder_api_key: boolean;
   overridden: string[];
   catalog: Catalog;
   python: string;

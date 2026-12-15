@@ -15,7 +15,16 @@ const GROUPS: {title: string; note: string; fields: {key: string; label: string;
       {key: 'video_base_url', label: '视频 Base URL', hint: '可选，留空沿用公共网关'},
       {key: 'video_api_key', label: '视频 API Key', hint: '可选，留空保留原值', secret: true},
       {key: 'video_resolution', label: '视频生成分辨率', hint: '按模型支持的规格填写，留空使用服务端默认值'},
-      {key: 'coder_model', label: 'Coding agent 模型', hint: '通过 copilot CLI 写世界代码'},
+    ],
+  },
+  {
+    title: '编程智能体',
+    note: '编写世界和镜头代码，审查代码与画面。请先安装所选 CLI，再选择支持该协议的模型。',
+    fields: [
+      {key: 'coder_backend', label: '编程后端', hint: 'Copilot 和 Codex 默认使用 Responses，Claude Code 使用 Messages'},
+      {key: 'coder_model', label: '编程模型', hint: '填写网关中的模型 ID，需支持工具调用和图片输入'},
+      {key: 'coder_base_url', label: '编程 Base URL', hint: '留空沿用公共网关。使用独立地址时需填写专用密钥'},
+      {key: 'coder_api_key', label: '编程 API Key', hint: '留空保留原值，未配置时仅同一网关可沿用公共密钥', secret: true},
     ],
   },
   {
@@ -53,7 +62,8 @@ export function SettingsView({config, onSaved, onClose}: {
     return initial;
   });
   const [status, setStatus] = useState('');
-  const configured = (key: string) => key === 'api_key' ? config.has_api_key : config.has_video_api_key;
+  const configured = (key: string) => key === 'api_key' ? config.has_api_key
+    : key === 'coder_api_key' ? config.has_coder_api_key : config.has_video_api_key;
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -77,7 +87,7 @@ export function SettingsView({config, onSaved, onClose}: {
       if (!response.ok) throw new Error(payload.error || 'save failed');
       onSaved(payload);
       setStatus('已保存到 .env');
-      setValues((current) => ({...current, api_key: '', video_api_key: ''}));
+      setValues((current) => ({...current, api_key: '', video_api_key: '', coder_api_key: ''}));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally {
@@ -106,13 +116,20 @@ export function SettingsView({config, onSaved, onClose}: {
                     {field.secret && <i className={configured(field.key) ? 'is-on' : ''}>{configured(field.key) ? '已配置' : '未配置'}</i>}
                     {config.overridden.includes(field.key) && <i>环境变量优先</i>}
                   </span>
-                  <input
+                  {field.key === 'coder_backend' ? (
+                    <select value={values.coder_backend || 'copilot'}
+                      onChange={(event) => setValues((current) => ({...current, coder_backend: event.target.value}))}>
+                      <option value="copilot">GitHub Copilot CLI（默认）</option>
+                      <option value="codex">Codex CLI</option>
+                      <option value="claude">Claude Code</option>
+                    </select>
+                  ) : <input
                     type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}
                     value={values[field.key] ?? ''}
                     placeholder={field.secret ? '留空 = 不修改' : ''}
                     autoComplete="off"
                     onChange={(event) => setValues((current) => ({...current, [field.key]: event.target.value}))}
-                  />
+                  />}
                   <small>{field.hint}</small>
                 </label>
               ))}
