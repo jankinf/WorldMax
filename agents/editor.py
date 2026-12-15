@@ -219,10 +219,11 @@ def save_storyboard(job: Job, payload: dict) -> dict:
         except (OSError, ValueError):
             old_shots = []
     affected = _changed_shots(old_shots, shot_list.shots)
+    orphans = [job.shot_dir(index) for index in range(len(shot_list.shots), len(old_shots))]
+    job.check_pending_tasks(orphans)
     write_json(job.shots_path, shot_list.to_dict())
     _update_params(job, shots=shot_list.count)
 
-    orphans = [job.shot_dir(index) for index in range(len(shot_list.shots), len(old_shots))]
     if orphans:
         job.archive_paths(orphans, label="deleted-shots", stages=(), stale=())
     if affected:

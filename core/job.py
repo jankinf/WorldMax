@@ -34,11 +34,16 @@ from .jsonutil import read_json, slug, write_json
 STAGES = ("script", "storyboard", "world", "assets", "shots", "references", "video", "final")
 
 # Per-shot artifacts moved when only the rendered media (not the proxy) is redone.
-MEDIA_FILES = (
+REFERENCE_FILES = (
     "reference.png", "reference_record.json", "reference_prompt.txt", "proxy_first.png",
-    "reference_last.png", "reference_last_prompt.txt",
+    "reference_last.png", "reference_last_prompt.txt", "proxy_last.png", "sheet_*.png",
+)
+VIDEO_FILES = (
+    "video.task.json", "last_frame.png", "video.download.mp4",
     "video.mp4", "video.json", "video_preview.png", "video.proxy_last.png",
 )
+
+MEDIA_FILES = REFERENCE_FILES + VIDEO_FILES
 
 # Globs relative to the job root, per stage. Order inside STAGES is dependency order.
 ARTIFACTS = {
@@ -47,10 +52,8 @@ ARTIFACTS = {
     "storyboard": ["storyboard"],
     "assets": ["assets"],
     "shots": ["shots"],
-    "references": ["shots/*/reference.png", "shots/*/reference_record.json",
-                   "shots/*/reference_prompt.txt", "shots/*/proxy_first.png"],
-    "video": ["shots/*/video.mp4", "shots/*/video.json", "shots/*/video_preview.png",
-              "shots/*/video.proxy_last.png"],
+    "references": [f"shots/*/{name}" for name in REFERENCE_FILES],
+    "video": [f"shots/*/{name}" for name in VIDEO_FILES],
     "final": ["final"],
 }
 
@@ -296,6 +299,23 @@ class Job:
             return None
         return pid
 
+    def check_pending_tasks(self, folders: Iterable[Path] | None = None) -> None:
+        """Check the whole rebuild scope before moving even the first file."""
+        if folders is None:
+            folders = self.shots_dir.glob("shot_*")
+        for folder in folders:
+            task = folder / "video.task.json"
+            if not task.exists():
+                continue
+            try:
+                record = read_json(task)
+            except (OSError, ValueError):
+                record = None
+            if not (isinstance(record, dict) and record.get("task_id") and record.get("url")):
+                raise ValueError(
+                    f"Cannot rebuild {folder.name} with an unresolved video.task.json. "
+                    "Resume with --job or check the gateway task history first. See docs/gateway.md.")
+
     def archive(self, from_stage: str) -> Path | None:
         """Move ``from_stage``'s artifacts and everything downstream to ``archive/<stamp>/``."""
         if from_stage not in STAGES:
@@ -304,6 +324,8 @@ class Job:
         moved = 0
         meta = self.meta
         removed = STAGES[STAGES.index(from_stage):]
+        if "video" in removed:
+            self.check_pending_tasks()
         for stage in removed:
             for pattern in ARTIFACTS[stage]:
                 for path in sorted(self.root.glob(pattern)):
@@ -379,10 +401,11 @@ class Job:
         The final film is always moved aside so the next run reassembles it.
         """
         paths: list[Path] = []
-        for idx in sorted({int(value) for value in indices}):
-            folder = self.shot_dir(idx)
+        folders = [self.shot_dir(idx) for idx in sorted({int(value) for value in indices})]
+        self.check_pending_tasks(folders)
+        for folder in folders:
             if media:
-                paths += [folder / name for name in MEDIA_FILES]
+                paths.extend(path for pattern in MEDIA_FILES for path in folder.glob(pattern))
             else:
                 paths.append(folder)
         paths.append(self.final_dir)

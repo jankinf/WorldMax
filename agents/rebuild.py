@@ -214,6 +214,8 @@ def execute(job: Job, request: dict) -> dict:
         archived = job.archive_shots(action["shots"], media=True)
     else:
         stage = action["stage"]
+        if stage in ("screenplay", "storyboard", "world"):
+            job.check_pending_tasks()
         if stage == "screenplay":
             paths = [job.screenplay_path, job.script_dir / "screenplay.txt", job.storyboard_dir,
                      *(_shot_dirs(job)), job.final_dir]
