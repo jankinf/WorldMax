@@ -90,16 +90,17 @@ If you upgraded an existing checkout and the selector is missing, run `npm --pre
 
 ## Optional local rendering
 
-Local MiniMax-H3 Ref2VA replaces video inference only. Script and image generation still need a gateway. Coding uses the authentication mode selected above. In a separate activated GPU environment, install CUDA PyTorch per the [upstream instructions](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation).
+MiniMax-H3 Ref2VA runs the video stage locally. Text and images still use the gateway. The default API setup skips the GPU packages. Both modes use the same [uv lockfile](uv.lock).
+
+The `gpu` extra targets Linux x86-64 with Python 3.10–3.13 and CUDA 12.6 PyTorch wheels. Use Python 3.10 to match the two-A800 test. From the repository root, create a separate environment to keep your default `.venv` unchanged.
 
 ```bash
-uv pip install --python "$VIRTUAL_ENV/bin/python" -r pyproject.toml -r requirements-local.txt
-python -m playwright install chromium
+UV_PROJECT_ENVIRONMENT=.venv-gpu uv sync --locked --extra gpu --no-dev --python 3.10
 ```
 
-Download the checkpoint with the upstream downloader under its [model license](THIRD_PARTY_NOTICES.md#minimax-h3-model-weights). Set `WORLDMAX_MODEL_ROOT`, `WORLDMAX_TEXT_DEVICE` and `WORLDMAX_GENERATION_DEVICE` for your machine. Use `--video-backend local` to opt in. The GPU stack is separate from the API lockfile.
+Download and localize the checkpoint with the [upstream downloader](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/download_h3.py) under the [model license](THIRD_PARTY_NOTICES.md#minimax-h3-model-weights). Set `WORLDMAX_MODEL_ROOT` to the checkpoint directory. The defaults use `cuda:1` for text and `cuda:0` for generation. Set `WORLDMAX_TEXT_DEVICE` and `WORLDMAX_GENERATION_DEVICE` to match the visible devices.
 
-The defaults use `cuda:1` for text and `cuda:0` for generation. On a single visible GPU, set both to `cuda:0` if it has enough memory. Run `./worldmax "Check" --video-backend local --dry-run` before starting a job. It checks visible CUDA devices, H3 imports, the local index and weight shards. It cannot guarantee enough VRAM or validate file contents. For full hashes run the [upstream verifier](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/download_h3.py) with `--verify-only --output /absolute/path/to/checkpoint`.
+For a full job, install Chromium with `.venv-gpu/bin/python -m playwright install chromium` or set `WORLDMAX_CHROMIUM`. Run `WORLDMAX_PYTHON="$PWD/.venv-gpu/bin/python" ./worldmax doctor --video-backend local` before starting. Use the same prefix and `--video-backend local` when running the job. The checks inspect devices, imports, index and shards. They cannot guarantee enough VRAM or verify file contents.
 
 ### Local video validation (issue #2)
 
@@ -107,21 +108,18 @@ The [test](scripts/validate_local.py) calls `core.video.generate` with the first
 
 The run took 576.6 s including load and cleanup. Peak device usage sampled every 500 ms was 76.73 GiB for generation and 75.38 GiB for text. Peak process RSS reached 136.97 GiB during cleanup. Single-card and RTX 3090 operation remain untested. The upstream hashes matched. All 121 frames decoded at 960 × 544, 24 fps (5.042 s), H.264 with 48 kHz stereo AAC. A process-tree trace of connect calls recorded no IPv4 or IPv6 connections.
 
-Use the localized checkpoint above and replace the upstream verifier path. Install the [GPU lockfile](requirements-local.lock) in a fresh environment. It records the video test’s `filelock==4.1.0`, while the default project requires `filelock<4`. Keep the default API environment separate.
+The original [A800 environment snapshot](https://github.com/jankinf/WorldMax/blob/1096f78c857f330ab29cbca56e48f0e85bedffd6/requirements-local.lock) used filelock 4.1.0. The shared lock uses 3.x and has not been retested on those GPUs. Replace the verifier path below with the one in your upstream checkout. The subshell keeps these settings local to the test.
 
 Linux x86-64 · 2 × NVIDIA A800-SXM4-80GB · NVIDIA 610.57.04 · Python 3.10.12 · PyTorch 2.7.1+cu126 · Diffusers 0.40.0.dev0 (90b4e34) · FFmpeg 6.0 · MiniMax-H3 `42ed227ee7df40d41602854ae760620d6eb651fe`
 
 ```bash
-uv venv --python 3.10 outputs/h3-venv
-export WORLDMAX_PYTHON="$PWD/outputs/h3-venv/bin/python"
-uv pip install --python "$WORLDMAX_PYTHON" --index https://download.pytorch.org/whl/cu126 \
-  torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1
-uv pip install --python "$WORLDMAX_PYTHON" -r requirements-local.lock
-export CUDA_VISIBLE_DEVICES=0,1 WORLDMAX_TEXT_DEVICE=cuda:1 WORLDMAX_GENERATION_DEVICE=cuda:0
-export WORLDMAX_MODEL_ROOT="$PWD/models/MiniMax-H3-ref2va"
-python3 /path/to/CodeVideoModel/download_h3.py --verify-only --output "$WORLDMAX_MODEL_ROOT"
-./worldmax doctor --video-backend local
-HF_HUB_OFFLINE=1 "$WORLDMAX_PYTHON" -m scripts.validate_local
+(
+  export CUDA_VISIBLE_DEVICES=0,1 WORLDMAX_TEXT_DEVICE=cuda:1 WORLDMAX_GENERATION_DEVICE=cuda:0
+  export WORLDMAX_MODEL_ROOT="$PWD/models/MiniMax-H3-ref2va"
+  export WORLDMAX_PYTHON="$PWD/.venv-gpu/bin/python"
+  "$WORLDMAX_PYTHON" /path/to/CodeVideoModel/download_h3.py --verify-only --output "$WORLDMAX_MODEL_ROOT" || exit 1
+  HF_HUB_OFFLINE=1 "$WORLDMAX_PYTHON" -m scripts.validate_local
+)
 ```
 
 ## Troubleshooting

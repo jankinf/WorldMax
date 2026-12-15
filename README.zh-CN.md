@@ -154,16 +154,17 @@ chmod 600 .env
 
 ## 可选的本地视频后端
 
-`local` 只把视频生成换成本地 MiniMax-H3 Ref2VA 推理，剧本和图像仍需网关。编程智能体使用单独选择的认证方式。使用带 NVIDIA GPU 的独立 Python 环境，先按 [CodeVideoModel 安装指南](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation) 安装匹配的 CUDA PyTorch，再执行以下命令。
+本地 MiniMax-H3 Ref2VA 只负责视频生成，剧本和图像仍使用网关。默认 API 安装会跳过 GPU 依赖。两种模式共用 [uv 锁文件](uv.lock)。
+
+`gpu` 可选依赖适用于 Linux x86-64、Python 3.10–3.13，使用 CUDA 12.6 版 PyTorch。建议采用双 A800 验收时使用的 Python 3.10。在仓库根目录执行以下命令，单独创建 GPU 环境，保留原有的 `.venv`。
 
 ```bash
-uv pip install --python "$VIRTUAL_ENV/bin/python" -r pyproject.toml -r requirements-local.txt
-python -m playwright install chromium
+UV_PROJECT_ENVIRONMENT=.venv-gpu uv sync --locked --extra gpu --no-dev --python 3.10
 ```
 
-使用上游的 `download_h3.py` 下载 checkpoint，默认目录是 `models/MiniMax-H3-ref2va`。模型权重适用 [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。将 `WORLDMAX_VIDEO_BACKEND` 设为 `local`，或运行时传入 `--video-backend local`。按 GPU 数量配置 `WORLDMAX_TEXT_DEVICE` 和 `WORLDMAX_GENERATION_DEVICE`，使用独立环境时可通过 `WORLDMAX_PYTHON` 指定解释器。
+按[模型许可](THIRD_PARTY_NOTICES.md#minimax-h3-model-weights)使用[上游下载脚本](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/download_h3.py)下载并本地化权重，将 `WORLDMAX_MODEL_ROOT` 指向权重目录。文本编码和视频生成默认分别使用 `cuda:1` 和 `cuda:0`，可按实际可见设备设置 `WORLDMAX_TEXT_DEVICE` 和 `WORLDMAX_GENERATION_DEVICE`。
 
-默认文本编码使用 `cuda:1`，视频生成使用 `cuda:0`。如果只看得到一张卡且显存足够，将两项都设为 `cuda:0`。先运行 `./worldmax "自检" --video-backend local --dry-run` 检查可见 CUDA 设备、H3 依赖、本地索引和权重分片。自检无法保证显存足够，也不验证文件内容。完整哈希校验请用[上游脚本](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/download_h3.py) 加 `--verify-only --output /权重目录的绝对路径`。
+如需运行完整任务，先用 `.venv-gpu/bin/python -m playwright install chromium` 安装 Chromium 或设置 `WORLDMAX_CHROMIUM`，再运行 `WORLDMAX_PYTHON="$PWD/.venv-gpu/bin/python" ./worldmax doctor --video-backend local`。正式运行时沿用同样的命令前缀和 `--video-backend local` 参数。自检会检查设备、依赖、索引和权重分片，无法保证显存足够，也不校验文件内容。
 
 ### 本地视频验收（issue #2）
 
@@ -171,21 +172,18 @@ python -m playwright install chromium
 
 含加载与释放模型共耗时 576.6 秒。每 500 毫秒采样一次，生成卡和文本卡显存峰值分别为 76.73 GiB 和 75.38 GiB。进程常驻内存在释放模型时达到峰值 136.97 GiB。单卡及 RTX 3090 尚未验证。上游哈希校验通过。输出完整解码通过，视频为 H.264、960 × 544、24 fps、121 帧（5.042 秒），音频为 48 kHz 双声道 AAC。跟踪推理进程及子进程的 connect 调用，未发现 IPv4 或 IPv6 连接。
 
-使用上文准备的本地化权重，替换上游校验脚本路径后执行以下命令。请在独立环境中安装 [GPU 依赖锁文件](requirements-local.lock)。视频验收使用 `filelock==4.1.0`，默认项目要求 `filelock<4`，两者需要分开安装。
+原始 [A800 验收环境](https://github.com/jankinf/WorldMax/blob/1096f78c857f330ab29cbca56e48f0e85bedffd6/requirements-local.lock)使用 filelock 4.1.0。共用锁文件采用 3.x，尚未在双 A800 上复测。请将下方校验脚本路径替换为上游仓库中的实际路径。括号内的环境变量仅在本次验收时生效。
 
 Linux x86-64 · 2 × NVIDIA A800-SXM4-80GB · NVIDIA 610.57.04 · Python 3.10.12 · PyTorch 2.7.1+cu126 · Diffusers 0.40.0.dev0 (90b4e34) · FFmpeg 6.0 · MiniMax-H3 `42ed227ee7df40d41602854ae760620d6eb651fe`
 
 ```bash
-uv venv --python 3.10 outputs/h3-venv
-export WORLDMAX_PYTHON="$PWD/outputs/h3-venv/bin/python"
-uv pip install --python "$WORLDMAX_PYTHON" --index https://download.pytorch.org/whl/cu126 \
-  torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1
-uv pip install --python "$WORLDMAX_PYTHON" -r requirements-local.lock
-export CUDA_VISIBLE_DEVICES=0,1 WORLDMAX_TEXT_DEVICE=cuda:1 WORLDMAX_GENERATION_DEVICE=cuda:0
-export WORLDMAX_MODEL_ROOT="$PWD/models/MiniMax-H3-ref2va"
-python3 /path/to/CodeVideoModel/download_h3.py --verify-only --output "$WORLDMAX_MODEL_ROOT"
-./worldmax doctor --video-backend local
-HF_HUB_OFFLINE=1 "$WORLDMAX_PYTHON" -m scripts.validate_local
+(
+  export CUDA_VISIBLE_DEVICES=0,1 WORLDMAX_TEXT_DEVICE=cuda:1 WORLDMAX_GENERATION_DEVICE=cuda:0
+  export WORLDMAX_MODEL_ROOT="$PWD/models/MiniMax-H3-ref2va"
+  export WORLDMAX_PYTHON="$PWD/.venv-gpu/bin/python"
+  "$WORLDMAX_PYTHON" /path/to/CodeVideoModel/download_h3.py --verify-only --output "$WORLDMAX_MODEL_ROOT" || exit 1
+  HF_HUB_OFFLINE=1 "$WORLDMAX_PYTHON" -m scripts.validate_local
+)
 ```
 
 ## 配置 env

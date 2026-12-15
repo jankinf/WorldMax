@@ -50,5 +50,5 @@ class LocalChecksTests(TestCase):
     def test_missing_gpu_runtime_does_not_hide_configuration_errors(self):
         with TemporaryDirectory() as folder:
             errors = str(local_problems(Settings(model_root=Path(folder), keep_steps=21)))
-            for term in ("checkpoint", "WORLDMAX_KEEP_STEPS", "torch"):
+            for term in ("checkpoint", "WORLDMAX_KEEP_STEPS", "torch", "uv sync --locked --extra gpu"):
                 self.assertIn(term, errors)

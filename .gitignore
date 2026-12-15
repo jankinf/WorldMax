@@ -4,6 +4,7 @@ pilot/
 
 # 依赖与构建缓存
 .venv/
+.venv-gpu/
 node_modules/
 __pycache__/
 *.py[cod]
