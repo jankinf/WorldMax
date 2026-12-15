@@ -53,6 +53,8 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
         raise ValueError(f"cannot rebuild from {from_stage!r}")
     indices = _indices(job)
     stale = job.stale
+    if all_stale and not stale:
+        raise ValueError("The project changed. Reopen the rebuild preview.")
     full = {key for key, value in stale.items() if key not in SCOPED or "shots" not in value}
     if from_stage:
         full.add(from_stage)
