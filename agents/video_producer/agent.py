@@ -14,6 +14,7 @@ from typing import Callable
 from core import ffmpeg, video
 from core.config import (CLIP_SECONDS, DEFAULT_SHOT_SECONDS, FPS, Settings, check_video,
                          shot_timing)
+from core.fingerprint import fingerprint, shot_inputs
 from core.jsonutil import read_json, write_json
 
 from . import schedule
@@ -66,8 +67,22 @@ class VideoWorker:
         proxy = out / "proxy.mp4"
         reference = out / "reference.png"
         clip = out / "video.mp4"
+        def input_version(keyframes: bool) -> str:
+            files = [proxy, reference]
+            if keyframes:
+                files.append(out / "reference_last.png")
+            else:
+                files.extend(_identity_images(out / "reference_record.json"))
+                if anchor:
+                    files.append(anchor)
+            role = anchor_role if anchor and not keyframes else None
+            return fingerprint([shot_inputs(shot), style, film_prompt, role], files)
+
         if clip.is_file():
+            cached = read_json(out / "video.json") if (out / "video.json").is_file() else {"idx": idx}
             try:
+                if "inputVersion" in cached and cached["inputVersion"] != input_version(cached["keyframes"]):
+                    raise ValueError("Video inputs changed")
                 check_video(clip, frames=shot_timing(self.settings.shot_seconds).frames)
             except (ValueError, KeyError, TypeError, ZeroDivisionError, OSError) as exc:
                 raise InvalidClipError(
@@ -78,7 +93,9 @@ class VideoWorker:
             if not last.is_file() or not last.stat().st_size or last.stat().st_mtime_ns < clip.stat().st_mtime_ns:
                 ffmpeg.last_frame(clip, last)
             self.report(f"[video] shot {idx:03d} kept")
-            return read_json(out / "video.json") if (out / "video.json").is_file() else {"idx": idx}
+            return cached
+        if self.settings.video_backend == "local" and (out / "video.task.json").exists():
+            raise video.SubmissionError("Resume the existing API task before switching to local video.")
         if not proxy.is_file():
             raise FileNotFoundError(f"shot {idx} has no proxy.mp4; run the shots stage first")
         if not reference.is_file():
@@ -103,8 +120,10 @@ class VideoWorker:
         # anchor cannot be attached there; naming it would ask the model to match a
         # picture it never receives.
         prompt_anchor = anchor
-        if self.settings.video_backend == "api" and self.settings.video_reference == "keyframes":
+        keyframes = self.settings.video_backend == "api" and self.settings.video_reference == "keyframes"
+        if keyframes:
             prompt_anchor = None
+        version = input_version(keyframes)
         prompt = prompt_for(shot, style, film_prompt, identity=identity_groups,
                             anchor=prompt_anchor, anchor_role=anchor_role)
         # A shot longer than one model pass is rendered window by window; each pass
@@ -153,7 +172,8 @@ class VideoWorker:
                 clip.unlink(missing_ok=True)
                 continue
             check_video(clip, frames=shot_timing(self.settings.shot_seconds).frames)  # length drift breaks the join
-            record = {"idx": idx, "clip": str(clip), "backend": result.backend,
+            record = {"inputVersion": version, "keyframes": keyframes,
+                      "idx": idx, "clip": str(clip), "backend": result.backend,
                       "degraded": result.degraded, "detail": result.detail,
                       "frames": shot_timing(self.settings.shot_seconds).frames, "fps": FPS,
                       "seconds": shot_timing(self.settings.shot_seconds).duration,

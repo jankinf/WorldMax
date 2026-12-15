@@ -137,6 +137,10 @@ class VideoTests(unittest.TestCase):
             self.assertEqual(before, self.ref.stat().st_mtime_ns)
             self.assertTrue(self.ref.with_name("reference_last.png").is_file())
             self.assertEqual(api.call_count, 3)
+            self.proxy.write_bytes(b"new motion")
+            with self.assertRaisesRegex(selector.AssetError, "Inputs changed"):
+                prepare()
+            self.assertEqual(api.call_count, 3)
 
     def test_reference_uploads(self):
         self.assertFalse(self.render().degraded)

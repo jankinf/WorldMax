@@ -68,6 +68,27 @@ class RecoveryTests(TestCase):
                 self.assertEqual(clip.read_bytes(), content)
             generate.assert_not_called()
 
+    def test_changed_cached_inputs_block_automatic_reuse(self):
+        from unittest.mock import patch
+        from agents.world_coder.agent import WorldError, code_shot
+        from agents.video_producer.agent import InvalidClipError, VideoWorker
+        from core.config import Settings
+        from core.fingerprint import fingerprint, shot_inputs
+
+        folder = self.first
+        shot = {"idx": 0, "ffDesc": "before"}
+        write_json(folder / "manifest.json", {"inputVersion": fingerprint([0, shot_inputs(shot), 10])})
+        with self.assertRaisesRegex(WorldError, "changed"):
+            code_shot(self.job, None, [dict(shot, ffDesc="after")], 0, Settings())
+        ref = folder / "reference.png"
+        ref.write_bytes(b"old")
+        version = fingerprint([shot_inputs(shot), "", "", None], [folder / "proxy.mp4", ref])
+        write_json(folder / "video.json", {"inputVersion": version, "keyframes": False})
+        ref.write_bytes(b"new")
+        with patch("core.video.generate") as generate, self.assertRaises(InvalidClipError):
+            VideoWorker(Settings()).render(self.job, shot)
+        generate.assert_not_called()
+
     def test_expanding_a_trial_resets_only_range_dependent_stages(self):
         job = self.job
         job.update_params({"shots_limit": 1})

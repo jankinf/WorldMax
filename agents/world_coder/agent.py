@@ -27,6 +27,7 @@ from tempfile import TemporaryDirectory
 from typing import Callable
 
 from core import ffmpeg
+from core.fingerprint import fingerprint, shot_inputs
 from core.config import ROOT, Settings, shot_timing
 from core.jsonutil import read_json, write_json, write_text
 from core.render import open_world, render, render_stills
@@ -515,10 +516,18 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
               report: Callable[[str], None] = print) -> dict:
     shot = shots[idx]
     out = job.shot_dir(idx)
+    version = fingerprint([idx, shot_inputs(shot), settings.shot_seconds])
     if (out / "manifest.json").is_file() and (out / "proxy.mp4").is_file():
+        manifest = read_json(out / "manifest.json")
+        if manifest.get("inputVersion", version) != version:
+            raise WorldError(f"Shot {idx + 1} changed. Rebuild this shot before resuming.")
+        ffmpeg.check_video(out / "proxy.mp4", frames=shot_timing(settings.shot_seconds).frames)
         report(f"[shot {idx:03d}] kept")
-        return read_json(out / "manifest.json")
+        return manifest
     if out.exists():  # an interrupted attempt: keep it for inspection, start clean
+        job.check_pending_tasks([out])
+        if any((out / name).exists() for name in ("reference.png", "video.mp4", "video.task.json")):
+            raise WorldError(f"Incomplete proxy for shot {idx + 1}. Restore it or explicitly rebuild this shot.")
         aside = job.root / "archive" / "incomplete" / f"{out.name}-{time.strftime('%Y%m%d-%H%M%S')}"
         aside.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(out), str(aside))
@@ -576,7 +585,7 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
 
     patch = read_json(out / "patch.json") if (out / "patch.json").is_file() else {}
     manifest = {
-        "idx": idx, "plotId": shot["plotId"], "location": shot["location"],
+        "inputVersion": version, "idx": idx, "plotId": shot["plotId"], "location": shot["location"],
         "shotSize": shot.get("shotSize"), "cameraMove": shot.get("cameraMove"),
         "window": [t0, t1], "proxy": str(out / "proxy.mp4"), "preview": str(out / "proxy_preview.png"),
         "cameraTrajectory": str(out / "case" / "camera_trajectory.json"),

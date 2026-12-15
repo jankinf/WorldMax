@@ -25,6 +25,7 @@ from agents.storyboard.models import validate as validate_storyboard
 from agents.world_coder import contract, session
 from core.workflow import shot_target
 from core.config import CODER_BACKENDS, Settings
+from core.fingerprint import shot_inputs
 from core.job import Job, JobBusyError
 from core.jsonutil import read_json, write_json, write_text
 
@@ -34,12 +35,6 @@ ACTIONS = (
     "asset", "archive", "plan_rebuild",
     "request_world_revision",
 )
-
-CHAIN_FIELDS = (
-    "plotId", "location", "shotSize", "cameraMove", "lens", "cameraNote", "ffDesc", "beats",
-    "cast", "props", "dialogue", "audioDesc",
-)
-
 
 class EditorError(RuntimeError):
     def __init__(self, message: str, kind: str = "validation"):
@@ -178,20 +173,15 @@ def save_screenplay(job: Job, payload: dict) -> dict:
 
 # --------------------------------------------------------------------------- storyboard
 
-def _shot_signature(shot: dict) -> str:
-    return json.dumps({key: shot.get(key) for key in CHAIN_FIELDS},
-                      ensure_ascii=False, sort_keys=True)
-
-
 def _changed_shots(old: list[dict], new: list[dict]) -> list[int]:
     if len(old) != len(new):
         first = min(len(old), len(new))
         for index in range(min(len(old), len(new))):
-            if _shot_signature(old[index]) != _shot_signature(new[index]):
+            if shot_inputs(old[index]) != shot_inputs(new[index]):
                 first = index
                 break
         return list(range(first, len(new)))
-    return [index for index in range(len(new)) if _shot_signature(old[index]) != _shot_signature(new[index])]
+    return [index for index in range(len(new)) if shot_inputs(old[index]) != shot_inputs(new[index])]
 
 
 def save_storyboard(job: Job, payload: dict) -> dict:

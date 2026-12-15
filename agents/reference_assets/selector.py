@@ -15,6 +15,7 @@ from typing import Callable
 from PIL import Image
 
 from core import ffmpeg, image
+from core.fingerprint import fingerprint, shot_inputs
 from core.config import REFERENCE_SIZE, Settings
 from core.jsonutil import read_json, write_json, write_text
 
@@ -215,6 +216,14 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
     out = job.shot_dir(idx)
     reference = out / "reference.png"
     record_path = out / "reference_record.json"
+    proxy = out / "proxy.mp4"
+    if not proxy.is_file():
+        raise FileNotFoundError(f"shot {idx} has no proxy.mp4; run the shots stage first")
+    entries, dropped = entries_for(shot, lib, world, report)
+    version = fingerprint(shot_inputs(shot), [proxy, *(Path(p) for _, p in entries)])
+    record = read_json(record_path) if record_path.is_file() else {}
+    if record.get("inputVersion", version) != version:
+        raise AssetError(f"Inputs changed for shot {idx + 1}. Rebuild its reference frames before resuming.")
     tail = out / "reference_last.png"
     keyframes = settings.video_backend == "api" and settings.video_reference == "keyframes"
     for frame in ([reference, tail] if keyframes else [reference]):
@@ -225,23 +234,18 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
             except OSError as exc:
                 raise AssetError(f"Invalid cached frame {frame}. Rebuild the reference frames explicitly.") from exc
     if reference.is_file() and record_path.is_file() and (not keyframes or tail.is_file()):
-        record = read_json(record_path)
         # The record is only reusable if it still carries every field the video stage
         # reads. A record written before the appearance sheets existed has no
         # ``identity``, and returning it as-is would silently send the video model no
         # appearance reference at all. Recompute those fields from the existing image
         # instead of repainting: the painted frame is still correct.
-        if record.get("identity") is None:
-            entries, dropped = entries_for(shot, lib, world, report)
+        if record.get("identity") is None or any(
+                not Path(item.get("sheet", "")).is_file() for item in record["identity"]):
             record["identity"] = identity_groups(shot, lib, entries, out)
             record["dropped"] = dropped
             write_json(record_path, record)
             report(f"[shot {idx:03d}] appearance sheets composed from the existing reference")
         return record
-    proxy = out / "proxy.mp4"
-    if not proxy.is_file():
-        raise FileNotFoundError(f"shot {idx} has no proxy.mp4; run the shots stage first")
-    entries, dropped = entries_for(shot, lib, world, report)
     if dropped:
         report(f"[shot {idx:03d}] reference limit reached; not sent: {dropped}")
     first = ffmpeg.first_frame(proxy, out / "proxy_first.png")
@@ -259,10 +263,12 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
     if not reference.is_file():
         image.generate(settings, prompt, reference, references=[first] + [Path(p) for p in evidence],
                        size=REFERENCE_SIZE)
-    record = {"idx": idx, "reference": str(reference), "proxyFrame": str(first),
+    record = {"inputVersion": version, "idx": idx, "reference": str(reference), "proxyFrame": str(first),
               "library": [{"label": label, "path": path} for label, path in entries],
               "dropped": dropped, "model": settings.image_model, "identity": identity}
 
+    # Persist first-frame provenance even if the following paid call fails.
+    write_json(record_path, record)
     # The tail frame exists only for the ``keyframes`` API mode, which sends a first
     # and a last still and no proxy video — there the tail is the shot's only t=end
     # constraint. Every other path carries motion with the proxy clip and needs no
