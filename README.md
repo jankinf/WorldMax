@@ -80,7 +80,11 @@ The pipeline writes the stage ledger to `job.json`, individual clips under `shot
 
 ## Web workspace
 
-Run `./worldmax web` and open [localhost](http://127.0.0.1:4174). The current UI is in Chinese. Start with an idea, paste a screenplay, or import structured JSON. You can edit the story, storyboard and assets, then review which stages need rebuilding. The settings panel writes to the local `.env`. Blank key fields preserve stored secrets.
+Run `./worldmax web` and open [localhost](http://127.0.0.1:4174). Use the language selector in the top bar or an open dialog to switch between **English** and **简体中文**. Chinese browser locales start in Simplified Chinese. Other locales start in English. Your browser remembers your choice. Switching keeps the current project, view and unsaved edits in place. It leaves prompts, generated content and logs untouched and never starts a run.
+
+Start with an idea, paste a screenplay, or import structured JSON. You can edit the story, storyboard and assets, then review which stages need rebuilding. The settings panel writes to the local `.env`. Blank key fields preserve stored secrets.
+
+If you upgraded an existing checkout and the selector is missing, run `npm --prefix web ci && npm --prefix web run build` and refresh the page.
 
 ![WorldMax project form with story input, visual styles and shot controls](docs/images/workspace.png)
 

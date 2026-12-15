@@ -17,6 +17,7 @@ uv run --locked python tests/test_pipeline.py
 npm --prefix web ci
 npm --prefix web run typecheck
 npm --prefix web run build
+uv run --locked python tests/web_i18n.py
 ```
 
 Before opening a pull request, inspect `git diff --cached` and `git status`. Include steps to reproduce the issue and the checks you ran. Keep real settings, private media and job directories out of the diff. See [security reporting](SECURITY.md) for confidential issues.

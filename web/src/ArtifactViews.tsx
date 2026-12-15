@@ -1,3 +1,4 @@
+import {useI18n, type MessageKey} from './i18n';
 import {Fragment, useMemo, useState} from 'react';
 import {Download, ExternalLink, Play, ScrollText, Film, MapPin, Users} from 'lucide-react';
 import {artifactUrl} from './api';
@@ -13,7 +14,7 @@ import type {Catalog, EditResult, JobDetail} from './types';
 type Props = {
   job: JobDetail;
   catalog: Catalog;
-  onSaved: (result: EditResult, message: string) => void;
+  onSaved: (result: EditResult, message: MessageKey) => void;
   onRequestRebuild: (request: Record<string, unknown>) => void;
 };
 
@@ -39,7 +40,7 @@ export function ArtifactView({job, tab, catalog, onSaved, onRequestRebuild}: Pro
     case 'assets':
       return <AssetsView key={job.id} job={job} onSaved={onSaved} />;
     case 'shots':
-      return <ShotsView key={job.id} job={job} onRequestRebuild={onRequestRebuild} />;
+      return <ShotsView key={job.id} job={job} catalog={catalog} onRequestRebuild={onRequestRebuild} />;
     case 'final':
       return <FinalView key={job.id} job={job} />;
     default:
@@ -56,18 +57,19 @@ export const TABS = [
   {key: 'shots', label: '镜头'},
   {key: 'final', label: '成片'},
   {key: 'log', label: '运行日志'},
-];
+] as const;
 
 function Empty({children}: {children: string}) {
   return <div className="artifact-empty">{children}</div>;
 }
 
 function PlotView({job, catalog, onSaved}: {
-  job: JobDetail; catalog: Catalog; onSaved: (result: EditResult, message: string) => void;
+  job: JobDetail; catalog: Catalog; onSaved: (result: EditResult, message: MessageKey) => void;
 }) {
+  const {t} = useI18n();
   const [editing, setEditing] = useState(false);
   const chain = job.chain;
-  if (!chain) return <Empty>情节链还没有生成。</Empty>;
+  if (!chain) return <Empty>{t('情节链还没有生成。')}</Empty>;
   if (editing) {
     return <PlotEditor key={job.id} job={job} catalog={catalog}
       onSaved={(result, message) => { setEditing(false); onSaved(result, message); }}
@@ -77,11 +79,11 @@ function PlotView({job, catalog, onSaved}: {
     <div className="artifact-stack">
       <header className="artifact-head">
         <div>
-          <h2>{chain.script.title || job.meta.title || '未命名'}</h2>
+          <h2>{chain.script.title || job.meta.title || t('未命名')}</h2>
           <p>{chain.script.logline}</p>
         </div>
         <div className="artifact-actions">
-          <span className="tag">{chain.plots.length} 情节</span>
+          <span className="tag">{chain.plots.length} {t('个情节', {count: chain.plots.length})}</span>
           <EditButton onClick={() => setEditing(true)} disabled={job.running} />
         </div>
       </header>
@@ -101,20 +103,20 @@ function PlotView({job, catalog, onSaved}: {
             <div className="beat-head">
               <b>{plot.plotId}</b>
               <strong>{plot.title}</strong>
-              <span className="tag">{plot.plotStage}</span>
+              <span className="tag">{catalog.plotStages[plot.plotStage] || plot.plotStage}</span>
               <span className="tag is-muted">{plot.location}</span>
-              <span className="tag is-muted">{plot.atmosphere}</span>
-              <span className="intensity" title="情绪强度">{'●'.repeat(Math.max(1, Math.round(plot.emotionalIntensity / 2)))}</span>
+              <span className="tag is-muted">{catalog.atmospheres[plot.atmosphere] || plot.atmosphere}</span>
+              <span className="intensity" title={t('情绪强度')}>{'●'.repeat(Math.max(1, Math.round(plot.emotionalIntensity / 2)))}</span>
             </div>
             <p>{plot.actionPrompt}</p>
             <dl>
-              <div><dt>目标</dt><dd>{plot.goal}</dd></div>
-              <div><dt>阻力</dt><dd>{plot.obstacle}</dd></div>
-              <div><dt>选择</dt><dd>{plot.choice}</dd></div>
-              <div><dt>后果</dt><dd>{plot.consequence}</dd></div>
+              <div><dt>{t('目标')}</dt><dd>{plot.goal}</dd></div>
+              <div><dt>{t('阻力')}</dt><dd>{plot.obstacle}</dd></div>
+              <div><dt>{t('选择')}</dt><dd>{plot.choice}</dd></div>
+              <div><dt>{t('后果')}</dt><dd>{plot.consequence}</dd></div>
             </dl>
             {(plot.locationState || Object.keys(plot.propStates || {}).length > 0) && (
-              <p className="beat-state">变化：{[plot.locationState, ...Object.entries(plot.propStates || {}).map(([n, s]) => `${n} — ${s}`)].filter(Boolean).join('；')}</p>
+              <p className="beat-state">{t('变化：')}{[plot.locationState, ...Object.entries(plot.propStates || {}).map(([n, s]) => `${n} — ${s}`)].filter(Boolean).join(' · ')}</p>
             )}
           </li>
         ))}
@@ -124,11 +126,12 @@ function PlotView({job, catalog, onSaved}: {
 }
 
 function ScreenplayView({job, onSaved}: {
-  job: JobDetail; onSaved: (result: EditResult, message: string) => void;
+  job: JobDetail; onSaved: (result: EditResult, message: MessageKey) => void;
 }) {
+  const {t} = useI18n();
   const [editing, setEditing] = useState(false);
   const screenplay = job.screenplay;
-  if (!screenplay) return <Empty>剧本还没有写完（或者只跑了情节链阶段）。</Empty>;
+  if (!screenplay) return <Empty>{t('剧本还没有写完（或者只跑了情节链阶段）。')}</Empty>;
   if (editing) {
     return <ScreenplayEditor key={job.id} job={job}
       onSaved={(result, message) => { setEditing(false); onSaved(result, message); }}
@@ -140,7 +143,7 @@ function ScreenplayView({job, onSaved}: {
         <div><h2>{screenplay.title}</h2><p>{screenplay.genreNote}</p></div>
         <div className="artifact-actions">
           <a className="ghost-button" href={artifactUrl(job.id, 'script/screenplay.txt')} target="_blank" rel="noreferrer">
-            <Download size={14} /> 纯文本
+            <Download size={14} /> {t('纯文本')}
           </a>
           <EditButton onClick={() => setEditing(true)} disabled={job.running} />
         </div>
@@ -148,7 +151,7 @@ function ScreenplayView({job, onSaved}: {
       <div className="screenplay">
         {screenplay.scenes.map((scene) => (
           <section key={scene.plotId}>
-            <h3><span>情节 {scene.plotId}</span>{scene.sceneHeading}</h3>
+            <h3><span>{t('情节')} {scene.plotId}</span>{scene.sceneHeading}</h3>
             <p className="synopsis">{scene.synopsis}</p>
             <p className="action">{scene.actionBlock}</p>
             {scene.dialogues.length > 0 ? (
@@ -157,7 +160,7 @@ function ScreenplayView({job, onSaved}: {
                   <li key={index}><b>{line.character}</b>{line.parenthetical && <em>（{line.parenthetical}）</em>}：{line.line}</li>
                 ))}
               </ul>
-            ) : <p className="muted">（本场无对白）</p>}
+            ) : <p className="muted">{t('（本场无对白）')}</p>}
           </section>
         ))}
       </div>
@@ -166,24 +169,25 @@ function ScreenplayView({job, onSaved}: {
 }
 
 function WorldView({job, onSaved}: {
-  job: JobDetail; onSaved: (result: EditResult, message: string) => void;
+  job: JobDetail; onSaved: (result: EditResult, message: MessageKey) => void;
 }) {
+  const {t, separator} = useI18n();
   const [revising, setRevising] = useState(false);
   const world = job.world;
-  if (!world) return <Empty>世界还没有建好。</Empty>;
+  if (!world) return <Empty>{t('世界还没有建好。')}</Empty>;
   const blocked = Boolean(job.meta.stale?.world);
   return (
     <div className="artifact-stack">
       <header className="artifact-head">
-        <div><h2>世界</h2><p>{world.locations.length} 个场景 · {world.characters.length} 个角色 · {world.props.length} 个道具 · 单位 {world.units}</p></div>
+        <div><h2>{t('世界')}</h2><p>{world.locations.length} {t('个场景', {count: world.locations.length})} · {world.characters.length} {t('个角色', {count: world.characters.length})} · {world.props.length} {t('个道具', {count: world.props.length})} · {t('单位')} {world.units}</p></div>
         <div className="artifact-actions">
           <a className="ghost-button" href={artifactUrl(job.id, 'world/preview.png')} target="_blank" rel="noreferrer">
-            <ExternalLink size={14} /> 世界预览
+            <ExternalLink size={14} /> {t('世界预览')}
           </a>
-          <EditButton label="修改世界" disabled={job.running || blocked} onClick={() => setRevising(true)} />
+          <EditButton label={t('修改世界')} disabled={job.running || blocked} onClick={() => setRevising(true)} />
         </div>
       </header>
-      {blocked && <p className="hint">情节链改动了世界输入；先重建世界，再做自然语言修改。</p>}
+      {blocked && <p className="hint">{t('情节链改动了世界输入；先重建世界，再做自然语言修改。')}</p>}
       {revising && (
         <WorldReviseDialog job={job}
           onStarted={(message) => onSaved({ok: true}, message)}
@@ -195,7 +199,7 @@ function WorldView({job, onSaved}: {
             <img src={artifactUrl(job.id, `world/views/location_${world.locations.indexOf(location)}.png`)} alt={location.name} loading="lazy" />
             <figcaption>
               <strong>{location.name}</strong>
-              <span>{location.marks.length} 个点位 · {location.cameras.length} 个机位 · {(location.timesOfDay || []).join('、') || '单一光照'}</span>
+              <span>{location.marks.length} {t('个点位', {count: location.marks.length})} · {location.cameras.length} {t('个机位', {count: location.cameras.length})} · {(location.timesOfDay || []).join(separator) || t('单一光照')}</span>
             </figcaption>
           </figure>
         ))}
@@ -212,9 +216,9 @@ function WorldView({job, onSaved}: {
       )}
       {world.history && world.history.length > 0 && (
         <details className="history">
-          <summary><ScrollText size={14} /> 世界里长出来的东西（{world.history.length}）</summary>
+          <summary><ScrollText size={14} /> {t('世界里长出来的东西')} ({world.history.length})</summary>
           <ul>{world.history.map((entry) => (
-            <li key={entry.shot}>镜头 {entry.shot}：{entry.added.join('、')}{entry.reasons?.filter(Boolean).length ? ` — ${entry.reasons.filter(Boolean).join('；')}` : ''}</li>
+            <li key={entry.shot}>{t('镜头 {index}', {index: entry.shot})}：{entry.added.join(separator)}{entry.reasons?.filter(Boolean).length ? ` — ${entry.reasons.filter(Boolean).join(' · ')}` : ''}</li>
           ))}</ul>
         </details>
       )}
@@ -223,11 +227,12 @@ function WorldView({job, onSaved}: {
 }
 
 function StoryboardView({job, catalog, onSaved}: {
-  job: JobDetail; catalog: Catalog; onSaved: (result: EditResult, message: string) => void;
+  job: JobDetail; catalog: Catalog; onSaved: (result: EditResult, message: MessageKey) => void;
 }) {
+  const {t, separator} = useI18n();
   const [editing, setEditing] = useState(false);
   const shots = job.shots;
-  if (!shots || shots.length === 0) return <Empty>分镜还没有做。</Empty>;
+  if (!shots || shots.length === 0) return <Empty>{t('分镜还没有做。')}</Empty>;
   if (editing) {
     return <StoryboardEditor key={job.id} job={job} catalog={catalog}
       onSaved={(result, message) => { setEditing(false); onSaved(result, message); }}
@@ -237,7 +242,7 @@ function StoryboardView({job, catalog, onSaved}: {
   const beatSlots = Math.max(timing?.beats || 0, ...shots.map((shot) => (shot.beats || []).length), 1);
   const beatHeaders = Array.from({length: beatSlots}, (_, index) => {
     const first = shots.find((shot) => (shot.beats || [])[index])?.beats?.[index];
-    return first ? `${first.t0.toFixed(0)}–${first.t1.toFixed(0)}s` : `第 ${index + 1} 拍`;
+    return first ? `${first.t0.toFixed(0)}–${first.t1.toFixed(0)}s` : t('第 {index} 拍', {index: index + 1});
   });
   const plotRows = shots.reduce<{plotId: number; location: string; start: number; count: number}[]>(
     (rows, shot, index) => {
@@ -250,11 +255,12 @@ function StoryboardView({job, catalog, onSaved}: {
     <div className="artifact-stack">
       <header className="artifact-head">
         <div>
-          <h2>分镜</h2>
+          <h2>{t('分镜')}</h2>
           <p>
-            {shots.length} 个镜头 · 每镜 {timing ? timing.seconds.toFixed(2) : '—'} 秒
-            （{timing?.requested ? `${timing.requested} 秒档，` : ''}{timing?.beats || 0} 拍/镜）
-            · 共约 {timing ? Math.round(shots.length * timing.seconds) : '—'} 秒
+            {shots.length} {t('个镜头', {count: shots.length})} · {t('每镜 {seconds} 秒', {seconds: timing ? timing.seconds.toFixed(2) : '—'})}
+            {timing?.requested ? ' · ' + t('{seconds} 秒档', {seconds: timing.requested}) : ''}
+            {' · '}{t('{count} 拍/镜', {count: timing?.beats || 0})}
+            {' · '}{t('共约 {seconds} 秒', {seconds: timing ? Math.round(shots.length * timing.seconds) : '—'})}
           </p>
         </div>
         <div className="artifact-actions">
@@ -266,10 +272,10 @@ function StoryboardView({job, catalog, onSaved}: {
           <thead>
             <tr>
               <th rowSpan={2}>#</th>
-              <th rowSpan={2}>情节 / 地点</th>
-              <th rowSpan={2}>景别 · 运镜 · 焦距</th>
-              <th colSpan={beatSlots}>逐拍动作（每拍约 2 秒）</th>
-              <th rowSpan={2}>人物 / 道具</th>
+              <th rowSpan={2}>{t('情节 / 地点')}</th>
+              <th rowSpan={2}>{t('景别 · 运镜 · 焦距')}</th>
+              <th colSpan={beatSlots}>{t('逐拍动作（每拍约 2 秒）')}</th>
+              <th rowSpan={2}>{t('人物 / 道具')}</th>
             </tr>
             <tr>{beatHeaders.map((label, index) => <th key={index} className="beat-slot">{label}</th>)}</tr>
           </thead>
@@ -284,14 +290,14 @@ function StoryboardView({job, catalog, onSaved}: {
                       <td className="idx-cell">{shot.idx + 1}</td>
                       {offset === 0 && (
                         <td rowSpan={rowSpan} className="plot-cell">
-                          <b>情节 {row.plotId}</b>
+                          <b>{t('情节')} {row.plotId}</b>
                           <span>{row.location}</span>
-                          <small>{row.count} 镜</small>
+                          <small>{row.count} {t('个镜头', {count: row.count})}</small>
                         </td>
                       )}
                       <td className="shot-grammar">
-                        <b>{shot.shotSize}</b>
-                        <span>{shot.cameraMove}{shot.lens ? ` · ${shot.lens}mm` : ''}</span>
+                        <b>{catalog.shotSizes[shot.shotSize] || shot.shotSize}</b>
+                        <span>{catalog.cameraMoves[shot.cameraMove] || shot.cameraMove}{shot.lens ? ` · ${shot.lens}mm` : ''}</span>
                         {shot.cameraNote && <small>{shot.cameraNote}</small>}
                       </td>
                       {beatCells.map((beat, index) => (
@@ -299,14 +305,14 @@ function StoryboardView({job, catalog, onSaved}: {
                           {beat ? (
                             <>
                               <p>{beat.action}</p>
-                              {beat.camera && <small>相机：{beat.camera}</small>}
+                              {beat.camera && <small>{t('相机：')}{beat.camera}</small>}
                             </>
                           ) : <span className="muted">—</span>}
                         </td>
                       ))}
                       <td className="cast-cell">
-                        <small>人物：{shot.cast.join('、') || '无'}</small>
-                        {shot.props.length > 0 && <small>道具：{shot.props.join('、')}</small>}
+                        <small>{t('人物：')}{shot.cast.join(separator) || t('无')}</small>
+                        {shot.props.length > 0 && <small>{t('道具：')}{shot.props.join(separator)}</small>}
                       </td>
                     </tr>
                   );
@@ -317,47 +323,48 @@ function StoryboardView({job, catalog, onSaved}: {
         </table>
       </div>
       <details className="history">
-        <summary>首帧描述（{shots.length}）</summary>
-        <ul>{shots.map((shot) => <li key={shot.idx}>镜头 {shot.idx + 1}：{shot.ffDesc}</li>)}</ul>
+        <summary>{t('首帧描述')} ({shots.length})</summary>
+        <ul>{shots.map((shot) => <li key={shot.idx}>{t('镜头 {index}', {index: shot.idx + 1})}：{shot.ffDesc}</li>)}</ul>
       </details>
     </div>
   );
 }
 
 function AssetsView({job, onSaved}: {
-  job: JobDetail; onSaved: (result: EditResult, message: string) => void;
+  job: JobDetail; onSaved: (result: EditResult, message: MessageKey) => void;
 }) {
+  const {t} = useI18n();
   const assets = job.assets;
   const [target, setTarget] = useState<AssetTarget | null>(null);
-  if (!assets) return <Empty>资产库还没有建好。</Empty>;
+  if (!assets) return <Empty>{t('资产库还没有建好。')}</Empty>;
   const editable = !job.running;
   return (
     <div className="artifact-stack">
       <header className="artifact-head">
-        <div><h2>资产库</h2><p>场景和道具从世界里拍下来再重绘；角色是全片复用的定妆照。点「编辑」替换、重画或改描述。</p></div>
+        <div><h2>{t('资产库')}</h2><p>{t('场景和道具从世界里拍下来再重绘；角色是全片复用的定妆照。点「编辑」替换、重画或改描述。')}</p></div>
       </header>
       {assets.characters.length > 0 && (
         <section>
-          <h3>角色</h3>
+          <h3>{t('角色')}</h3>
           <div className="asset-row">
             {assets.characters.map((character) => (
               <div className="asset-pair" key={character.name}>
                 <figure>
                   <img src={artifactUrl(job.id, character.front)} alt={character.name} loading="lazy" />
                   <figcaption>
-                    <strong>{character.name}</strong><span>定妆照</span>
+                    <strong>{character.name}</strong><span>{t('定妆照')}</span>
                     <button type="button" className="link-button" disabled={!editable}
                       onClick={() => setTarget({kind: 'character', name: character.name, slot: 'front',
-                        label: '定妆照', path: character.front, description: character.description, isBase: true})}>编辑</button>
+                        label: '定妆照', path: character.front, description: character.description, isBase: true})}>{t('编辑')}</button>
                   </figcaption>
                 </figure>
                 <figure>
-                  <img src={artifactUrl(job.id, character.closeup)} alt={`${character.name} 特写`} loading="lazy" />
+                  <img src={artifactUrl(job.id, character.closeup)} alt={`${character.name} ${t('特写')}`} loading="lazy" />
                   <figcaption>
-                    <span>特写</span>
+                    <span>{t('特写')}</span>
                     <button type="button" className="link-button" disabled={!editable}
                       onClick={() => setTarget({kind: 'character', name: character.name, slot: 'closeup',
-                        label: '特写', path: character.closeup, description: character.description, isBase: false})}>编辑</button>
+                        label: '特写', path: character.closeup, description: character.description, isBase: false})}>{t('编辑')}</button>
                   </figcaption>
                 </figure>
               </div>
@@ -367,7 +374,7 @@ function AssetsView({job, onSaved}: {
       )}
       {assets.locations.length > 0 && (
         <section>
-          <h3>场景</h3>
+          <h3>{t('场景')}</h3>
           <div className="asset-grid">
             {assets.locations.map((location) => (
               <div className="asset-block" key={location.name}>
@@ -375,15 +382,15 @@ function AssetsView({job, onSaved}: {
                   <img src={artifactUrl(job.id, location.base)} alt={location.name} loading="lazy" />
                   <figcaption>
                     <strong>{location.name}</strong>
-                    <span>{location.variants.map((variant) => [variant.timeOfDay, variant.state].filter(Boolean).join('·')).filter(Boolean).join(' / ') || '常态'}</span>
+                    <span>{location.variants.map((variant) => [variant.timeOfDay, variant.state].filter(Boolean).join('·')).filter(Boolean).join(' / ') || t('常态')}</span>
                     <button type="button" className="link-button" disabled={!editable}
                       onClick={() => setTarget({kind: 'location', name: location.name, slot: 'base',
-                        label: '场景基础图', path: location.base, description: location.description, isBase: true})}>编辑</button>
+                        label: '场景基础图', path: location.base, description: location.description, isBase: true})}>{t('编辑')}</button>
                   </figcaption>
                 </figure>
                 {location.variants.length > 0 && (
                   <details className="asset-variants">
-                    <summary>时段/状态变体（{location.variants.length}）</summary>
+                    <summary>{t('时段/状态变体')} ({location.variants.length})</summary>
                     <div className="asset-thumb-row">
                       {location.variants.map((variant) => (
                         <figure key={variant.key}>
@@ -392,7 +399,7 @@ function AssetsView({job, onSaved}: {
                             <span>{[variant.timeOfDay, variant.state].filter(Boolean).join(' · ') || variant.key}</span>
                             <button type="button" className="link-button" disabled={!editable}
                               onClick={() => setTarget({kind: 'location', name: location.name, slot: variant.key,
-                                label: '场景变体', path: variant.path, description: location.description, isBase: false})}>编辑</button>
+                                label: '场景变体', path: variant.path, description: location.description, isBase: false})}>{t('编辑')}</button>
                           </figcaption>
                         </figure>
                       ))}
@@ -406,7 +413,7 @@ function AssetsView({job, onSaved}: {
       )}
       {assets.props.length > 0 && (
         <section>
-          <h3>道具</h3>
+          <h3>{t('道具')}</h3>
           <div className="asset-grid">
             {assets.props.map((prop) => (
               <div className="asset-block is-prop" key={prop.name}>
@@ -417,12 +424,12 @@ function AssetsView({job, onSaved}: {
                     {prop.states.length > 0 && <span>{prop.states.map((state) => state.text).join(' / ')}</span>}
                     <button type="button" className="link-button" disabled={!editable}
                       onClick={() => setTarget({kind: 'prop', name: prop.name, slot: 'base',
-                        label: '道具基础图', path: prop.base, description: prop.description, isBase: true})}>编辑</button>
+                        label: '道具基础图', path: prop.base, description: prop.description, isBase: true})}>{t('编辑')}</button>
                   </figcaption>
                 </figure>
                 {prop.states.length > 0 && (
                   <details className="asset-variants">
-                    <summary>状态（{prop.states.length}）</summary>
+                    <summary>{t('状态')} ({prop.states.length})</summary>
                     <div className="asset-thumb-row">
                       {prop.states.map((state) => (
                         <figure key={state.id}>
@@ -431,7 +438,7 @@ function AssetsView({job, onSaved}: {
                             <span>{state.text}</span>
                             <button type="button" className="link-button" disabled={!editable}
                               onClick={() => setTarget({kind: 'prop', name: prop.name, slot: state.id,
-                                label: '道具状态', path: state.path, description: prop.description, isBase: false})}>编辑</button>
+                                label: '道具状态', path: state.path, description: prop.description, isBase: false})}>{t('编辑')}</button>
                           </figcaption>
                         </figure>
                       ))}
@@ -448,21 +455,25 @@ function AssetsView({job, onSaved}: {
   );
 }
 
-function ShotsView({job, onRequestRebuild}: {
+function ShotsView({job, catalog, onRequestRebuild}: {
+  catalog: Catalog;
   job: JobDetail; onRequestRebuild: (request: Record<string, unknown>) => void;
 }) {
+  const {t, separator} = useI18n();
   const shots = job.shots || [];
   const [selected, setSelected] = useState<number | null>(shots[0]?.idx ?? null);
   const current = useMemo(() => shots.find((shot) => shot.idx === selected) || shots[0], [selected, shots]);
+  const size = catalog.shotSizes[current?.shotSize] || current?.shotSize;
+  const movement = catalog.cameraMoves[current?.cameraMove] || current?.cameraMove;
   const hasStale = Object.keys(job.meta.stale || {}).length > 0;
-  if (shots.length === 0) return <Empty>还没有镜头。</Empty>;
+  if (shots.length === 0) return <Empty>{t('还没有镜头。')}</Empty>;
   return (
     <div className="shots-view">
       <aside className="shot-picker">
         {shots.map((shot) => (
           <button type="button" key={shot.idx} className={current?.idx === shot.idx ? 'is-selected' : ''} onClick={() => setSelected(shot.idx)}>
             <b>{shot.idx}</b>
-            <span>情节 {shot.plotId}</span>
+            <span>{t('情节')} {shot.plotId}</span>
             <small>{shot.location}</small>
           </button>
         ))}
@@ -471,48 +482,48 @@ function ShotsView({job, onRequestRebuild}: {
         <div className="shot-detail">
           <header>
             <div>
-              <h2>镜头 {current.idx}</h2>
-              <p>{current.shotSize} · {current.cameraMove} · {current.location} · 情节 {current.plotId}</p>
+              <h2>{t('镜头 {index}', {index: current.idx})}</h2>
+              <p>{size} · {movement} · {current.location} {t('· 情节')} {current.plotId}</p>
             </div>
             <div className="artifact-actions">
               <button type="button" className="ghost-button" disabled={job.running || hasStale}
-                title={hasStale ? '先处理顶部的未重建修改' : undefined}
-                onClick={() => onRequestRebuild({shots: [current.idx]})}>重做此镜头</button>
+                title={hasStale ? t('先处理顶部的未重建修改') : undefined}
+                onClick={() => onRequestRebuild({shots: [current.idx]})}>{t('重做此镜头')}</button>
               <button type="button" className="ghost-button" disabled={job.running || hasStale}
-                title={hasStale ? '先处理顶部的未重建修改' : undefined}
-                onClick={() => onRequestRebuild({mediaShots: [current.idx]})}>只重做参考帧/视频</button>
+                title={hasStale ? t('先处理顶部的未重建修改') : undefined}
+                onClick={() => onRequestRebuild({mediaShots: [current.idx]})}>{t('只重做参考帧/视频')}</button>
             </div>
           </header>
-          {hasStale && <p className="hint">有未重建的修改；先在顶部「查看并重建」，再单独重做某个镜头。</p>}
+          {hasStale && <p className="hint">{t('有未重建的修改；先在顶部「查看并重建」，再单独重做某个镜头。')}</p>}
           {job.meta.stages.video?.schedule && (
             <ScheduleView schedule={job.meta.stages.video.schedule} current={current.idx} select={setSelected} />
           )}
           <div className="shot-media">
             <figure>
               <video src={artifactUrl(job.id, current.files.video)} controls preload="none" />
-              <figcaption><Film size={13} /> 成片片段</figcaption>
+              <figcaption><Film size={13} /> {t('成片片段')}</figcaption>
             </figure>
             <figure>
               <video src={artifactUrl(job.id, current.files.proxy)} controls preload="none" muted />
-              <figcaption><ClapperboardIcon /> 三维 proxy</figcaption>
+              <figcaption><ClapperboardIcon /> {t('三维 proxy')}</figcaption>
             </figure>
             <figure>
-              <img src={artifactUrl(job.id, current.files.reference)} alt="参考帧" loading="lazy" />
-              <figcaption><Play size={13} /> 参考首帧</figcaption>
+              <img src={artifactUrl(job.id, current.files.reference)} alt={t('参考帧')} loading="lazy" />
+              <figcaption><Play size={13} /> {t('参考首帧')}</figcaption>
             </figure>
           </div>
           <dl className="shot-fields">
-            <div><dt>首帧</dt><dd>{current.ffDesc}</dd></div>
-            <div><dt>机位</dt><dd>{[current.shotSize, current.cameraMove, current.lens ? `${current.lens}mm` : '',
+            <div><dt>{t('首帧')}</dt><dd>{current.ffDesc}</dd></div>
+            <div><dt>{t('机位')}</dt><dd>{[size, movement, current.lens ? `${current.lens}mm` : '',
               current.cameraNote].filter(Boolean).join(' · ')}</dd></div>
             {(current.beats || []).length > 0 && (
-              <div><dt>逐拍</dt><dd>{(current.beats || []).map((beat) =>
-                `${beat.t0.toFixed(2)}–${beat.t1.toFixed(2)}s ${beat.action}`).join('；')}</dd></div>
+              <div><dt>{t('逐拍')}</dt><dd>{(current.beats || []).map((beat) =>
+                `${beat.t0.toFixed(2)}–${beat.t1.toFixed(2)}s ${beat.action}`).join(' · ')}</dd></div>
             )}
             {current.dialogue.length > 0 && (
-              <div><dt>台词</dt><dd>{current.dialogue.map((line) => `${line.character}：${line.line}`).join(' / ')}</dd></div>
+              <div><dt>{t('台词')}</dt><dd>{current.dialogue.map((line) => `${line.character}：${line.line}`).join(' / ')}</dd></div>
             )}
-            <div><dt>人物</dt><dd>{current.cast.join('、') || '无'}</dd></div>
+            <div><dt>{t('人物')}</dt><dd>{current.cast.join(separator) || t('无')}</dd></div>
           </dl>
         </div>
       )}
@@ -525,30 +536,32 @@ function ClapperboardIcon() {
 }
 
 function FinalView({job}: {job: JobDetail}) {
+  const {t} = useI18n();
   const done = job.meta.stages.final;
-  if (!done) return <Empty>成片还没有拼好。</Empty>;
+  if (!done) return <Empty>{t('成片还没有拼好。')}</Empty>;
   return (
     <div className="artifact-stack">
       <header className="artifact-head">
-        <div><h2>成片</h2><p>{String(done.clips ?? '?')} 个镜头 · {Math.round(Number(done.seconds ?? 0))} 秒</p></div>
+        <div><h2>{t('成片')}</h2><p>{String(done.clips ?? '?')} {t('个镜头', {count: Number(done.clips)})} · {Math.round(Number(done.seconds ?? 0))} {t('秒')}</p></div>
         <a className="primary-button" href={artifactUrl(job.id, 'final/final.mp4')} download>
-          <Download size={15} /> 下载 final.mp4
+          <Download size={15} /> {t('下载 final.mp4')}
         </a>
       </header>
       <video className="final-player" src={artifactUrl(job.id, 'final/final.mp4')} controls />
-      <img className="final-sheet" src={artifactUrl(job.id, 'final/final.png')} alt="成片抽帧" loading="lazy" />
+      <img className="final-sheet" src={artifactUrl(job.id, 'final/final.png')} alt={t('成片抽帧')} loading="lazy" />
     </div>
   );
 }
 
 export function LogView({job, lines}: {job: JobDetail; lines: string[]}) {
+  const {t} = useI18n();
   const text = (lines.length ? lines : job.log).join('\n');
   return (
     <div className="artifact-stack">
       <header className="artifact-head">
-        <div><h2>运行日志</h2><p>最后 {text.split('\n').length} 行 · 完整的在 {job.id}/outputs 里</p></div>
+        <div><h2>{t('运行日志')}</h2><p>{t('最后 {count} 行 · 完整日志见 outputs/{job}', {count: text.split('\n').length, job: job.id})}</p></div>
       </header>
-      <pre className="log-view">{text || '还没有日志。'}</pre>
+      <pre className="log-view">{text || t('还没有日志。')}</pre>
     </div>
   );
 }

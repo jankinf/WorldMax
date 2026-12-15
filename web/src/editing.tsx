@@ -1,25 +1,28 @@
+import {useI18n} from './i18n';
 import type {ReactNode} from 'react';
 import {Loader2, Pencil, Save, X} from 'lucide-react';
 
-export function EditButton({onClick, disabled, label = '编辑'}: {
+export function EditButton({onClick, disabled, label}: {
   onClick: () => void; disabled?: boolean; label?: string;
 }) {
+  const {t} = useI18n();
   return (
     <button type="button" className="ghost-button" onClick={onClick} disabled={disabled}>
-      <Pencil size={13} /> {label}
+      <Pencil size={13} /> {label ?? t('编辑')}
     </button>
   );
 }
 
-export function SaveBar({busy, error, onCancel, onSave, saveLabel = '保存'}: {
+export function SaveBar({busy, error, onCancel, onSave, saveLabel}: {
   busy: boolean; error: string; onCancel: () => void; onSave: () => void; saveLabel?: string;
 }) {
+  const {t, errorText} = useI18n();
   return (
     <div className="edit-actions">
-      <span className="edit-error" role="alert">{error}</span>
-      <button type="button" className="ghost-button" onClick={onCancel} disabled={busy}>取消</button>
+      <span className="edit-error" role="alert">{errorText(error)}</span>
+      <button type="button" className="ghost-button" onClick={onCancel} disabled={busy}>{t('取消')}</button>
       <button type="button" className="primary-button" onClick={onSave} disabled={busy}>
-        {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} {saveLabel}
+        {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} {saveLabel ?? t('保存')}
       </button>
     </div>
   );
@@ -70,10 +73,11 @@ export function Select({value, options, onChange, disabled}: {
   );
 }
 
-export function ToggleChips({options, value, onChange, empty = '无可选项'}: {
+export function ToggleChips({options, value, onChange, empty}: {
   options: string[]; value: string[]; onChange: (next: string[]) => void; empty?: string;
 }) {
-  if (options.length === 0) return <span className="muted">{empty}</span>;
+  const {t} = useI18n();
+  if (options.length === 0) return <span className="muted">{empty ?? t('无可选项')}</span>;
   const toggle = (name: string) => {
     onChange(value.includes(name) ? value.filter((item) => item !== name) : [...value, name]);
   };
@@ -89,8 +93,9 @@ export function ToggleChips({options, value, onChange, empty = '无可选项'}: 
 }
 
 export function CloseIcon({onClick, disabled}: {onClick: () => void; disabled?: boolean}) {
+  const {t} = useI18n();
   return (
-    <button type="button" className="icon-button" onClick={onClick} disabled={disabled} aria-label="关闭">
+    <button type="button" className="icon-button" onClick={onClick} disabled={disabled} aria-label={t('关闭')}>
       <X size={16} />
     </button>
   );

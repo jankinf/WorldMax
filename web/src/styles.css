@@ -63,7 +63,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   background: var(--sidebar); border-right: 1px solid var(--line);
   transition: margin 180ms ease;
 }
-.sidebar.is-collapsed { margin-left: -292px; }
+.sidebar-shade { display: none; }
 .brand { padding: 20px 20px 12px; }
 .brand img { display: block; width: 168px; height: auto; }
 
@@ -581,3 +581,46 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .schedule-level button { background: transparent; color: var(--blue); padding: 3px 6px; border: none; border-radius: 5px; }
 .schedule-level button:hover, .schedule-level button[aria-pressed=true] { background: var(--blue-soft); }
 .schedule-row meter { accent-color: var(--blue); width: 96px; }
+
+.language-select { display: inline-flex; position: relative; flex-shrink: 0; align-items: center; }
+.language-select svg { position: absolute; left: 9px; pointer-events: none; color: var(--muted); }
+.language-select select { padding: 7px 5px 7px 29px; width: auto; cursor: pointer; }
+.dialog-copy, .config-group, .asset-fields { min-width: 0; overflow-wrap: anywhere; }
+.dialog-actions, .config-group label > span, .edit-card > h3 { flex-wrap: wrap; }
+.dialog-head { justify-content: space-between; }
+.notice, .edit-error, .form-error, .artifact-head { overflow-wrap: anywhere; }
+.notice button { flex-shrink: 0; }
+.run-menu-pop { max-height: 65dvh; overflow: auto; }
+.shot-edit-head select, .dialogue-row select, .relationship-row select, input[type=file] { max-width: 100%; }
+
+@media (max-width: 900px) {
+  .sidebar.is-collapsed { visibility: hidden; }
+  .sidebar-shade {
+    display: block; position: fixed; inset: 0; z-index: 39;
+    border: none; background: rgba(9, 12, 18, 0.48);
+  }
+  .shot-detail { width: 100%; }
+  .topbar { padding: 10px 12px; gap: 8px; }
+  .project-remove { opacity: 1; }
+}
+
+@media (max-width: 650px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar-actions:has(.run-menu, .danger-button) { flex-basis: 100%; justify-content: space-between; }
+  .title-block p { font-size: 11px; }
+  .run-menu-pop { width: min(300px, calc(100vw - 24px)); }
+  .notice { margin: 6px 12px 0; flex-wrap: wrap; }
+  .content { padding: 14px 12px; }
+  .artifact-head, .shot-detail header, .edit-actions { flex-wrap: wrap; }
+  .edit-error:not(:empty) { flex-basis: 100%; }
+  .dialog-backdrop { padding: 10px; }
+  .project-dialog, .settings-panel, .delete-dialog { padding: 14px; max-height: calc(100dvh - 20px); }
+  .dialog-head { gap: 8px; flex-wrap: wrap; }
+  .dialog-head .dialog-copy { order: 1; flex-basis: 100%; }
+  .dialog-head .language-select { margin-left: auto; }
+  .mode-grid, .edit-grid, .asset-dialog-body, .world-grid { grid-template-columns: minmax(0, 1fr); }
+  .mode-card { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .mode-card small { flex-basis: 100%; }
+  .asset-preview img { max-height: 25dvh; object-fit: contain; }
+  .asset-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -39,3 +39,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install uv==0.12.9
+      - run: uv run --locked python tests/web_i18n.py
+        working-directory: .
+        env:
+          WORLDMAX_CHROMIUM: /usr/bin/google-chrome
