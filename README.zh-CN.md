@@ -168,7 +168,7 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 
 旧版用户在复制模板前运行 `uv run --locked python -m core.settings_io migrate`，将本地 `configs/worldmax.local.yaml` 转为 `.env`。迁移保留原文件，若已有 `.env` 则停止。原先的环境变量仍然有效。
 
-网关需要支持文本 `/chat/completions`和可接收参考图的 `/images/generations`。编程使用 API 时还需要[所选 CLI 的接口](docs/gateway.md#coding-agents)。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `WORLDMAX_VIDEO_BASE_URL` 和 `WORLDMAX_VIDEO_API_KEY`，缺省时沿用公共网关。
+网关需要支持文本 `/chat/completions`和可接收参考图的 `/images/generations`。编程使用 API 时还需要[所选 CLI 的接口](docs/gateway.md#coding-agents)。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频默认沿用公共网关。若 `WORLDMAX_VIDEO_BASE_URL` 指向不同的 API 根地址，必须同时设置 `WORLDMAX_VIDEO_API_KEY`。
 
 ## 常见问题
 

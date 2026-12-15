@@ -66,8 +66,8 @@ The flags apply once. Check `coder_backend`, `coder_auth`, `notes` and `problems
 
 ## Video settings · 视频设置
 
-- `WORLDMAX_VIDEO_BASE_URL` and `WORLDMAX_VIDEO_API_KEY` override the common gateway independently. If the video host is different, configure its own key to avoid forwarding the shared key.<br>
-  视频地址和密钥独立覆盖公共配置。更换视频服务商时同时设置专用密钥，避免将公共密钥发到另一个服务。
+- If `WORLDMAX_VIDEO_BASE_URL` differs from the shared API root, set `WORLDMAX_VIDEO_API_KEY` too. Only trailing slashes are ignored. Preflight stops before generation if this key is missing.<br>
+  视频地址与公共网关地址不同时，必须设置视频专用密钥，否则自检会在生成前停止。比较地址时只忽略末尾的斜杠。
 - `WORLDMAX_VIDEO_REFERENCE=reference` sends the proxy in `video` and appearance images in `images`. The model must accept both simultaneously.<br>
   默认同时提交运动参考视频和外观参考图，模型需要支持这两类输入。
 - `WORLDMAX_VIDEO_REFERENCE=keyframes` sends `image` and optionally `image_tail`. It loses proxy motion conditioning and the extra cross-shot frame.<br>

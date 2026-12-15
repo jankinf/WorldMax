@@ -168,6 +168,9 @@ class Settings:
             raise ConfigError(f"video_backend must be 'local' or 'api', got {settings.video_backend!r}")
         return settings
 
+    def _separate_gateway(self, url: str) -> bool:
+        return bool(url) and url.rstrip("/") != self.base_url.rstrip("/")
+
     def gateway_problems(self, mode: str = "full") -> list[str]:
         """Require only the services the requested operation will use."""
         if mode == "world" and self.coder_auth == "subscription":
@@ -175,7 +178,7 @@ class Settings:
         fields = ["base_url", "api_key"]
         if mode != "image" and self.coder_auth == "api":
             fields.append("coder_model")
-            if self.coder_base_url and self.coder_base_url.rstrip("/") != self.base_url.rstrip("/"):
+            if self._separate_gateway(self.coder_base_url):
                 fields.append("coder_api_key")
         if mode != "world":
             fields.append("image_model")
@@ -183,6 +186,8 @@ class Settings:
             fields.append("text_model")
             if self.video_backend == "api":
                 fields.append("video_model")
+                if self._separate_gateway(self.video_base_url):
+                    fields.append("video_api_key")
         missing = [name for name in fields if not getattr(self, name)]
         problems = []
         if missing:
@@ -200,13 +205,15 @@ class Settings:
         if self.coder_auth != "api":
             raise ConfigError("Coding gateway disabled for local CLI login.")
         url = (self.coder_base_url or self.base_url).rstrip("/")
-        if url != self.base_url.rstrip("/") and not self.coder_api_key:
+        if self._separate_gateway(self.coder_base_url) and not self.coder_api_key:
             raise ConfigError("Set WORLDMAX_CODER_API_KEY for the separate coding gateway.")
         return url, self.coder_api_key or self.require_key("the coding agent")
 
     @property
     def video_endpoint(self) -> tuple[str, str]:
-        """``(base_url, api_key)`` for the API video backend; falls back to the gateway's."""
+        """Only reuse the shared key at the shared API root."""
+        if self._separate_gateway(self.video_base_url) and not self.video_api_key:
+            raise ConfigError("Set WORLDMAX_VIDEO_API_KEY for the separate video gateway.")
         return (self.video_base_url or self.base_url,
                 self.video_api_key or self.require_key("the video API"))
 
