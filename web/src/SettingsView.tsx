@@ -1,3 +1,4 @@
+import {LanguageSelect, useI18n, type MessageKey} from './i18n';
 import {useEffect, useState} from 'react';
 import {Save, X} from 'lucide-react';
 import type {Config} from './types';
@@ -10,6 +11,7 @@ const CLI: Record<string, {name: string; login: string; account: string}> = {
 const CODER_API_FIELDS = new Set(['coder_model', 'coder_base_url', 'coder_api_key']);
 
 function LoginCheck({backend}: {backend: string}) {
+  const {t, label} = useI18n();
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState('');
   const cli = CLI[backend];
@@ -26,7 +28,7 @@ function LoginCheck({backend}: {backend: string}) {
       if (!response.ok) throw new Error();
       if (data.status === 'signed_in') setMessage('已检测到本机登录。未检查剩余额度或模型权限。');
       else if (data.status === 'runtime') setMessage('已找到 Copilot CLI。登录和权限将在实际调用时确认。');
-      else if (data.status === 'missing') setMessage('未找到 ' + cli.name + '，请检查安装和 PATH。');
+      else if (data.status === 'missing') setMessage('missing');
       else setMessage('未确认账号登录。请在终端执行上方命令，确认使用账号登录后重试。');
     } catch {
       setMessage('检查失败，请确认工作台服务正在运行。');
@@ -37,17 +39,17 @@ function LoginCheck({backend}: {backend: string}) {
 
   return (
     <div className="coder-login">
-      <p>在运行 WorldMax 的机器上执行 <code>{cli.login}</code>，使用 {cli.account} 账号登录。已登录可跳过。</p>
-      <p>由 CLI 选择模型，额度和计费以账号方案为准。登录失败不会改用编程网关。</p>
+      <p>{t('在运行 WorldMax 的机器上执行')} <code>{cli.login}</code>{t('，使用')} {cli.account} {t('账号登录。已登录可跳过。')}</p>
+      <p>{t('由 CLI 选择模型，额度和计费以账号方案为准。登录失败不会改用编程网关。')}</p>
       <button type="button" onClick={() => void check()} disabled={checking}>
-        {checking ? '检查中…' : backend === 'copilot' ? '检查 CLI 安装' : '检查本机登录'}
+        {checking ? t('检查中…') : backend === 'copilot' ? t('检查 CLI 安装') : t('检查本机登录')}
       </button>
-      <span role="status">{message}</span>
+      <span role="status">{message === 'missing' ? t('未找到 {cli}，请检查安装和 PATH。', {cli: cli.name}) : label(message)}</span>
     </div>
   );
 }
 
-const GROUPS: {title: string; note: string; fields: {key: string; label: string; hint: string; secret?: boolean; type?: 'text' | 'number'}[]}[] = [
+const GROUPS: {title: MessageKey; note: MessageKey; fields: {key: string; label: MessageKey; hint: MessageKey; secret?: boolean; type?: 'text' | 'number'}[]}[] = [
   {
     title: '网关与模型',
     note: '剧本和图像需要网关。视频默认也由网关生成。',
@@ -110,6 +112,7 @@ export function SettingsView({config, onSaved, onClose}: {
   onSaved: (config: Config) => void;
   onClose: () => void;
 }) {
+  const {t, errorText} = useI18n();
   const [values, setValues] = useState(() => fieldValues(config));
   const backend = values.coder_backend || config.default_coder_backend;
   const auth = values.coder_auth || config.default_coder_auth;
@@ -157,44 +160,45 @@ export function SettingsView({config, onSaved, onClose}: {
       <section className="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header className="dialog-head">
           <div className="dialog-copy">
-            <h2 id="settings-title">设置</h2>
-            <p>{config.repo_root} · 运行用 {config.python}</p>
+            <h2 id="settings-title">{t('设置')}</h2>
+            <p>{config.repo_root} {t('· 运行用')} {config.python}</p>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="关闭"><X size={18} /></button>
+          <LanguageSelect />
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t('关闭')}><X size={18} /></button>
         </header>
         <div className="settings-body">
           {GROUPS.map((group) => (
             <section className="config-group" key={group.title}>
-              <header><h3>{group.title}</h3><p>{group.note}</p></header>
+              <header><h3>{t(group.title)}</h3><p>{t(group.note)}</p></header>
               {group.fields.filter((field) => visible(field.key)).map((field) => (
                 <label key={field.key}>
                   <span>
-                    {field.label}
-                    {field.secret && <i className={configured(field.key) ? 'is-on' : ''}>{configured(field.key) ? '已配置' : '未配置'}</i>}
-                    {config.overridden.includes(field.key) && <i>环境变量优先</i>}
+                    {t(field.label)}
+                    {field.secret && <i className={configured(field.key) ? 'is-on' : ''}>{configured(field.key) ? t('已配置') : t('未配置')}</i>}
+                    {config.overridden.includes(field.key) && <i>{t('环境变量优先')}</i>}
                   </span>
                   {field.key === 'coder_backend' ? (
                     <select value={backend} disabled={config.overridden.includes(field.key)}
                       onChange={(event) => setValues((current) => ({...current, coder_backend: event.target.value}))}>
                       {Object.entries(CLI)
                         .map(([id, {name}]) => (
-                          <option key={id} value={id}>{name}{id === config.default_coder_backend ? '（默认）' : ''}</option>
+                          <option key={id} value={id}>{name}{id === config.default_coder_backend ? t('（默认）') : ''}</option>
                         ))}
                     </select>
                   ) : field.key === 'coder_auth' ? (
                     <select value={auth} disabled={config.overridden.includes(field.key)}
                       onChange={(event) => setValues((current) => ({...current, coder_auth: event.target.value}))}>
-                      <option value="api">网关 API（默认）</option>
-                      <option value="subscription">本机 CLI 登录（订阅）</option>
+                      <option value="api">{t('网关 API（默认）')}</option>
+                      <option value="subscription">{t('本机 CLI 登录（订阅）')}</option>
                     </select>
                   ) : <input
                     type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}
                     value={values[field.key] ?? ''}
-                    placeholder={field.secret ? '留空 = 不修改' : ''}
+                    placeholder={field.secret ? t('留空 = 不修改') : ''}
                     autoComplete="off"
                     onChange={(event) => setValues((current) => ({...current, [field.key]: event.target.value}))}
                   />}
-                  <small>{field.hint}</small>
+                  <small>{t(field.hint)}</small>
                 </label>
               ))}
               {auth === 'subscription' && group.fields.some(({key}) => key === 'coder_auth') &&
@@ -203,10 +207,10 @@ export function SettingsView({config, onSaved, onClose}: {
           ))}
         </div>
         <footer className="dialog-actions">
-          {status && <span className={status.startsWith('已保存') ? 'save-ok' : 'save-error'}>{status}</span>}
-          <button type="button" onClick={onClose} disabled={saving}>关闭</button>
+          {status && <span className={status === '已保存到 .env' ? 'save-ok' : 'save-error'}>{status === '已保存到 .env' ? t(status) : errorText(status)}</span>}
+          <button type="button" onClick={onClose} disabled={saving}>{t('关闭')}</button>
           <button type="button" className="primary" onClick={() => void save()} disabled={saving}>
-            <Save size={15} /> {saving ? '保存中…' : '保存'}
+            <Save size={15} /> {saving ? t('保存中…') : t('保存')}
           </button>
         </footer>
       </section>

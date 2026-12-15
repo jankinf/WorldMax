@@ -1,3 +1,4 @@
+import {useI18n, type MessageKey, type Translate} from './i18n';
 import {Check, CircleDashed, Loader2, MinusCircle, XCircle} from 'lucide-react';
 import type {Catalog, JobSummary} from './types';
 
@@ -10,6 +11,7 @@ type Props = {
 };
 
 export function StageTimeline({catalog, job, lastStage, lastDetail, onPick}: Props) {
+  const {t, errorText} = useI18n();
   const done = job?.stages || {};
   const activeStage = job?.status?.state === 'running' ? job.status.stage : undefined;
   let activeIndex = catalog.stages.findIndex(({key}) => key === activeStage && !done[key]?.finished);
@@ -35,39 +37,44 @@ export function StageTimeline({catalog, job, lastStage, lastDetail, onPick}: Pro
               <span className="step-label">{meta.label}</span>
               {status === 'running' && <span className="step-detail">{
                 entry?.progress?.total ? `${entry.progress.done}/${entry.progress.total}` :
-                (isCurrent && lastDetail) || entry?.progress?.detail || '运行中'}</span>}
-              {status === 'done' && <span className="step-detail">{summarize(key, done[key])}</span>}
-              {status === 'failed' && <span className="step-detail">失败 · 可续跑</span>}
+                (isCurrent && lastDetail) || entry?.progress?.detail || t('运行中')}</span>}
+              {status === 'done' && <span className="step-detail">{summarize(key, done[key], t)}</span>}
+              {status === 'failed' && <span className="step-detail">{t('失败 · 可续跑')}</span>}
             </button>
           </li>
         );
       })}
       {job?.error && (
-        <li className="timeline-error"><XCircle size={13} /> {job.error}</li>
+        <li className="timeline-error"><XCircle size={13} /> {errorText(job.error)}</li>
       )}
     </ol>
   );
 }
 
-function summarize(key: string, stage: Record<string, unknown>): string {
-  const value = (name: string) => stage[name];
+function summarize(key: string, stage: Record<string, unknown>, t: Translate): string {
+  const quantity = (field: string, unit: MessageKey, fallback = '?') => {
+    const count = String(stage[field] ?? fallback);
+    return `${count} ${t(unit, {count: Number(count)})}`;
+  };
+  const seconds = Math.round(Number(stage.seconds ?? 0));
   switch (key) {
     case 'script':
-      return `${value('beats') ?? '?'} 情节 · ${value('characters') ?? '?'} 角色`;
+      return `${quantity('beats', '个情节')} · ${quantity('characters', '个角色')}`;
     case 'world':
-      return `${value('modules') ?? '?'} 个模块 · ${value('sessions') ?? '?'} 轮`;
+      return `${quantity('modules', '个模块')} · ${quantity('sessions', '轮')}`;
     case 'storyboard':
-      return `${value('shots') ?? '?'} 个镜头 · ${Math.round(Number(value('seconds') ?? 0))} 秒`;
+      return `${quantity('shots', '个镜头')} · ${seconds} ${t('秒')}`;
     case 'assets':
-      return `${value('characters') ?? 0} 角色 / ${value('locations') ?? 0} 场景 / ${value('props') ?? 0} 道具`;
+      return [quantity('characters', '个角色', '0'), quantity('locations', '个场景', '0'),
+        quantity('props', '个道具', '0')].join(' / ');
     case 'shots':
-      return `${value('coded') ?? 0} / ${value('total') ?? 0} 个 proxy`;
+      return `${stage.coded ?? 0} / ${quantity('total', '个 proxy', '0')}`;
     case 'references':
-      return `${value('done') ?? 0} / ${value('total') ?? 0} 张参考帧`;
+      return `${stage.done ?? 0} / ${quantity('total', '张参考帧', '0')}`;
     case 'video':
-      return `${value('done') ?? 0} / ${value('total') ?? 0} 段${value('degraded') ? ' · 有降级' : ''}`;
+      return `${stage.done ?? 0} / ${quantity('total', '个片段', '0')}${stage.degraded ? ' ' + t('· 有降级') : ''}`;
     case 'final':
-      return `${Math.round(Number(value('seconds') ?? 0))} 秒成片`;
+      return `${seconds} ${t('秒成片')}`;
     default:
       return '';
   }
