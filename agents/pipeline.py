@@ -119,7 +119,10 @@ def resolve_params(stored: dict | None, given: dict | None) -> dict:
         params["shots_limit"] = None
     if params["shots_limit"] is not None and params["shots_limit"] < 1:
         raise ValueError("--shots-limit must be at least 1")
-    if params["plots"] < 3:
+    # Imports and validated edits store the actual beat count (possibly 1–2).
+    # The three-beat minimum applies to new creative requests and overrides.
+    existing_count = (stored or {}).get("plots")
+    if params["plots"] < 1 or (params["plots"] < 3 and params["plots"] != existing_count):
         raise ValueError("--plots must be at least 3 (setup, turn, resolution)")
     if params["shots"] < params["plots"]:
         raise ValueError(f"--shots must be at least the number of beats ({params['plots']})")

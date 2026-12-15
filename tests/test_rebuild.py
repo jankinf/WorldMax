@@ -5,7 +5,7 @@ from unittest import TestCase
 
 from test_editor import make_job
 
-from agents import editor, rebuild
+from agents import editor, pipeline, rebuild
 from agents.script_writer import intake
 from core.config import Settings
 from core.jsonutil import read_json, write_json
@@ -76,3 +76,14 @@ class RebuildTests(TestCase):
         self.assertTrue((job.shot_dir(1) / "reference.png").exists())
         self.assertFalse((job.shot_dir(1) / "video.mp4").exists())
         self.assertTrue(task.exists())
+
+    def test_two_beat_import_resumes_without_lowering_creation_minimum(self):
+        bundle = editor.template({})["bundle"]
+        chain = bundle["plotChain"]
+        chain["plots"] = chain["plots"][:2]
+        chain["relationships"] = chain["relationships"][:1]
+        bundle["screenplay"]["scenes"] = bundle["screenplay"]["scenes"][:2]
+        intake.import_bundle(self.job, bundle)
+        self.assertEqual(pipeline.resolve_params(self.job.params, None)["plots"], 2)
+        with self.assertRaises(ValueError):
+            pipeline.resolve_params(None, {"plots": 2})
