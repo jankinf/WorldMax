@@ -1,7 +1,7 @@
 """Shared fixtures for offline tests."""
 import pytest
 
-from core.config import Settings
+from worldmax.core.config import Settings
 
 
 @pytest.fixture

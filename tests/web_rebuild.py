@@ -45,14 +45,14 @@ def check(browser, base, job):
 def main():
     with TemporaryDirectory() as tmp, sync_playwright() as playwright:
         root = Path(tmp)
-        for folder in ("core", "agents", "web/dist", "web/server"):
+        for folder in ("src", "web/dist", "web/server"):
             shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns("__pycache__"))
         for name in ("web/server.mjs", "web/src/catalog.json"):
             (root / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, root / name)
         job = make_job(root / "outputs")
         env = {k: v for k, v in os.environ.items() if not k.startswith("WORLDMAX_") and k != "PYTHONPATH"}
-        env.update(WORLDMAX_WEB_PORT="0", WORLDMAX_PYTHON=sys.executable, WORLDMAX_CHROMIUM="/missing")
+        env.update(PYTHONPATH=str(root / "src"), WORLDMAX_WEB_PORT="0", WORLDMAX_PYTHON=sys.executable, WORLDMAX_CHROMIUM="/missing")
         browser = playwright.chromium.launch(executable_path=os.getenv("WORLDMAX_CHROMIUM") or None)
         with subprocess.Popen(["node", "web/server.mjs"], cwd=root, env=env,
                               stdout=subprocess.PIPE, text=True) as server:

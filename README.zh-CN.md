@@ -66,7 +66,7 @@ chmod 600 .env
 
 ## 镜头怎样衔接
 
-[调度器](agents/video_producer/schedule.py) 对前一镜的最后一秒和后一镜的第一秒各采样五次，根据两侧可见的角色、道具和场景计算重叠分数。角色和画面占比大的物体权重更高。
+[调度器](src/worldmax/agents/video_producer/schedule.py) 对前一镜的最后一秒和后一镜的第一秒各采样五次，根据两侧可见的角色、道具和场景计算重叠分数。角色和画面占比大的物体权重更高。
 
 ```mermaid
 flowchart TD

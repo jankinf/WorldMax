@@ -6,9 +6,9 @@ from unittest.mock import patch
 
 import pytest
 
-from agents import pipeline
-from core import runlog
-from core.config import Settings
+from worldmax.agents import pipeline
+from worldmax.core import runlog
+from worldmax.core.config import Settings
 
 
 def records(root):

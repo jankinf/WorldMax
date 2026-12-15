@@ -28,15 +28,15 @@ sys.path.insert(0, str(ROOT))
 
 from PIL import Image  # noqa: E402
 
-import agents.pipeline as pipeline  # noqa: E402
-import agents.reference_assets as reference_assets  # noqa: E402
-import agents.script_writer as script_writer  # noqa: E402
-import agents.storyboard as storyboard  # noqa: E402
-import agents.video_producer as video_producer  # noqa: E402
-import agents.world_coder as world_coder  # noqa: E402
-from core import ffmpeg  # noqa: E402
-from core.config import FRAMES, Settings, check_video  # noqa: E402
-from core.job import Job  # noqa: E402
+import worldmax.agents.pipeline as pipeline  # noqa: E402
+import worldmax.agents.reference_assets as reference_assets  # noqa: E402
+import worldmax.agents.script_writer as script_writer  # noqa: E402
+import worldmax.agents.storyboard as storyboard  # noqa: E402
+import worldmax.agents.video_producer as video_producer  # noqa: E402
+import worldmax.agents.world_coder as world_coder  # noqa: E402
+from worldmax.core import ffmpeg  # noqa: E402
+from worldmax.core.config import FRAMES, Settings, check_video  # noqa: E402
+from worldmax.core.job import Job  # noqa: E402
 
 BEATS = [
     (1, "setup", "钟表店", "清晨"),
@@ -91,8 +91,8 @@ def make_clip(path: Path, frames: int = FRAMES) -> Path:
 
 
 def stub_script(job, **_):
-    from agents.script_writer.plot_models import PlotChain
-    from core.jsonutil import write_json
+    from worldmax.agents.script_writer.plot_models import PlotChain
+    from worldmax.core.jsonutil import write_json
 
     chain = PlotChain.from_dict(chain_payload())
     write_json(job.plot_chain_path, chain.to_dict())
@@ -107,7 +107,7 @@ def stub_script(job, **_):
 
 
 def stub_world(job, chain, settings, shot_list=None, report=print):
-    from core.jsonutil import write_json
+    from worldmax.core.jsonutil import write_json
     write_json(job.world_manifest_path, {"units": "metres", "up": "y", "locations": [], "characters": [],
                                          "props": []})
     job.mark("world", modules=3)
@@ -115,8 +115,8 @@ def stub_world(job, chain, settings, shot_list=None, report=print):
 
 
 def stub_storyboard(job, chain, screenplay, *, target_shots, settings, report):
-    from core.config import shot_timing
-    from core.jsonutil import write_json
+    from worldmax.core.config import shot_timing
+    from worldmax.core.jsonutil import write_json
     timing = shot_timing(settings.shot_seconds)
     n = max(1, round(timing.duration / 2))
     step = timing.duration / n
@@ -351,7 +351,7 @@ def test_last_frame() -> None:
             str(clip),
         ], check=True)
         probe = subprocess.run(
-            [sys.executable, "-S", str(ROOT / "agents/world_coder/tools/probe.py"), "video", str(clip)],
+            [sys.executable, "-S", str(ROOT / "src/worldmax/agents/world_coder/tools/probe.py"), "video", str(clip)],
             check=True, capture_output=True, text=True)
         assert "frames 121 " in probe.stdout
         got = ffmpeg.last_frame(clip, Path(tmp) / "last.png")

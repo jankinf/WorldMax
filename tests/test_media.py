@@ -12,10 +12,10 @@ import httpx
 
 from PIL import Image
 
-from agents.video_producer import agent
-from agents.reference_assets import selector
-from core import image, video
-from core.config import Settings, shot_timing
+from worldmax.agents.video_producer import agent
+from worldmax.agents.reference_assets import selector
+from worldmax.core import image, video
+from worldmax.core.config import Settings, shot_timing
 
 
 class VideoTests(unittest.TestCase):
@@ -54,7 +54,7 @@ class VideoTests(unittest.TestCase):
             kwargs["transport"] = httpx.MockTransport(self.respond)
             return client(**kwargs)
 
-        with patch.object(httpx, "Client", offline), patch("core.ffmpeg.uniform"):
+        with patch.object(httpx, "Client", offline), patch("worldmax.core.ffmpeg.uniform"):
             return video._api(self.settings, self.proxy, self.ref, "test", self.output, shot_timing(5))
 
     def test_uncertain_create_blocks_resubmission_even_after_restart(self):
@@ -143,8 +143,8 @@ class VideoTests(unittest.TestCase):
 
         with patch.object(selector, "entries_for", return_value=([], [])), \
                 patch.object(selector.prompts, "shot_frame", return_value="test"), \
-                patch("core.ffmpeg.first_frame", return_value=self.proxy), \
-                patch("core.ffmpeg.last_frame", return_value=self.proxy), \
+                patch("worldmax.core.ffmpeg.first_frame", return_value=self.proxy), \
+                patch("worldmax.core.ffmpeg.last_frame", return_value=self.proxy), \
                 patch.object(image, "_request", side_effect=[ok, RuntimeError("tail"), ok]) as api:
             with self.assertRaisesRegex(RuntimeError, "tail"):
                 prepare()
@@ -172,7 +172,7 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(self.calls, ["/api/videos/123", "/result"])
 
     def test_changed_inputs_cannot_reuse_or_replace_a_pending_task(self):
-        with patch("core.video._poll", side_effect=video.RetryableError("offline")):
+        with patch("worldmax.core.video._poll", side_effect=video.RetryableError("offline")):
             with self.assertRaises(video.RetryableError):
                 self.render()
         before = self.task.read_bytes()

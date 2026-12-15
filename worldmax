@@ -1,53 +1,5 @@
 #!/usr/bin/env bash
-# Source checkout launcher. Keep the working directory consistent for CLI and Web.
 set -euo pipefail
 cd "$(dirname "$0")"
-PY="${WORLDMAX_PYTHON:-python3}"
-case "${1:-}" in
-  doctor)
-    shift
-    exec "$PY" -m agents.doctor "$@"
-    ;;
-  web)
-    shift
-    case "$*" in
-      -h|--help)
-        echo "Usage: ./worldmax web [--dev]    Start the local workspace (default http://127.0.0.1:4174)"
-        exit 0 ;;
-      --dev) cd web && exec node server.mjs --dev ;;
-      "") ;;
-      *) echo "Usage: ./worldmax web [--dev]" >&2; exit 2 ;;
-    esac
-    if [[ ! -f web/dist/index.html || web/package-lock.json -nt web/dist/index.html ]] ||
-        [[ -n "$(find web/src web/public web/index.html web/vite.config.ts -newer web/dist/index.html -print -quit)" ]]; then
-      echo "building the web app…"
-      if [[ ! -x web/node_modules/.bin/vite || web/package-lock.json -nt web/node_modules/.package-lock.json ]]; then
-        (cd web && npm ci --no-audit --no-fund)
-      fi
-      (cd web && npm run build)
-    fi
-    exec node web/server.mjs
-    ;;
-  --version|-V)
-    awk -F'"' '/^version *=/ {print "WorldMax " $2; exit}' pyproject.toml
-    ;;
-  ""|-h|--help)
-    cat <<'USAGE'
-WorldMax
-  ./worldmax doctor              Check configuration and local tools
-  ./worldmax web [--dev]         Start the workspace at http://127.0.0.1:4174
-  ./worldmax generate "IDEA"     Generate a new film (may incur charges)
-  ./worldmax resume DIR          Continue a job with its saved shot limit
-  ./worldmax --version           Print the project version
-
-Use --help after any command for options. Examples:
-  ./worldmax generate "A sunflower opens at sunrise" --plots 3 --shots 3 --shots-limit 1 --dry-run
-  ./worldmax resume outputs/JOB --all-shots
-
-Legacy forms: ./worldmax "IDEA" and ./worldmax --job DIR
-USAGE
-    ;;
-  *)
-    exec "$PY" -m agents.pipeline "$@"
-    ;;
-esac
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+exec "${WORLDMAX_PYTHON:-python3}" -m worldmax "$@"

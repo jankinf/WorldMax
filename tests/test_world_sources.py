@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from agents.world_coder.contract import check_sources
+from worldmax.agents.world_coder.contract import check_sources
 
 
 class WorldSourceTests(TestCase):

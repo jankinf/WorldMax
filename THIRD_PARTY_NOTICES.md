@@ -5,8 +5,8 @@ projects below retain their applicable upstream terms and notices.
 
 ## CodeVideoModel
 
-`core/backbone.py` and the local inference code in `core/video.py` adapt the
-CodeVideoModel H3 Ref2VA runtime. `core/render.py` adapts its Playwright renderer.
+`src/worldmax/core/backbone.py` and the local inference code in `src/worldmax/core/video.py` adapt the
+CodeVideoModel H3 Ref2VA runtime. `src/worldmax/core/render.py` adapts its Playwright renderer.
 WorldMax modified these files to integrate local inference and rendering with
 its shared-world pipeline. The Apache-2.0 license text at the root of this
 repository also covers these CodeVideoModel portions.
@@ -16,7 +16,7 @@ repository also covers these CodeVideoModel portions.
 
 ## ViMax
 
-The plot-chain implementation in `agents/script_writer/plot_models.py` was
+The plot-chain implementation in `src/worldmax/agents/script_writer/plot_models.py` was
 adapted from ViMax. ViMax also informed the script-generation and reference-image
 workflows. The upstream MIT license and copyright notice are reproduced in full.
 

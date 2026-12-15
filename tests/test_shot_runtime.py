@@ -4,11 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 
-from agents.world_coder import contract
-from agents.world_coder.agent import _prepare, _verify_shot_dispatch
-from core.config import CHROMIUM, ROOT
-from core.jsonutil import write_text
-from core.render import open_world
+from worldmax.agents.world_coder import contract
+from worldmax.agents.world_coder.agent import _prepare, _verify_shot_dispatch
+from worldmax.core.config import CHROMIUM, ROOT
+from worldmax.core.jsonutil import write_text
+from worldmax.core.render import open_world
 
 
 class ShotRuntimeTests(TestCase):
@@ -20,7 +20,7 @@ class ShotRuntimeTests(TestCase):
                              (ROOT / "LICENSES/ThreeJS-MIT.txt").read_bytes())
             page = world / "case/index.html"
             self.assertEqual(page.read_bytes(),
-                             (ROOT / "agents/world_coder/templates/index.template.html").read_bytes())
+                             (ROOT / "src/worldmax/agents/world_coder/templates/index.template.html").read_bytes())
             page.write_text("custom", encoding="utf-8")
             _prepare(world, 5.0, 5)
             self.assertEqual(page.read_text(encoding="utf-8"), "custom")

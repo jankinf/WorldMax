@@ -42,8 +42,12 @@ dev = [
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
 
-[tool.uv]
-package = false
+[build-system]
+requires = ["uv_build>=0.12.9,<0.14"]
+build-backend = "uv_build"
+
+[project.scripts]
+worldmax = "worldmax.cli:main"
 
 [tool.uv.sources]
 torch = { index = "pytorch-cu126" }
@@ -66,4 +70,4 @@ select = ["E4", "E7", "E9", "F"]
 
 [tool.vulture]
 ignore_decorators = ["@pytest.fixture"]
-paths = ["agents", "core", "tests"]
+paths = ["src", "tests"]

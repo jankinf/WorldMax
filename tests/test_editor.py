@@ -19,18 +19,18 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from PIL import Image  # noqa: E402
 
-import agents.pipeline as pipeline  # noqa: E402
-import agents.rebuild as rebuild  # noqa: E402
-from agents import editor  # noqa: E402
-from agents.reference_assets import asset_edit  # noqa: E402
-from agents.script_writer import intake  # noqa: E402
-from agents.script_writer.agent import load_chain  # noqa: E402
-from agents.script_writer.plot_models import PlotChain  # noqa: E402
-from agents.world_coder import agent as world_agent  # noqa: E402
-from agents.world_coder import contract  # noqa: E402
-from core.config import Settings  # noqa: E402
-from core.job import Job  # noqa: E402
-from core.jsonutil import read_json, write_json  # noqa: E402
+import worldmax.agents.pipeline as pipeline  # noqa: E402
+import worldmax.agents.rebuild as rebuild  # noqa: E402
+from worldmax.agents import editor  # noqa: E402
+from worldmax.agents.reference_assets import asset_edit  # noqa: E402
+from worldmax.agents.script_writer import intake  # noqa: E402
+from worldmax.agents.script_writer.agent import load_chain  # noqa: E402
+from worldmax.agents.script_writer.plot_models import PlotChain  # noqa: E402
+from worldmax.agents.world_coder import agent as world_agent  # noqa: E402
+from worldmax.agents.world_coder import contract  # noqa: E402
+from worldmax.core.config import Settings  # noqa: E402
+from worldmax.core.job import Job  # noqa: E402
+from worldmax.core.jsonutil import read_json, write_json  # noqa: E402
 from test_pipeline import chain_payload  # noqa: E402
 
 

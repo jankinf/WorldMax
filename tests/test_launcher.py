@@ -10,8 +10,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from agents import pipeline
-from core.config import ROOT, Settings
+from worldmax.agents import pipeline
+from worldmax.core.config import ROOT, Settings
 
 
 class LauncherTests(TestCase):

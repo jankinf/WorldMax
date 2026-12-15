@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from core.config import Settings
-from core.local_checks import checkpoint_problem, device_problems, local_problems
+from worldmax.core.config import Settings
+from worldmax.core.local_checks import checkpoint_problem, device_problems, local_problems
 
 
 class LocalChecksTests(TestCase):

@@ -46,4 +46,4 @@
 
 ### Migration
 
-Run `uv sync --locked` and then `uv run --locked python -m core.settings_io migrate` before creating a new `.env` if you have a local YAML file. Verify the model IDs and gateway prefix with your provider. The old shell configuration file is no longer distributed.
+Run `uv sync --locked` and then `uv run --locked python -m worldmax.core.settings_io migrate` before creating a new `.env` if you have a local YAML file. Verify the model IDs and gateway prefix with your provider. The old shell configuration file is no longer distributed.

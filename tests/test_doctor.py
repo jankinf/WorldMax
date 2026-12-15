@@ -3,8 +3,8 @@ from io import StringIO
 from unittest import TestCase
 from unittest.mock import patch
 
-from agents import doctor
-from core.config import Settings
+from worldmax.agents import doctor
+from worldmax.core.config import Settings
 
 
 class DoctorTests(TestCase):

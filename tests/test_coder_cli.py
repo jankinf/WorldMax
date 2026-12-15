@@ -12,9 +12,9 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from agents import editor, pipeline
-from agents.world_coder import session
-from core.config import ConfigError, Settings
+from worldmax.agents import editor, pipeline
+from worldmax.agents.world_coder import session
+from worldmax.core.config import ConfigError, Settings
 
 
 class CoderTests(TestCase):

@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agents.world_coder.session import environment
-from core.config import Settings
+from worldmax.agents.world_coder.session import environment
+from worldmax.core.config import Settings
 
 
 class GatewayTests(unittest.TestCase):

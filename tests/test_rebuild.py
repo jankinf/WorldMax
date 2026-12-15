@@ -6,10 +6,10 @@ from unittest.mock import patch
 
 from test_editor import make_job
 
-from agents import editor, pipeline, rebuild
-from agents.script_writer import intake
-from core.config import Settings
-from core.jsonutil import read_json, write_json
+from worldmax.agents import editor, pipeline, rebuild
+from worldmax.agents.script_writer import intake
+from worldmax.core.config import Settings
+from worldmax.core.jsonutil import read_json, write_json
 
 
 class RebuildTests(TestCase):

@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 sys.path.insert(0, str(WEB.parent))
-from core.workflow import web_contract  # noqa: E402
+from worldmax.core.workflow import web_contract  # noqa: E402
 
 URL = "http://worldmax.test/"
 CONFIG = {

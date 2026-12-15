@@ -19,8 +19,8 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from agents.video_producer import agent, schedule  # noqa: E402
-from core.config import ANCHOR_ALIGN, ANCHOR_REFERENCE, Settings  # noqa: E402
+from worldmax.agents.video_producer import agent, schedule  # noqa: E402
+from worldmax.core.config import ANCHOR_ALIGN, ANCHOR_REFERENCE, Settings  # noqa: E402
 
 
 class FakeJob:

@@ -2,8 +2,8 @@
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from core.job import Job
-from core.jsonutil import write_json
+from worldmax.core.job import Job
+from worldmax.core.jsonutil import write_json
 
 
 class RecoveryTests(TestCase):
@@ -44,14 +44,14 @@ class RecoveryTests(TestCase):
     def test_cache_validation_and_local_last_frame_recovery(self):
         import subprocess
         from unittest.mock import patch
-        from agents.video_producer.agent import VideoWorker
-        from core.config import FFMPEG, Settings
+        from worldmax.agents.video_producer.agent import VideoWorker
+        from worldmax.core.config import FFMPEG, Settings
 
         clip = self.first / "video.mp4"
         last = self.first / "last_frame.png"
         last.unlink()
         worker = VideoWorker(Settings(shot_seconds=5), lambda _: None)
-        with patch("core.video.generate") as generate:
+        with patch("worldmax.core.video.generate") as generate:
             subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i",
                             "color=size=960x544:rate=24", "-frames:v", "121",
                             "-c:v", "libx264", "-movflags", "+faststart", str(clip)], check=True)
@@ -70,10 +70,10 @@ class RecoveryTests(TestCase):
 
     def test_changed_cached_inputs_block_automatic_reuse(self):
         from unittest.mock import patch
-        from agents.world_coder.agent import WorldError, code_shot
-        from agents.video_producer.agent import InvalidClipError, VideoWorker
-        from core.config import Settings
-        from core.fingerprint import fingerprint, shot_inputs
+        from worldmax.agents.world_coder.agent import WorldError, code_shot
+        from worldmax.agents.video_producer.agent import InvalidClipError, VideoWorker
+        from worldmax.core.config import Settings
+        from worldmax.core.fingerprint import fingerprint, shot_inputs
 
         folder = self.first
         shot = {"idx": 0, "ffDesc": "before"}
@@ -85,7 +85,7 @@ class RecoveryTests(TestCase):
         version = fingerprint([shot_inputs(shot), "", "", None], [folder / "proxy.mp4", ref])
         write_json(folder / "video.json", {"inputVersion": version, "keyframes": False})
         ref.write_bytes(b"new")
-        with patch("core.video.generate") as generate, self.assertRaises(InvalidClipError):
+        with patch("worldmax.core.video.generate") as generate, self.assertRaises(InvalidClipError):
             VideoWorker(Settings()).render(self.job, shot)
         generate.assert_not_called()
 

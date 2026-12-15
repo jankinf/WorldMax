@@ -6,8 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from core.config import Settings
-from core.settings_io import migrate_yaml, public_settings, save_settings
+from worldmax.core.config import Settings
+from worldmax.core.settings_io import migrate_yaml, public_settings, save_settings
 
 
 @patch.dict(os.environ, {}, clear=True)

@@ -66,7 +66,7 @@ After an edit, review the affected shots before rebuilding. The previous film st
 
 ## How shots connect
 
-At each cut, the [scheduler](agents/video_producer/schedule.py) takes five samples in the second before the cut and five in the second after it. It scores how much the visible characters, props and scenery overlap across the cut. Characters and larger objects carry more weight.
+At each cut, the [scheduler](src/worldmax/agents/video_producer/schedule.py) takes five samples in the second before the cut and five in the second after it. It scores how much the visible characters, props and scenery overlap across the cut. Characters and larger objects carry more weight.
 
 ```mermaid
 flowchart TD
