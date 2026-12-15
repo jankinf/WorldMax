@@ -84,6 +84,15 @@ const box = new THREE.Box3().setFromObject(handle.object3D);
 
 `setView(spec)` photographs one location or prop for the reference library.
 
+## Managed rendering
+
+When the session prompt says **Managed rendering is enabled**, the host pipeline
+owns all browser work. This takes precedence over instructions to run
+`render.py`, inspect rendered files, or deliver a proxy yourself. Deliver source
+and `result.json`, run projection and beat checks, then let the pipeline render,
+validate camera data and request any needed repairs. Never claim a deferred
+check passed.
+
 ## Direct visual refinement
 
 This session cannot read images: the `read` tool hands the model a text

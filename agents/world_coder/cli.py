@@ -17,6 +17,14 @@ class SessionError(RuntimeError):
 def _codex(settings: Settings, env: dict, home: Path, prompt: str, images: list[Path],
            editing: bool) -> tuple[list[str], str]:
     url, key = settings.coder_endpoint
+    if editing:
+        prompt += (
+            "\n\nManaged rendering is enabled. The host pipeline runs Chromium and validates "
+            "the render after you deliver source files and result.json. Do not start Chromium "
+            "or run render.py from this sandbox. Check framing with tools/probe.py project "
+            "and beats. Record browser checks as deferred to the pipeline. Fix issues reported "
+            "in REPAIR.md when supplied."
+        )
     env.update(CODEX_HOME=str(home), WORLDMAX_CODEX_KEY=key)
     # A temporary profile keeps this run independent of the user's login, MCP
     # servers and provider defaults. The key itself never enters the TOML file.

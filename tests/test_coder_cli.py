@@ -49,6 +49,7 @@ class CoderTests(TestCase):
             roles.append((argv[argv.index("--sandbox") + 1], "--image" in argv))
             if len(roles) == 1:
                 self.assertIn("repair the scene", opts["input"])
+                self.assertIn("Managed rendering is enabled", opts["input"])
             else:
                 self.assertIn("verdict:", opts["input"])
             Path(argv[argv.index("--output-last-message") + 1]).write_text("verdict: OK")
