@@ -22,8 +22,6 @@ export function pipelineManager({python, repoRoot, jobDir, broadcast, httpError}
       run.lines.push(line);
       if (run.lines.length > 4000) run.lines.splice(0, 1000);
       broadcast({type: 'log', job, line});
-      const match = /^\[([a-z_]+)(?: [^\]]*)?\]\s*(.*)$/.exec(line);
-      if (match) broadcast({type: 'progress', job, stage: match[1], detail: match[2]});
     }
     const stdout = createInterface({input: child.stdout});
     createInterface({input: child.stderr}).on('line', log);

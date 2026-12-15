@@ -16,6 +16,7 @@ npm --prefix web run typecheck
 npm --prefix web run build
 npm --prefix web test
 uv run --locked python tests/web_i18n.py
+uv run --locked python tests/web_rebuild.py
 ```
 
 The [GPU integration test](../docs/local-video.md#gpu-integration-test) is skipped by default. Run it separately with local H3 weights and a GPU environment.

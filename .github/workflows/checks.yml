@@ -46,7 +46,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install uv==0.12.9
-      - run: uv run --locked python tests/web_i18n.py
+      - run: |
+          uv run --locked python tests/web_i18n.py
+          uv run --locked python tests/web_rebuild.py
         working-directory: .
         env:
           WORLDMAX_CHROMIUM: /usr/bin/google-chrome

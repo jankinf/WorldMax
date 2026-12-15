@@ -50,9 +50,9 @@ def workspace(browser, locale, width, jobs):
         path = urlsplit(request.url).path
         if request.method != "GET":
             writes.append((request.method, path))
-            if path == "/api/rebuild/plan":
+            if path in ("/api/rebuild/plan", "/api/rebuild"):
                 route.fulfill(json={
-                    "action": {"type": "shots", "shots": [1]}, "keep": ["世界", "资产库"],
+                    "revision": "fixture", "action": {"type": "shots", "shots": [1]}, "keep": ["世界", "资产库"],
                     "stages": [{"stage": "shots", "shots": [1]}],
                     "counts": {"shots_restaged": 1, "image_calls": 1, "video_clips": 1},
                 })
@@ -188,7 +188,12 @@ def check_job(browser, width):
     plan.get_by_label("界面语言").select_option("en")
     expect(plan).to_contain_text("1 shot to restage")
     expect(plan.locator(".is-keep")).to_contain_text("Assets")
-    plan.get_by_role("button", name="Cancel", exact=True).click()
+    plan.get_by_role("button", name="Start rebuild", exact=True).click()
+    expect(plan).to_have_count(0)
+    picker.select_option("zh-CN")
+    page.get_by_role("button", name="重做此镜头", exact=True).click()
+    expect(plan.get_by_text("开始重建", exact=True)).to_be_enabled()
+    plan.get_by_text("取消", exact=True).click()
     picker.select_option("zh-CN")
     tabs.get_by_text("资产库", exact=True).click()
     page.locator(".asset-pair button").first.click()
@@ -206,7 +211,8 @@ def check_job(browser, width):
     dialog.get_by_role("button", name="Close").click()
     tabs.get_by_text("Run log").click()
     expect(page.locator(".log-view")).to_have_text("\n".join(DETAIL["log"]))
-    assert not failures and writes == [("POST", "/api/edit"), ("POST", "/api/rebuild/plan")], (failures, writes)
+    assert not failures and writes == [("POST", path) for path in (
+        "/api/edit", "/api/rebuild/plan", "/api/rebuild", "/api/rebuild/plan")], (failures, writes)
     page.close()
 
 

@@ -39,8 +39,6 @@ export default function App() {
   const [detail, setDetail] = useState<JobDetail | null>(null);
   const [tab, setTab] = useState('plot');
   const [logLines, setLogLines] = useState<string[]>([]);
-  const [lastStage, setLastStage] = useState('');
-  const [lastDetail, setLastDetail] = useState('');
   const [newOpen, setNewOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -54,6 +52,9 @@ export default function App() {
   const catalog = useCatalog(config?.catalog);
   const stages = catalog?.stages ?? [];
   const current = jobs.find((job) => job.id === selected) || null;
+  const lastStage = current?.running && current.status?.state === 'running' ? current.status.stage || '' : '';
+  const lastDetail = current?.status?.detail || '';
+
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -129,7 +130,7 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [current?.running, selected, refreshJobs, loadDetail]);
 
-  // Live events: logs, progress, and a refresh whenever a run starts or ends.
+  // Live events: logs and a refresh whenever a run starts or ends.
   useEffect(() => {
     const source = new EventSource('/api/events');
     source.onmessage = (message) => {
@@ -137,11 +138,6 @@ export default function App() {
       if (event.type === 'log') {
         if (event.job !== selected) return;
         setLogLines((lines) => [...lines.slice(-1500), event.line]);
-      } else if (event.type === 'progress') {
-        if (event.job !== selected) return;
-        setLastStage(event.stage);
-        setLastDetail(event.detail);
-        if (event.stage === 'final' || event.detail.includes('done:')) void refreshJobs().then(() => loadDetail(selected));
       } else if (event.type === 'jobs_changed') {
         void refreshJobs();
         if (selected) void loadDetail(selected);
@@ -151,7 +147,7 @@ export default function App() {
   }, [loadDetail, refreshJobs, selected]);
 
   useEffect(() => {
-    if (lastStage && catalog) setTab(tabForStage(lastStage));
+    if (lastStage && catalog?.stages.some(stage => stage.key === lastStage)) setTab(tabForStage(lastStage));
     // only follow the pipeline, not the user's own tab clicks
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastStage]);
@@ -175,7 +171,6 @@ export default function App() {
       setNewOpen(false);
       setSelected(payload.id);
       setTab('plot');
-      setLastStage('');
       await run({id: payload.id}, []);
       await refreshJobs();
     } catch (error) {
@@ -249,7 +244,7 @@ export default function App() {
             const done = stages.filter(({key}) => job.stages[key]?.finished && !job.stages[key]?.error).length;
             return (
               <div key={job.id} className={`project-item${job.id === selected ? ' is-selected' : ''}`}>
-                <button type="button" className="project-open" onClick={() => { setSelected(job.id); setLastStage(''); setSidebarOpen(false); }}>
+                <button type="button" className="project-open" onClick={() => { setSelected(job.id); setSidebarOpen(false); }}>
                   <span className="project-title">
                     {job.running && <Loader2 size={12} className="spin" />}
                     {job.title || job.idea.slice(0, 24) || job.id}

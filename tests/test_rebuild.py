@@ -98,6 +98,22 @@ class RebuildTests(TestCase):
         with self.assertRaises(ValueError):
             pipeline.resolve_params(None, {"plots": 2})
 
+    def test_preflight_archive_and_execution_share_the_same_lock(self):
+        job = self.job
+        request = {"shots": [0], "revision": rebuild.plan(job, shots=[0])["revision"]}
+        owners = []
+
+        def check(*args):
+            owners.append(job.running_pid)
+            return []
+
+        with patch.object(pipeline, "preflight", side_effect=check), patch.object(pipeline, "_stages", side_effect=check):
+            pipeline.run(job=job, settings=Settings(), rebuild_request=request, on_rebuilt=check, report=lambda _: None)
+        self.assertEqual(len(owners), 3)
+        self.assertIsNotNone(owners[0])
+        self.assertEqual(len(set(owners)), 1)
+        self.assertFalse(job.lock_path.exists())
+
     def test_failed_rebuild_keeps_previous_film_available(self):
         job = self.job
         with patch.object(pipeline, "preflight", return_value=[]), \

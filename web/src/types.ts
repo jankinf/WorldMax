@@ -226,6 +226,5 @@ export type Config = {
 
 export type RunEvent =
   | {type: 'log'; job: string; line: string}
-  | {type: 'progress'; job: string; stage: string; detail: string}
   | {type: 'jobs_changed'}
   | {type: 'hello'};
