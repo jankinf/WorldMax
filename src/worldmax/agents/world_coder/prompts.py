@@ -118,6 +118,8 @@ detail, materials or lighting mood. A place has to read as that place by its
 @RUNTIME@
 
 ## What to build
+- Set every character height in `world.json` between @MIN_HEIGHT@ and @MAX_HEIGHT@ metres inclusive.
+  Use the same height for its proxy geometry, including small nonhuman leads.
 - One module per row of the identity tables below, at exactly the path listed
   in `case/world/registry.js`. Nothing that is not in the tables, except scenery
   inside a location module and shared helpers (`case/world/materials.js`,
@@ -381,6 +383,7 @@ def world_brief(chain, entries: list[dict], states: dict, shots=None,
     return _experiment_adjust(_fill(WORLD, {
         "RUNTIME": _runtime(), "TARGET": _target(shot_seconds),
         "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
+        "MIN_HEIGHT": str(contract.MIN_HEIGHT), "MAX_HEIGHT": str(contract.MAX_HEIGHT),
         "SCHEMA": _json(SCHEMA), "MARKS": str(contract.MIN_MARKS), "CAMERAS": str(contract.MIN_CAMERAS),
         "CATALOG": _json(catalog), "STATES": _json(states),
         "SHOTS": _json([_shot_requirement(shot) for shot in (shots or [])]),

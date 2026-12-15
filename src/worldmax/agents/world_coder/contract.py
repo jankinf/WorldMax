@@ -41,6 +41,7 @@ from worldmax.core.jsonutil import slug
 KINDS = ("location", "character", "prop")
 MIN_MARKS = 3
 MIN_CAMERAS = 3
+MIN_HEIGHT, MAX_HEIGHT = 0.2, 4
 ESTABLISHING = "establishing"
 MAIN_TOKENS = ("reconstruction", "pause", "seek", "getCameraState", "entities", "setView",
                "world/registry.js", "shots/index.js")
@@ -221,8 +222,8 @@ def check_manifest(root: Path, chain, states: dict) -> list[str]:
 
     for name, row in characters.items():
         height = row.get("height")
-        if isinstance(height, bool) or not isinstance(height, (int, float)) or not 0.2 <= height <= 4:
-            problems.append(f"character {name!r}: height must be in metres (0.2..4)")
+        if isinstance(height, bool) or not isinstance(height, (int, float)) or not MIN_HEIGHT <= height <= MAX_HEIGHT:
+            problems.append(f"character {name!r}: height must be in metres ({MIN_HEIGHT}..{MAX_HEIGHT})")
     for name, row in props.items():
         if not _vec(row.get("size"), 3) or any(v <= 0 for v in row["size"]):
             problems.append(f"prop {name!r}: size must be [x,y,z] in metres, all > 0")
