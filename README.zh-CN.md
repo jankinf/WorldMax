@@ -269,5 +269,6 @@ uv run --locked python tests/test_pipeline.py
 npm --prefix web ci
 npm --prefix web run typecheck
 npm --prefix web run build
+npm --prefix web test
 uv run --locked python tests/web_i18n.py
 ```

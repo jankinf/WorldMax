@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed a 404 on the workspace home page in development mode. The server falls back to polling when native file watchers are unavailable.
 - Use `./worldmax generate "IDEA"` to start a film and `./worldmax resume DIR` to continue it. Add `--all-shots` to finish a trial. The original CLI forms still work.
 - Check the project version with `./worldmax --version` and see each command's options with `--help`.
 - The [local H3 integration test](tests/gpu/test_local_video.py) replaces the standalone validation script and runs only when explicitly enabled.

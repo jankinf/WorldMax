@@ -7,7 +7,7 @@
 import {spawn} from 'node:child_process';
 import {createReadStream} from 'node:fs';
 import {readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
-import {existsSync} from 'node:fs';
+import {existsSync, watch} from 'node:fs';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
@@ -587,6 +587,7 @@ const server = createServer(async (request, response) => {
       return streamArtifact(response, url.searchParams.get('job') || '', url.searchParams.get('path') || '');
     }
     if (url.pathname === '/api/health') return sendJson(response, 200, {ok: true, python, repoRoot});
+    if (url.pathname.startsWith('/api/')) return sendJson(response, 404, {error: 'not found'});
     if (vite) return vite.middlewares(request, response, () => sendJson(response, 404, {error: 'not found'}));
     return serveBuiltApp(response, url.pathname);
   } catch (error) {
@@ -633,10 +634,23 @@ async function serveBuiltApp(response, pathname) {
 
 if (isDev) {
   const {createServer: createViteServer} = await import('vite');
-  vite = await createViteServer({root: webRoot, server: {middlewareMode: true}, appType: 'custom'});
+  // On Linux the per-user inotify instance limit can be exhausted by other apps.
+  let watcher;
+  try {
+    watch(webRoot, {persistent: false}).close();
+  } catch (error) {
+    if (!['EMFILE', 'ENOSPC'].includes(error.code)) throw error;
+    console.warn('File watchers unavailable. Using polling for development.');
+    watcher = {usePolling: true, interval: 500};
+  }
+  vite = await createViteServer({
+    root: webRoot,
+    appType: 'spa',
+    server: {middlewareMode: true, hmr: {server}, watch: watcher},
+  });
 }
 
 server.listen(port, host, () => {
-  console.log(`WorldMax web: http://${host}:${port}  (python: ${python})`);
+  console.log(`WorldMax web: http://${host}:${server.address().port}  (python: ${python})`);
   console.log(`jobs: ${outputsRoot}`);
 });

@@ -18,6 +18,8 @@ node web/server.mjs
 ./worldmax web --dev    # Vite 开发模式，前端热更新
 ```
 
+开发模式下若系统的文件监听资源已耗尽，工作台会提示并改用轮询。也可用 `CHOKIDAR_USEPOLLING=true ./worldmax web --dev` 手动开启。
+
 下面的启动选项通过进程环境变量传入，在读取项目 `.env` 前生效。
 
 | 变量 | 默认 | 说明 |
