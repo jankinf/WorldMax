@@ -5,12 +5,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
 
 from PIL import Image
 
+from agents.video_producer import agent
 from core import image, video
 from core.config import Settings, shot_timing
 
@@ -96,6 +98,19 @@ class VideoTests(unittest.TestCase):
             self.render()
         self.assertFalse(self.task.exists())
         self.render()
+
+    def test_worker_does_not_retry_an_unconfirmed_submission(self):
+        job = SimpleNamespace(shot_dir=lambda idx: self.output.parent)
+        plan = {"levels": [[0]], "boundaries": []}
+        with patch.object(agent.schedule, "plan", return_value=plan), \
+                patch.object(agent, "prompt_for", return_value="prompt"), \
+                patch.object(agent, "_identity_images", return_value=[self.ref]), \
+                patch.object(agent, "_identity_sheets", return_value=[]), \
+                patch.object(video, "generate", side_effect=video.SubmissionError("check history")) as create:
+            with self.assertRaisesRegex(video.SubmissionError, "check history"):
+                agent.run(self.settings, job, SimpleNamespace(script={}),
+                          SimpleNamespace(shots=[{"idx": 0}]), report=lambda _: None)
+            create.assert_called_once()
 
     def test_reference_uploads(self):
         self.assertFalse(self.render().degraded)

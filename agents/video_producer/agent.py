@@ -21,6 +21,10 @@ from . import schedule
 STAGE = "video"
 
 
+class InvalidClipError(ValueError):
+    """A paid clip exists but is unusable. Require an explicit recovery decision."""
+
+
 class VideoWorker:
     """Renders clips one at a time, reusing the loaded backbone (local backend only)."""
 
@@ -66,7 +70,7 @@ class VideoWorker:
             try:
                 check_video(clip, frames=shot_timing(self.settings.shot_seconds).frames)
             except (ValueError, KeyError, TypeError, ZeroDivisionError, OSError) as exc:
-                raise ValueError(
+                raise InvalidClipError(
                     f"Invalid cached shot {idx:03d} ({clip}). Restore a valid video.mp4 from backup "
                     "or explicitly rebuild this shot in the workspace. No automatic resubmission."
                 ) from exc
@@ -502,6 +506,9 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                     return worker.render(job, shot, style,
                                          getattr(shot_list, "film_prompt", ""), anchor=anchor,
                                          anchor_role=role)
+                except (video.SubmissionError, InvalidClipError):
+                    # Preserve the actionable error in job.json and the web workspace.
+                    raise
                 except Exception as exc:
                     report(f"[video] shot {shot['idx']:03d} failed: {type(exc).__name__}: {exc}")
                     return None
