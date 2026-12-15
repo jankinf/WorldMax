@@ -1,4 +1,6 @@
 """Check the CLI adapters without installing agents or contacting a gateway."""
+import base64
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -54,6 +56,37 @@ class CoderTests(TestCase):
 
         self.exercise(launch)
         self.assertEqual(roles, [("workspace-write", False), ("read-only", False), ("read-only", True)])
+
+    def test_claude_tools_and_images(self):
+        self.settings.coder_backend = "claude"
+        roles = []
+
+        def launch(argv, **opts):
+            self.assertEqual(argv[0], "claude")
+            self.assertNotIn("coder-secret", str(argv))
+            self.assertNotIn("shared-secret", str(opts["env"]))
+            self.assertEqual(opts["env"]["ANTHROPIC_BASE_URL"], "https://coding.invalid")
+            self.assertEqual(opts["env"]["ANTHROPIC_API_KEY"], "coder-secret")
+            self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
+            content = json.loads(opts["input"])["message"]["content"]
+            roles.append(argv[argv.index("--tools") + 1])
+            if len(roles) == 3:
+                self.assertEqual(base64.b64decode(content[1]["source"]["data"]), self.image.read_bytes())
+            else:
+                self.assertEqual(len(content), 1)
+            output = '{"type":"assistant","text":"verdict: DEFECTS"}\n{"type":"result","result":"verdict: OK"}'
+            return subprocess.CompletedProcess(argv, 0, output, "")
+
+        self.exercise(launch)
+        self.assertEqual(roles, ["Read,Glob,Grep,Edit,Write,Bash", "Read,Glob,Grep", ""])
+
+    def test_claude_rejects_incomplete_or_error_events(self):
+        self.settings.coder_backend = "claude"
+        for output in ('{"type":"assistant"}', '{"type":"result","is_error":true,"result":"error"}'):
+            proc = subprocess.CompletedProcess(["cli"], 0, output, "")
+            with patch.object(session, "available", return_value=True), patch("subprocess.run", return_value=proc):
+                with self.assertRaises(session.SessionError):
+                    session.run(self.work, "repair", self.settings)
 
     def test_no_implicit_fallback(self):
         with patch.dict(os.environ, {"WORLDMAX_CODER_BACKEND": "invalid"}):

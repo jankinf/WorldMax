@@ -1,6 +1,7 @@
 """Non-interactive coding CLIs. Keep role prompts and credentials out of logs."""
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 from pathlib import Path
@@ -38,6 +39,44 @@ def _codex(settings: Settings, env: dict, home: Path, prompt: str, images: list[
     return [*command, "-"], prompt
 
 
+def _claude(settings: Settings, env: dict, home: Path, prompt: str, images: list[Path],
+            editing: bool) -> tuple[list[str], str]:
+    url, key = settings.coder_endpoint
+    # Claude Code appends /v1/messages to its base URL.
+    env.update(ANTHROPIC_BASE_URL=url.removesuffix("/v1"), ANTHROPIC_API_KEY=key,
+               CLAUDE_CONFIG_DIR=str(home), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+    tools = ["Read", "Glob", "Grep"] if not images or editing else []
+    allowed = tools.copy()
+    if editing:
+        tools.extend(["Edit", "Write", "Bash"])
+        allowed.extend(["Edit", "Write", "Bash(python render.py *)", "Bash(python tools/probe.py *)"])
+    command = ["claude", "--print", "--bare", "--no-session-persistence", "--strict-mcp-config",
+               "--setting-sources", "", "--model", settings.coder_model, "--permission-mode", "dontAsk",
+               "--tools", ",".join(tools), "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+    if allowed:
+        command.extend(["--allowedTools", *allowed])
+    content = [{"type": "text", "text": prompt}]
+    for path in images:
+        content.append({"type": "image", "source": {
+            "type": "base64", "media_type": "image/png",
+            "data": base64.b64encode(path.read_bytes()).decode("ascii"),
+        }})
+    message = {"type": "user", "message": {"role": "user", "content": content}}
+    return command, json.dumps(message, ensure_ascii=False) + "\n"
+
+
+def _claude_result(stdout: str) -> tuple[str, bool]:
+    # Only a final result counts. Tool output can itself contain verdict examples.
+    for line in reversed(stdout.splitlines()):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            return str(event.get("result") or "").strip(), bool(event.get("is_error"))
+    return "", True
+
+
 def invoke(work: Path, settings: Settings, env: dict, role: str, prompt: str, images: list[Path],
            log_name: str, *, editing: bool) -> str:
     """Use the same role instructions as Copilot, without its YAML metadata."""
@@ -48,20 +87,26 @@ def invoke(work: Path, settings: Settings, env: dict, role: str, prompt: str, im
     backend = settings.coder_backend
     with TemporaryDirectory(prefix="worldmax-coder-") as tmp:
         home = Path(tmp)
-        command, stdin = _codex(settings, env, home, prompt, images, editing)
+        adapter = {"codex": _codex, "claude": _claude}[backend]
+        command, stdin = adapter(settings, env, home, prompt, images, editing)
         try:
             proc = subprocess.run(command, input=stdin, cwd=work, env=env, capture_output=True,
                                   text=True, errors="replace", timeout=settings.coding_timeout)
         except subprocess.TimeoutExpired as exc:
             raise SessionError(f"{backend} timed out after {settings.coding_timeout}s") from exc
-        response = home / "answer.txt"
-        text = response.read_text(encoding="utf-8").strip() if response.exists() else ""
+        failed = bool(proc.returncode)
+        if backend == "codex":
+            response = home / "answer.txt"
+            text = response.read_text(encoding="utf-8").strip() if response.exists() else ""
+        else:
+            text, error = _claude_result(proc.stdout)
+            failed = failed or error
         # Avoid persisting tool transcripts, embedded images, or an echoed key.
-        detail = text if proc.returncode == 0 else proc.stderr[-1200:]
+        detail = (proc.stderr or text)[-1200:] if failed else text
         for secret in (settings.api_key, settings.coder_api_key, settings.video_api_key):
             if secret:
                 detail = detail.replace(secret, "[redacted]")
         log.write_text(f"{backend} {role} (exit {proc.returncode})\n{detail}\n", encoding="utf-8")
-        if proc.returncode or (not text and not editing):
+        if failed or (not text and not editing):
             raise SessionError(f"{backend} failed to return a result (exit {proc.returncode}). See {log}")
         return text

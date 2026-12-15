@@ -80,7 +80,7 @@ def shot_timing(seconds: int | None = None) -> Timing:
 
 # --------------------------------------------------------------------------- settings
 
-CODER_BACKENDS = ("copilot", "codex")
+CODER_BACKENDS = ("copilot", "codex", "claude")
 
 
 class ConfigError(RuntimeError):
