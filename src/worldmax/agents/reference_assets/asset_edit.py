@@ -15,7 +15,7 @@ from typing import Callable
 
 from PIL import Image, ImageOps
 
-from worldmax.core import image
+from worldmax.backends import image
 from worldmax.core.config import REFERENCE_SIZE, Settings
 from worldmax.core.jsonutil import read_json, write_json
 

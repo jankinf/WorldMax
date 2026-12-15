@@ -15,8 +15,8 @@ from typing import Any, Callable
 
 import httpx
 
-from .runlog import event
-from .config import ConfigError, Settings
+from worldmax.core.runlog import event
+from worldmax.core.config import ConfigError, Settings
 
 MAX_ATTEMPTS = 3
 RETRY_BACKOFF = (1.0, 4.0)
@@ -76,7 +76,7 @@ def chat_json(settings: Settings, messages: list[dict], validate: Callable[[dict
               on_attempt: Callable[[int, str], None] | None = None,
               model: str | None = None, temperature: float | None = 0.7) -> Any:
     """Call, parse, validate; on failure append the model's own reply plus a repair turn."""
-    from .jsonutil import extract_json_object
+    from worldmax.core.jsonutil import extract_json_object
 
     last_error: Exception | None = None
     for attempt in range(1, attempts + 1):

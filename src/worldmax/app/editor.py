@@ -23,7 +23,8 @@ from worldmax.agents.script_writer.agent import load_chain
 from worldmax.agents.script_writer.plot_models import PlotChain
 from worldmax.agents.script_writer.screenplay_models import Screenplay, validate_scenes
 from worldmax.agents.storyboard.models import validate as validate_storyboard
-from worldmax.agents.world_coder import contract, session
+from worldmax.agents.world_coder import contract
+from worldmax.backends.coding import session
 from worldmax.core.workflow import shot_target
 from worldmax.core.config import CODER_BACKENDS, Settings
 from worldmax.core.fingerprint import shot_inputs

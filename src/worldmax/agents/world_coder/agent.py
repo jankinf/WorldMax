@@ -32,7 +32,9 @@ from worldmax.core.config import ROOT, Settings, shot_timing
 from worldmax.core.jsonutil import read_json, write_json, write_text
 from worldmax.core.render import open_world, render, render_stills
 
-from . import contract, session
+from worldmax.backends.coding import session
+
+from . import contract
 from .prompts import repair_brief, shot_brief, world_brief
 
 STAGE = "world"

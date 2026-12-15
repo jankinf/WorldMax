@@ -5,7 +5,7 @@ import argparse
 import sys
 from collections.abc import Iterator
 
-from worldmax.agents.world_coder import session
+from worldmax.backends.coding import session
 from worldmax.core import ffmpeg
 from worldmax.core.config import CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, Settings
 
@@ -38,7 +38,7 @@ def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, l
     problem = session.readiness_problem(settings)
     yield f"{settings.coder_backend} CLI ({settings.coder_auth})", [problem] if problem else []
     if mode == "full" and settings.video_backend == "local":
-        from worldmax.core.local_checks import local_problems
+        from worldmax.backends.video.local_checks import local_problems
         yield "Local MiniMax-H3", local_problems(settings)
 
 

@@ -16,7 +16,8 @@ from typing import Callable
 
 from PIL import Image
 
-from worldmax.core import ffmpeg, image, runlog
+from worldmax.backends import image
+from worldmax.core import ffmpeg, runlog
 from worldmax.core.fingerprint import fingerprint, shot_inputs
 from worldmax.core.config import REFERENCE_SIZE, Settings
 from worldmax.core.jsonutil import read_json, write_json, write_text

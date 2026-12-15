@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from . import RESOURCES
 from worldmax.core.config import Settings
 
 
@@ -97,7 +98,7 @@ def _claude_result(stdout: str) -> tuple[str, bool]:
 def invoke(work: Path, settings: Settings, env: dict, role: str, prompt: str, images: list[Path],
            log_name: str, *, editing: bool) -> str:
     """Use the same role instructions as Copilot, without its YAML metadata."""
-    instructions = Path(__file__).with_name(role).read_text(encoding="utf-8").split("---", 2)[-1].strip()
+    instructions = (RESOURCES / role).read_text(encoding="utf-8").split("---", 2)[-1].strip()
     prompt = instructions + "\n\n" + prompt
     log = work / "logs" / log_name
     log.parent.mkdir(parents=True, exist_ok=True)

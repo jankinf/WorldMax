@@ -51,7 +51,7 @@ class RecoveryTests(TestCase):
         last = self.first / "last_frame.png"
         last.unlink()
         worker = VideoWorker(Settings(shot_seconds=5), lambda _: None)
-        with patch("worldmax.core.video.generate") as generate:
+        with patch("worldmax.backends.video.generate") as generate:
             subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i",
                             "color=size=960x544:rate=24", "-frames:v", "121",
                             "-c:v", "libx264", "-movflags", "+faststart", str(clip)], check=True)
@@ -85,7 +85,7 @@ class RecoveryTests(TestCase):
         version = fingerprint([shot_inputs(shot), "", "", None], [folder / "proxy.mp4", ref])
         write_json(folder / "video.json", {"inputVersion": version, "keyframes": False})
         ref.write_bytes(b"new")
-        with patch("worldmax.core.video.generate") as generate, self.assertRaises(InvalidClipError):
+        with patch("worldmax.backends.video.generate") as generate, self.assertRaises(InvalidClipError):
             VideoWorker(Settings()).render(self.job, shot)
         generate.assert_not_called()
 

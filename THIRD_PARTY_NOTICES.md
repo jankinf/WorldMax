@@ -5,7 +5,7 @@ projects below retain their applicable upstream terms and notices.
 
 ## CodeVideoModel
 
-`src/worldmax/core/backbone.py` and the local inference code in `src/worldmax/core/video.py` adapt the
+`src/worldmax/backends/video/backbone.py` and the local inference code in `src/worldmax/backends/video/local.py` adapt the
 CodeVideoModel H3 Ref2VA runtime. `src/worldmax/core/render.py` adapts its Playwright renderer.
 WorldMax modified these files to integrate local inference and rendering with
 its shared-world pipeline. The Apache-2.0 license text at the root of this

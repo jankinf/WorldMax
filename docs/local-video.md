@@ -18,7 +18,7 @@ For a full job, install Chromium with `.venv-gpu/bin/python -m playwright instal
 
 ### GPU integration test
 
-The opt-in [GPU integration test](../tests/gpu/test_local_video.py) calls `worldmax.core.video.generate` with the first 121 Sunflower proxy frames and the first frame of the demo film, seed 42 and 5 proxy steps out of 20. It requires the local backend, full proxy conditioning and an audio stream. Each run creates `outputs/h3-*/sunflower.mp4`. Missing gateway settings still cause doctor to exit nonzero. This test only needs its local H3 and FFmpeg checks.
+The opt-in [GPU integration test](../tests/gpu/test_local_video.py) calls `worldmax.backends.video.generate` with the first 121 Sunflower proxy frames and the first frame of the demo film, seed 42 and 5 proxy steps out of 20. It requires the local backend, full proxy conditioning and an audio stream. Each run creates `outputs/h3-*/sunflower.mp4`. Missing gateway settings still cause doctor to exit nonzero. This test only needs its local H3 and FFmpeg checks.
 
 The run took 576.6 s including load and cleanup. Peak device usage sampled every 500 ms was 76.73 GiB for generation and 75.38 GiB for text. Peak process RSS reached 136.97 GiB during cleanup. Single-card and RTX 3090 operation remain untested. The upstream hashes matched. All 121 frames decoded at 960 × 544, 24 fps (5.042 s), H.264 with 48 kHz stereo AAC. A process-tree trace of connect calls recorded no IPv4 or IPv6 connections.
 
@@ -52,7 +52,7 @@ UV_PROJECT_ENVIRONMENT=.venv-gpu uv sync --locked --extra gpu --no-dev --python 
 
 ### GPU 集成测试
 
-[GPU 集成测试](../tests/gpu/test_local_video.py) 取《向日葵》白模视频前 121 帧和示例成片首帧，调用 `worldmax.core.video.generate`。种子为 42，20 步去噪中的前 5 步使用白模视频。默认跳过，显式启用后会验证使用本地后端、未降级且成片包含音轨。每次输出到新的 `outputs/h3-*/sunflower.mp4`。缺少网关配置时 doctor 仍会返回非零退出码，本测试只需本地 H3 与 FFmpeg 检查通过。
+[GPU 集成测试](../tests/gpu/test_local_video.py) 取《向日葵》白模视频前 121 帧和示例成片首帧，调用 `worldmax.backends.video.generate`。种子为 42，20 步去噪中的前 5 步使用白模视频。默认跳过，显式启用后会验证使用本地后端、未降级且成片包含音轨。每次输出到新的 `outputs/h3-*/sunflower.mp4`。缺少网关配置时 doctor 仍会返回非零退出码，本测试只需本地 H3 与 FFmpeg 检查通过。
 
 含加载与释放模型共耗时 576.6 秒。每 500 毫秒采样一次，生成卡和文本卡显存峰值分别为 76.73 GiB 和 75.38 GiB。进程常驻内存在释放模型时达到峰值 136.97 GiB。单卡及 RTX 3090 尚未验证。上游哈希校验通过。输出完整解码通过，视频为 H.264、960 × 544、24 fps、121 帧（5.042 秒），音频为 48 kHz 双声道 AAC。跟踪推理进程及子进程的 connect 调用，未发现 IPv4 或 IPv6 连接。
 

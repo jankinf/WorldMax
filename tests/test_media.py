@@ -14,7 +14,7 @@ from PIL import Image
 
 from worldmax.agents.video_producer import agent
 from worldmax.agents.reference_assets import selector
-from worldmax.core import image, video
+from worldmax.backends import image, video
 from worldmax.core.config import Settings, shot_timing
 
 
@@ -55,7 +55,7 @@ class VideoTests(unittest.TestCase):
             return client(**kwargs)
 
         with patch.object(httpx, "Client", offline), patch("worldmax.core.ffmpeg.uniform"):
-            return video._api(self.settings, self.proxy, self.ref, "test", self.output, shot_timing(5))
+            return video.api.render(self.settings, self.proxy, self.ref, "test", self.output, shot_timing(5))
 
     def test_uncertain_create_blocks_resubmission_even_after_restart(self):
         for response in ({"accepted": True}, [], {"id": " "}, {"id": True}):
@@ -172,7 +172,7 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(self.calls, ["/api/videos/123", "/result"])
 
     def test_changed_inputs_cannot_reuse_or_replace_a_pending_task(self):
-        with patch("worldmax.core.video._poll", side_effect=video.RetryableError("offline")):
+        with patch("worldmax.backends.video.api._poll", side_effect=video.RetryableError("offline")):
             with self.assertRaises(video.RetryableError):
                 self.render()
         before = self.task.read_bytes()

@@ -10,7 +10,7 @@ from typing import Callable
 
 from worldmax.core.config import Settings
 from worldmax.core.jsonutil import read_json, write_json
-from worldmax.core.llm import chat_json
+from worldmax.backends.llm import chat_json
 
 from .models import ShotList, validate
 from .prompts import messages, repair

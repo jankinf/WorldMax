@@ -12,7 +12,8 @@ from contextvars import copy_context
 from pathlib import Path
 from typing import Callable
 
-from worldmax.core import ffmpeg, video, runlog
+from worldmax.backends import video
+from worldmax.core import ffmpeg, runlog
 from worldmax.core.config import (CLIP_SECONDS, DEFAULT_SHOT_SECONDS, FPS, Settings, check_video,
                          shot_timing)
 from worldmax.core.fingerprint import fingerprint, shot_inputs
@@ -37,7 +38,7 @@ class VideoWorker:
 
     def __enter__(self) -> "VideoWorker":
         if self.settings.video_backend == "local":
-            from worldmax.core.backbone import H3
+            from worldmax.backends.video.backbone import H3
             self.report(f"[video] loading the backbone from {self.settings.model_root} "
                         f"(text on {self.settings.text_device}, generation on "
                         f"{self.settings.generation_device})")

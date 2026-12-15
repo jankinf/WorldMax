@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from worldmax.core.config import CLIP_FRAMES, ROOT, Settings, check_video
 from worldmax.core.ffmpeg import first_frame, slice_frames
-from worldmax.core.video import generate
+from worldmax.backends.video import generate
 
 PROMPT = (
     "In warm morning sunlight inside a glass greenhouse, a small orange wheeled gardening robot "

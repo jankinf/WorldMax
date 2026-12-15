@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 from worldmax.core.runlog import event
+from . import RESOURCES
 from worldmax.core.config import CHROMIUM, CODER_BACKENDS, DEFAULT_CODER_BACKEND, FFMPEG, FFPROBE, Settings
 
 from .cli import SessionError, invoke
@@ -129,7 +130,7 @@ def install_agent(work: Path, settings: Settings) -> Path:
     The CLI reads `.github/agents/*.agent.md` and `.github/skills/<name>/SKILL.md`;
     copying them per work directory keeps every session self-contained.
     """
-    here = Path(__file__).resolve().parent
+    here = RESOURCES
     target = work / ".github" / "agents" / AGENT_FILE
     target.parent.mkdir(parents=True, exist_ok=True)
     for name in (AGENT_FILE, REVIEWER_FILE, CODE_REVIEWER_FILE):

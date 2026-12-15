@@ -17,8 +17,8 @@ from pathlib import Path
 import httpx
 from PIL import Image
 
-from .runlog import event
-from .config import Settings
+from worldmax.core.runlog import event
+from worldmax.core.config import Settings
 
 MAX_ATTEMPTS = 3
 RETRY_BACKOFF = (2.0, 6.0)

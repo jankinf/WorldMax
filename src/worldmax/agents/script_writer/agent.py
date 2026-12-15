@@ -18,7 +18,7 @@ from typing import Callable
 
 from worldmax.core.config import ConfigError, Settings
 from worldmax.core.jsonutil import read_json, write_json, write_text
-from worldmax.core.llm import LLMError, chat_json
+from worldmax.backends.llm import LLMError, chat_json
 
 from . import screenplay_prompts
 from .plot_models import PlotChain, PlotRequest, describe

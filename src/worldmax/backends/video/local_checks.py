@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from .config import STEPS, Settings
+from worldmax.core.config import STEPS, Settings
 
 
 def _weights_present(folder: Path) -> bool:

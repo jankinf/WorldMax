@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from worldmax.agents.world_coder.session import environment
+from worldmax.backends.coding.session import environment
 from worldmax.core.config import Settings
 
 

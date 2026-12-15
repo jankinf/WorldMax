@@ -15,7 +15,7 @@ from typing import Callable
 from worldmax.core.workflow import shot_target
 from worldmax.core.config import Settings
 from worldmax.core.jsonutil import read_json, write_json, write_text
-from worldmax.core.llm import chat_json
+from worldmax.backends.llm import chat_json
 
 from . import intake_prompts
 from .plot_models import PlotChain

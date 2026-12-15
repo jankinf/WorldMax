@@ -25,7 +25,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from .config import CLIP_FRAMES, FPS, HEIGHT, WIDTH, check_video
+from worldmax.core.config import CLIP_FRAMES, FPS, HEIGHT, WIDTH, check_video
 
 STYLE_REFERENCE = (
     "The provided image condition is a visual style reference. "
