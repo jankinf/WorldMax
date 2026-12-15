@@ -4,6 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 PY="${WORLDMAX_PYTHON:-python3}"
 case "${1:-}" in
+  doctor)
+    shift
+    exec "$PY" -m agents.doctor "$@"
+    ;;
   web)
     shift
     if [ "${1:-}" = "--dev" ]; then
@@ -18,6 +22,7 @@ case "${1:-}" in
   ""|-h|--help)
     cat <<'USAGE'
 WorldMax
+  ./worldmax doctor          check local configuration and tools without generating
   ./worldmax web [--dev]     open the web workspace (http://127.0.0.1:4174)
   ./worldmax "idea" [flags]  run the pipeline headless; any flag after the idea
                              is passed to python -m agents.pipeline

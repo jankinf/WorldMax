@@ -171,29 +171,30 @@ class Settings:
     def _separate_gateway(self, url: str) -> bool:
         return bool(url) and url.rstrip("/") != self.base_url.rstrip("/")
 
-    def gateway_problems(self, mode: str = "full") -> list[str]:
-        """Require only the services the requested operation will use."""
+    def gateway_checks(self, mode: str = "full") -> dict[str, list[str]]:
+        """Missing field names grouped by service. Never return credential values."""
         if mode == "world" and self.coder_auth == "subscription":
-            return []
-        fields = ["base_url", "api_key"]
+            return {}
+        groups = {"Shared gateway": ["base_url", "api_key"]}
         if mode != "image" and self.coder_auth == "api":
-            fields.append("coder_model")
+            groups["Coding API"] = ["coder_model"]
             if self._separate_gateway(self.coder_base_url):
-                fields.append("coder_api_key")
+                groups["Coding API"].append("coder_api_key")
         if mode != "world":
-            fields.append("image_model")
+            groups["Image model"] = ["image_model"]
         if mode == "full":
-            fields.append("text_model")
+            groups["Text model"] = ["text_model"]
             if self.video_backend == "api":
-                fields.append("video_model")
+                groups["Video API"] = ["video_model"]
                 if self._separate_gateway(self.video_base_url):
-                    fields.append("video_api_key")
-        missing = [name for name in fields if not getattr(self, name)]
-        problems = []
-        if missing:
-            problems.append("Missing gateway settings: " + ", ".join(missing) +
-                            ". Set them in .env or via WORLDMAX_<NAME>.")
-        return problems
+                    groups["Video API"].append("video_api_key")
+        return {label: [name for name in names if not getattr(self, name)] for label, names in groups.items()}
+
+    def gateway_problems(self, mode: str = "full") -> list[str]:
+        missing = [name for names in self.gateway_checks(mode).values() for name in names]
+        if not missing:
+            return []
+        return ["Missing gateway settings: " + ", ".join(missing) + ". Set them in .env or via WORLDMAX_<NAME>."]
 
     @property
     def coder_label(self) -> str:

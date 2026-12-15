@@ -30,6 +30,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from agents.doctor import tool_checks
 import agents.reference_assets as reference_assets
 import agents.script_writer as script_writer
 import agents.script_writer.intake as script_intake
@@ -37,7 +38,7 @@ import agents.storyboard as storyboard
 import agents.video_producer as video_producer
 import agents.world_coder as world_coder
 from agents.reference_assets import asset_edit
-from core.config import CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings, shot_timing
+from core.config import CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings, shot_timing
 from core.job import STAGES, Job
 from core.jsonutil import read_json
 
@@ -53,36 +54,9 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
     ``mode="image"`` only checks the image gateway settings (a repaint needs no GPU);
     ``mode="world"`` checks the coding tools but not the video backend.
     """
-    from core import ffmpeg
-    from agents.world_coder import session
-
     problems = settings.gateway_problems(mode)
-    if mode == "image":
-        return problems
-
-    if not ffmpeg.available():
-        problems.append("ffmpeg/ffprobe are not usable (the renderer encodes every clip with them); "
-                        "set WORLDMAX_FFMPEG / WORLDMAX_FFPROBE")
-    elif ffmpeg.major_version() < 6:
-        problems.append(f"ffmpeg is too old ({ffmpeg.version()}); WorldMax needs ffmpeg >= 6 — "
-                        f"point WORLDMAX_FFMPEG at a newer build")
-    try:
-        from playwright.sync_api import Error as PlaywrightError, sync_playwright
-    except ImportError:
-        problems.append("playwright is not installed (python -m uv sync --locked)")
-    else:
-        try:
-            with sync_playwright() as playwright:
-                playwright.chromium.launch(executable_path=CHROMIUM).close()
-        except PlaywrightError as exc:
-            detail = next(iter(str(exc).splitlines()), type(exc).__name__)
-            problems.append(f"Playwright Chromium could not start ({detail}). "
-                            "Install it with python -m playwright install chromium")
-    if problem := session.readiness_problem(settings):
-        problems.append(problem)
-    if mode == "full" and settings.video_backend == "local":
-        from core.local_checks import local_problems
-        problems.extend(local_problems(settings))
+    for _, errors in tool_checks(settings, mode):
+        problems.extend(errors)
     return problems
 
 
