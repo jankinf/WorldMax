@@ -86,6 +86,7 @@ def chat_json(settings: Settings, messages: list[dict], validate: Callable[[dict
         try:
             return validate(extract_json_object(content))
         except (ValueError, KeyError, TypeError) as exc:
+            event("text.invalid", attempt=attempt, error=type(exc).__name__)
             last_error = exc
             if attempt == attempts:
                 break
