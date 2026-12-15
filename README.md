@@ -4,7 +4,15 @@
 
 WorldMax turns a story into a multi-shot film set in a shared Three.js world. A coding agent stages each shot in that world. A browser renders a rough animation called a *proxy* to guide motion and framing. Reference images guide appearance, and a video model renders the clips.
 
-**Preview status.** A live API job reused its first clip and produced a three-shot film after a manual correction to the generated world. The new world checks and Codex and Claude adapters have been tested offline. A fully unattended run and the optional GPU path still need verification.
+**Sunflower** · An orange gardening robot crosses a greenhouse bench, waters a sunflower and watches it lift its head. The Three.js proxy is on the left and the generated clip is on the right.
+
+![Three-shot comparison of the proxy and generated film](docs/demo/comparison.webp)
+
+[Final film](docs/demo/final.mp4) · [Proxy](docs/demo/proxy.mp4) · [Offline comparison player](docs/demo/index.html)
+
+After cloning, open `docs/demo/index.html` in an H.264 browser to scrub both videos together. No keys or installation required. The clips are silent. Watch the flower at the cuts. Its angle changes abruptly between shots.
+
+**Preview status** · This three-shot run used Codex with a local ChatGPT login and gateway models for text, images and video. It resumed after a process interruption, with no manual edits to generated files. Local GPU inference remains unverified.
 
 ## How shots connect
 
