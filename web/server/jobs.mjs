@@ -1,4 +1,4 @@
-import {readFile, readdir, stat} from 'node:fs/promises';
+import {open, readFile, readdir, stat} from 'node:fs/promises';
 import path from 'node:path';
 
 export async function listJobs(outputsRoot, runs) {
@@ -82,7 +82,7 @@ export async function jobDetail(id, dir, run) {
       : null,
     assets: library ? summarizeLibrary(library) : null,
     assetOverrides: overrides || {},
-    log: run?.lines.length && !external ? run.lines.slice(-600) : await tailRunLog(dir),
+    log: run?.child && run.lines.length ? run.lines.slice(-600) : await tailRunLog(dir),
   };
 }
 
@@ -100,8 +100,18 @@ export async function lockPid(dir) {
 async function tailRunLog(dir) {
   // A job started from the CLI still has its progress in run.log.
   try {
-    const text = await readFile(path.join(dir, 'run.log'), 'utf8');
-    return text.split(/\r?\n/).filter(Boolean).slice(-600);
+    const file = await open(path.join(dir, 'run.log'), 'r');
+    try {
+      const {size} = await file.stat();
+      const buffer = Buffer.alloc(Math.min(size, 256 * 1024));
+      const offset = size - buffer.length;
+      const {bytesRead} = await file.read(buffer, 0, buffer.length, offset);
+      const lines = buffer.toString('utf8', 0, bytesRead).split(/\r?\n/);
+      if (offset) lines.shift(); // First line may start halfway through a UTF-8 character.
+      return lines.filter(Boolean).slice(-600);
+    } finally {
+      await file.close();
+    }
   } catch {
     return [];
   }

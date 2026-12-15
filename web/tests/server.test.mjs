@@ -3,6 +3,20 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import test from 'node:test';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {jobDetail} from '../server/jobs.mjs';
+
+test('a finished web run cannot hide newer CLI progress', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'worldmax-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  await writeFile(path.join(dir, 'job.json'), '{}');
+  await writeFile(path.join(dir, 'run.log'), '镜'.repeat(100000) + '\n' + 'test\n'.repeat(700) + 'latest\n');
+  const {log} = await jobDetail('sample', dir, {child: null, lines: ['old']});
+  assert.equal(log.length, 600);
+  assert.equal(log.at(-1), 'latest');
+});
 
 for (const mode of [[], ['--dev']]) {
   test(`worldmax web${mode.length ? ' --dev' : ''} serves the workspace and API`, {timeout: 15000}, async t => {
