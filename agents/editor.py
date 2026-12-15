@@ -22,13 +22,14 @@ from agents.script_writer.agent import load_chain
 from agents.script_writer.plot_models import PlotChain
 from agents.script_writer.screenplay_models import Screenplay, validate_scenes
 from agents.storyboard.models import validate as validate_storyboard
-from agents.world_coder import contract
+from agents.world_coder import contract, session
+from core.config import CODER_BACKENDS, Settings
 from core.job import Job, JobBusyError
 from core.jsonutil import read_json, write_json, write_text
 
 ACTIONS = (
     "save_chain", "save_screenplay", "save_storyboard",
-    "intake_set", "intake_validate", "template",
+    "intake_set", "intake_validate", "template", "coder_login_check",
     "asset", "archive", "plan_rebuild", "execute_rebuild",
     "request_world_revision",
 )
@@ -394,6 +395,18 @@ def template(_payload: dict) -> dict:
 
 # --------------------------------------------------------------------------- entry point
 
+def coder_login_check(payload: dict) -> dict:
+    """Check a selection before saving it. Never return CLI output or account details."""
+    backend = payload.get("backend")
+    if backend not in CODER_BACKENDS:
+        raise EditorError("Unknown coding CLI")
+    if not session.available(backend):
+        return {"status": "missing"}
+    if session.login_problem(Settings(coder_backend=backend, coder_auth="subscription")):
+        return {"status": "unavailable"}
+    return {"status": "runtime" if backend == "copilot" else "signed_in"}
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="python -m agents.editor",
                                      description="WorldMax web edit operations (JSON on stdin)")
@@ -417,6 +430,8 @@ def main(argv=None) -> None:
     try:
         if args.action == "template":
             result = template(payload)
+        elif args.action == "coder_login_check":
+            result = coder_login_check(payload)
         elif args.action == "intake_validate":
             result = intake_validate(None, payload)
         else:

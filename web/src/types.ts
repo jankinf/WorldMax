@@ -209,6 +209,7 @@ export type EditResult = {
 export type Config = {
   video_backend: Params['video_backend'];
   default_coder_backend: string;
+  default_coder_auth: string;
   config: Record<string, string | number | boolean>;
   has_api_key: boolean;
   has_video_api_key: boolean;

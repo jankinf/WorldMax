@@ -29,6 +29,11 @@ def readiness_problem(settings: Settings) -> str | None:
     backend = settings.coder_backend
     if not available(backend):
         return f"Missing coding CLI: {backend}. Check PATH and WORLDMAX_CODER_BACKEND."
+    return login_problem(settings)
+
+
+def login_problem(settings: Settings) -> str | None:
+    backend = settings.coder_backend
     # Copilot CLI has no non-interactive login status command.
     if settings.coder_auth == "api" or backend == "copilot":
         return None
@@ -340,5 +345,5 @@ def defects(verdict: str) -> str:
 
 
 __all__ = ["AGENT_FILE", "AGENT_NAME", "CODE_REVIEWER_NAME", "REVIEWER_NAME", "SessionError",
-           "available", "defects", "environment", "install_agent", "readiness_problem", "review", "review_code",
-           "run", "verdict"]
+           "available", "defects", "environment", "install_agent", "login_problem", "readiness_problem",
+           "review", "review_code", "run", "verdict"]

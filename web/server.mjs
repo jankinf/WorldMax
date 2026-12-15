@@ -464,6 +464,10 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname === '/api/config' && request.method === 'GET') return sendJson(response, 200, await readConfig());
     if (url.pathname === '/api/config' && request.method === 'PUT') return sendJson(response, 200, await readConfig(await readBody(request)));
+    if (url.pathname === '/api/coder/login-check' && request.method === 'POST') {
+      const {backend} = await readBody(request, 1024);
+      return sendJson(response, 200, await editorGlobal('coder_login_check', {backend}));
+    }
     if (url.pathname === '/api/script-template' && request.method === 'GET') {
       const result = await editorGlobal('template', {});
       return sendJson(response, 200, result.bundle || {});

@@ -12,7 +12,7 @@ from dotenv import dotenv_values
 from dotenv.parser import parse_stream
 from filelock import FileLock
 
-from .config import DEFAULT_CODER_BACKEND, ROOT, Settings
+from .config import CODER_AUTH_MODES, CODER_BACKENDS, DEFAULT_CODER_AUTH, DEFAULT_CODER_BACKEND, ROOT, Settings
 
 KEYS = {item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings)}
 SECRETS = {"api_key", "video_api_key", "coder_api_key"}
@@ -23,9 +23,15 @@ def public_settings(root: Path) -> dict:
     config = {field: stored[key] for field, key in KEYS.items()
               if field not in SECRETS and stored.get(key)}
     overridden = [field for field, key in KEYS.items() if os.getenv(key)]
+    # The panel must show the active selection if the process overrides .env.
+    for field, choices in (("coder_backend", CODER_BACKENDS), ("coder_auth", CODER_AUTH_MODES)):
+        value = os.getenv(KEYS[field])
+        if value in choices:
+            config[field] = value
     return {
         "config": config,
         "default_coder_backend": DEFAULT_CODER_BACKEND,
+        "default_coder_auth": DEFAULT_CODER_AUTH,
         "overridden": overridden,
         **{f"has_{name}": bool(os.getenv(KEYS[name]) or stored.get(KEYS[name])) for name in SECRETS},
         "video_backend": os.getenv(KEYS["video_backend"]) or config.get("video_backend") or "api",
@@ -66,7 +72,7 @@ def save_settings(root: Path, changes: dict, *, migrate: bool = False) -> None:
             try:
                 Settings.load(tmp)
             except (ValueError, RuntimeError) as exc:
-                raise ValueError("Invalid setting. Check backend, reference mode and numbers.") from exc
+                raise ValueError("Invalid setting. Check backend, coding authentication, reference mode and numbers.") from exc
             draft.replace(path)
 
 

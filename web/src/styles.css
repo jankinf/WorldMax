@@ -408,6 +408,10 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .config-group label i { font-style: normal; font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--surface-soft); color: var(--faint); }
 .config-group label i.is-on { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
 .config-group label small { color: var(--faint); font-size: 11px; }
+.coder-login { background: var(--surface-soft); padding: 12px; border-radius: 8px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.coder-login code { font-weight: 600; user-select: all; }
+.coder-login button { margin: 8px 10px 0 0; font-size: 12px; }
+.coder-login span { overflow-wrap: anywhere; }
 .save-ok { color: var(--green); font-size: 12.5px; margin-right: auto; }
 .save-error { color: var(--red); font-size: 12.5px; margin-right: auto; }
 

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from agents import pipeline
+from agents import editor, pipeline
 from agents.world_coder import session
 from core.config import ConfigError, Settings
 
@@ -35,6 +35,22 @@ class CoderTests(TestCase):
             self.assertEqual(session.verdict(text), "ok")
         for log in (self.work / "logs").glob("*.log"):
             self.assertNotIn("coder-secret", log.read_text())
+
+    def test_web_login_check_exposes_only_status_and_rejects_unknown_tools(self):
+        with patch.object(session, "available", return_value=False):
+            self.assertEqual(editor.coder_login_check({"backend": "copilot"}), {"status": "missing"})
+        with patch.object(session, "available", return_value=True), patch("subprocess.run") as run:
+            with self.assertRaises(editor.EditorError):
+                editor.coder_login_check({"backend": "/tmp/other"})
+            self.assertEqual(editor.coder_login_check({"backend": "copilot"}), {"status": "runtime"})
+            run.assert_not_called()
+            run.return_value = subprocess.CompletedProcess([], 0, "private", "Logged in using ChatGPT")
+            self.assertEqual(editor.coder_login_check({"backend": "codex"}), {"status": "signed_in"})
+            run.return_value = subprocess.CompletedProcess([], 1, "private", "secret")
+            result = editor.coder_login_check({"backend": "claude"})
+            self.assertEqual(result["status"], "unavailable")
+            self.assertNotIn("private", str(result))
+            self.assertNotIn("secret", str(result))
 
     def test_cli_override_is_temporary_and_dry_run_reports_auth(self):
         with patch.dict(os.environ, {}, clear=True):

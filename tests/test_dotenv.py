@@ -28,6 +28,23 @@ class DotenvTests(TestCase):
         os.environ["WORLDMAX_CODER_BACKEND"] = "claude"
         self.assertEqual(Settings.load(self.root).coder_backend, "claude")
 
+    def test_coder_auth_selection_preserves_api_settings(self):
+        self.assertEqual(public_settings(self.root)["default_coder_auth"], "api")
+        save_settings(self.root, {"coder_model": "model", "coder_api_key": "saved-key"})
+        save_settings(self.root, {"coder_auth": "subscription"})
+        self.assertEqual(Settings.load(self.root).coder_auth, "subscription")
+        data = public_settings(self.root)
+        self.assertEqual(data["config"]["coder_auth"], "subscription")
+        self.assertNotIn("saved-key", json.dumps(data))
+        with patch.dict(os.environ, WORLDMAX_CODER_AUTH="api", WORLDMAX_CODER_BACKEND="claude"):
+            data = public_settings(self.root)
+            self.assertEqual(data["config"]["coder_auth"], "api")
+            self.assertEqual(data["config"]["coder_backend"], "claude")
+            self.assertIn("coder_auth", data["overridden"])
+        save_settings(self.root, {"coder_auth": "api"})
+        self.assertEqual(Settings.load(self.root).coder_api_key, "saved-key")
+        self.assertEqual(Settings.load(self.root).coder_model, "model")
+
     def test_shared_config(self):
         self.path.write_text("# keep\nUNRELATED_TOKEN=not-for-browser\nWORLDMAX_SEED=42\n")
         secret = r"mock #'\$${NOT_EXPANDED}="
@@ -66,7 +83,7 @@ class DotenvTests(TestCase):
     def test_invalid_input_does_not_change_file(self):
         save_settings(self.root, {"base_url": "https://example.invalid"})
         original = self.path.read_bytes()
-        for changes in ({"video_backend": "unknown"}, {"api_key": "bad\nline"}, {"PATH": "other"}):
+        for changes in ({"coder_auth": "unknown"}, {"video_backend": "unknown"}, {"api_key": "bad\nline"}, {"PATH": "other"}):
             with self.assertRaises(ValueError):
                 save_settings(self.root, changes)
             self.assertEqual(self.path.read_bytes(), original)

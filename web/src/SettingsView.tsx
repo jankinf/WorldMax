@@ -2,13 +2,58 @@ import {useEffect, useState} from 'react';
 import {Save, X} from 'lucide-react';
 import type {Config} from './types';
 
+const CLI: Record<string, {name: string; login: string; account: string}> = {
+  codex: {name: 'Codex CLI', login: 'codex login', account: 'ChatGPT'},
+  copilot: {name: 'GitHub Copilot CLI', login: 'copilot login', account: 'GitHub Copilot'},
+  claude: {name: 'Claude Code', login: 'claude auth login', account: 'Claude'},
+};
+const CODER_API_FIELDS = new Set(['coder_model', 'coder_base_url', 'coder_api_key']);
+
+function LoginCheck({backend}: {backend: string}) {
+  const [checking, setChecking] = useState(false);
+  const [message, setMessage] = useState('');
+  const cli = CLI[backend];
+  if (!cli) return null;
+
+  async function check() {
+    setChecking(true);
+    setMessage('');
+    try {
+      const response = await fetch('/api/coder/login-check', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({backend}),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error();
+      if (data.status === 'signed_in') setMessage('已检测到本机登录。未检查剩余额度或模型权限。');
+      else if (data.status === 'runtime') setMessage('已找到 Copilot CLI。登录和权限将在实际调用时确认。');
+      else if (data.status === 'missing') setMessage('未找到 ' + cli.name + '，请检查安装和 PATH。');
+      else setMessage('未确认账号登录。请在终端执行上方命令，确认使用账号登录后重试。');
+    } catch {
+      setMessage('检查失败，请确认工作台服务正在运行。');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <div className="coder-login">
+      <p>在运行 WorldMax 的机器上执行 <code>{cli.login}</code>，使用 {cli.account} 账号登录。已登录可跳过。</p>
+      <p>由 CLI 选择模型，额度和计费以账号方案为准。登录失败不会改用编程网关。</p>
+      <button type="button" onClick={() => void check()} disabled={checking}>
+        {checking ? '检查中…' : backend === 'copilot' ? '检查 CLI 安装' : '检查本机登录'}
+      </button>
+      <span role="status">{message}</span>
+    </div>
+  );
+}
+
 const GROUPS: {title: string; note: string; fields: {key: string; label: string; hint: string; secret?: boolean; type?: 'text' | 'number'}[]}[] = [
   {
     title: '网关与模型',
-    note: '剧本、图像和 coding agent 需要网关。视频默认也由网关生成。',
+    note: '剧本和图像需要网关。视频默认也由网关生成。',
     fields: [
       {key: 'base_url', label: 'Base URL', hint: '填写兼容网关的 API 根地址，包含版本路径'},
-      {key: 'api_key', label: 'API Key', hint: '文本、图像、视频与 coding agent 共用；留空表示沿用已保存的 key', secret: true},
+      {key: 'api_key', label: 'API Key', hint: '网关服务共用。留空保留原值', secret: true},
       {key: 'text_model', label: '文本模型', hint: '情节链、剧本、分镜'},
       {key: 'image_model', label: '图像模型', hint: '资产库与参考帧'},
       {key: 'video_model', label: '视频模型（api 后端）', hint: '网关上的视频模型'},
@@ -19,10 +64,11 @@ const GROUPS: {title: string; note: string; fields: {key: string; label: string;
   },
   {
     title: '编程智能体',
-    note: '编写世界和镜头代码，审查代码与画面。请先安装所选 CLI，再选择支持该协议的模型。',
+    note: '用于编写场景、审查代码和画面。先在本机安装所选 CLI。',
     fields: [
-      {key: 'coder_backend', label: '编程后端', hint: 'Copilot 和 Codex 默认使用 Responses，Claude Code 使用 Messages'},
-      {key: 'coder_model', label: '编程模型', hint: '填写网关中的模型 ID，需支持工具调用和图片输入'},
+      {key: 'coder_backend', label: '编程后端', hint: '选择要运行的 CLI'},
+      {key: 'coder_auth', label: '认证方式', hint: '仅影响编程智能体。剧本、图像和视频仍按各自配置运行。'},
+      {key: 'coder_model', label: '编程模型', hint: '填写支持工具调用和图片输入的模型 ID。Codex 和 Copilot 默认使用 Responses，Claude Code 使用 Messages'},
       {key: 'coder_base_url', label: '编程 Base URL', hint: '留空沿用公共网关。使用独立地址时需填写专用密钥'},
       {key: 'coder_api_key', label: '编程 API Key', hint: '留空保留原值，未配置时仅同一网关可沿用公共密钥', secret: true},
     ],
@@ -51,16 +97,23 @@ const GROUPS: {title: string; note: string; fields: {key: string; label: string;
   },
 ];
 
+function fieldValues(config: Config) {
+  const values: Record<string, string> = {};
+  for (const group of GROUPS) {
+    for (const field of group.fields) values[field.key] = String(config.config[field.key] ?? '');
+  }
+  return values;
+}
+
 export function SettingsView({config, onSaved, onClose}: {
   config: Config;
   onSaved: (config: Config) => void;
   onClose: () => void;
 }) {
-  const [values, setValues] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
-    for (const group of GROUPS) for (const field of group.fields) initial[field.key] = String(config.config[field.key] ?? '');
-    return initial;
-  });
+  const [values, setValues] = useState(() => fieldValues(config));
+  const backend = values.coder_backend || config.default_coder_backend;
+  const auth = values.coder_auth || config.default_coder_auth;
+  const visible = (key: string) => auth !== 'subscription' || !CODER_API_FIELDS.has(key);
   const [status, setStatus] = useState('');
   const configured = (key: string) => key === 'api_key' ? config.has_api_key
     : key === 'coder_api_key' ? config.has_coder_api_key : config.has_video_api_key;
@@ -77,17 +130,21 @@ export function SettingsView({config, onSaved, onClose}: {
   async function save() {
     setSaving(true);
     setStatus('');
+    const changes = Object.fromEntries(Object.entries(values).filter(([key]) => {
+      if (key === 'coder_backend' || key === 'coder_auth') return !config.overridden.includes(key);
+      return visible(key);
+    }));
     try {
       const response = await fetch('/api/config', {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(values),
+        body: JSON.stringify(changes),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'save failed');
       onSaved(payload);
       setStatus('已保存到 .env');
-      setValues((current) => ({...current, api_key: '', video_api_key: '', coder_api_key: ''}));
+      setValues(fieldValues(payload));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally {
@@ -109,7 +166,7 @@ export function SettingsView({config, onSaved, onClose}: {
           {GROUPS.map((group) => (
             <section className="config-group" key={group.title}>
               <header><h3>{group.title}</h3><p>{group.note}</p></header>
-              {group.fields.map((field) => (
+              {group.fields.filter((field) => visible(field.key)).map((field) => (
                 <label key={field.key}>
                   <span>
                     {field.label}
@@ -117,12 +174,18 @@ export function SettingsView({config, onSaved, onClose}: {
                     {config.overridden.includes(field.key) && <i>环境变量优先</i>}
                   </span>
                   {field.key === 'coder_backend' ? (
-                    <select value={values.coder_backend || config.default_coder_backend}
+                    <select value={backend} disabled={config.overridden.includes(field.key)}
                       onChange={(event) => setValues((current) => ({...current, coder_backend: event.target.value}))}>
-                      {Object.entries({codex: 'Codex CLI', copilot: 'GitHub Copilot CLI', claude: 'Claude Code'})
-                        .map(([id, name]) => (
+                      {Object.entries(CLI)
+                        .map(([id, {name}]) => (
                           <option key={id} value={id}>{name}{id === config.default_coder_backend ? '（默认）' : ''}</option>
                         ))}
+                    </select>
+                  ) : field.key === 'coder_auth' ? (
+                    <select value={auth} disabled={config.overridden.includes(field.key)}
+                      onChange={(event) => setValues((current) => ({...current, coder_auth: event.target.value}))}>
+                      <option value="api">网关 API（默认）</option>
+                      <option value="subscription">本机 CLI 登录（订阅）</option>
                     </select>
                   ) : <input
                     type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}
@@ -134,6 +197,8 @@ export function SettingsView({config, onSaved, onClose}: {
                   <small>{field.hint}</small>
                 </label>
               ))}
+              {auth === 'subscription' && group.fields.some(({key}) => key === 'coder_auth') &&
+                <LoginCheck key={backend} backend={backend} />}
             </section>
           ))}
         </div>
