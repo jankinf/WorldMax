@@ -25,6 +25,7 @@ from pathlib import Path
 
 import httpx
 
+from .fingerprint import fingerprint
 from .jsonutil import write_json
 
 from .config import (CLIP_FRAMES, KEEP_STEPS, STEPS, Settings, check_video,
@@ -312,14 +313,24 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
         # *before* anything else can fail, so a crash, a poll timeout or an outer
         # retry resumes that task instead of paying for a second render.
         task_file = output.with_suffix(".task.json")
-        task_id, task_url = _resume_task(task_file)
+        tail = reference.with_name("reference_last.png")
+        inputs = [reference]
+        if motion:
+            inputs.extend([proxy, *(identity or [])])
+            if anchor:
+                inputs.append(anchor)
+        elif tail.is_file():
+            inputs.append(tail)
+        version = fingerprint([base_url, settings.video_model, settings.video_reference,
+                               settings.video_resolution, timing.frames, prompt.strip()], inputs)
+        task_id, task_url = _resume_task(task_file, version)
         if task_url:
             logging.info("video task %s already succeeded; reusing its url", task_id)
             url = task_url
         elif task_id:
             logging.info("resuming billed video task %s (no new create call)", task_id)
             url = _poll(client, task_id, settings)
-            _write_task(task_file, task_id, settings.video_model, output, url=url)
+            _write_task(task_file, task_id, settings.video_model, output, version, url=url)
         else:
             payload = {
                 "model": settings.video_model,
@@ -343,7 +354,6 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
                 payload["video"] = [_upload(client, Path(proxy))]
             else:
                 payload["image"] = _upload(client, Path(reference), "image/png")
-                tail = Path(reference).with_name("reference_last.png")
                 if tail.is_file():
                     payload["image_tail"] = _upload(client, tail, "image/png")
             # Persist intent before sending: a timeout, crash or invalid response may
@@ -368,10 +378,10 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
             task_id = (created.get("task_id") or created.get("id")) if isinstance(created, dict) else None
             if not _valid_id(task_id):
                 raise _uncertain(task_file)
-            _write_task(task_file, task_id, settings.video_model, output)
+            _write_task(task_file, task_id, settings.video_model, output, version)
             logging.info("video task %s created", task_id)
             url = _poll(client, task_id, settings)
-            _write_task(task_file, task_id, settings.video_model, output, url=url)
+            _write_task(task_file, task_id, settings.video_model, output, version, url=url)
 
     with httpx.Client(timeout=600.0, follow_redirects=True) as client:
         download = client.get(url)
@@ -399,7 +409,7 @@ def _uncertain(task_file: Path) -> SubmissionError:
         "retrying. Recover the task_id or confirm no task was created. See docs/gateway.md.")
 
 
-def _resume_task(task_file: Path) -> tuple[str | None, str | None]:
+def _resume_task(task_file: Path, version: str) -> tuple[str | None, str | None]:
     """``(task_id, url)`` from a previous run: the url if the render already finished."""
     if not task_file.is_file():
         return None, None
@@ -409,12 +419,16 @@ def _resume_task(task_file: Path) -> tuple[str | None, str | None]:
         raise SubmissionError(f"Cannot read {task_file.name}. Refusing to create a duplicate task.") from exc
     if not isinstance(record, dict) or not _valid_id(record.get("task_id")):
         raise _uncertain(task_file)
+    if record.get("inputVersion", version) != version:
+        raise SubmissionError(
+            "Video task inputs changed. Restore the original inputs or check the gateway task history. "
+            "No new request was submitted.")
     return record["task_id"], record.get("url")
 
 
-def _write_task(task_file: Path, task_id: str, model: str, output: Path,
+def _write_task(task_file: Path, task_id: str, model: str, output: Path, version: str,
                 *, url: str | None = None) -> None:
-    record = {"task_id": task_id, "model": model, "output": str(output)}
+    record = {"task_id": task_id, "model": model, "output": str(output), "inputVersion": version}
     if url:
         record["url"] = url
     write_json(task_file, record)

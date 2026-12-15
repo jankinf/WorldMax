@@ -150,6 +150,21 @@ class VideoTests(unittest.TestCase):
         self.render()
         self.assertEqual(self.calls, ["/api/videos/123", "/result"])
 
+    def test_changed_inputs_cannot_reuse_or_replace_a_pending_task(self):
+        with patch("core.video._poll", side_effect=video.RetryableError("offline")):
+            with self.assertRaises(video.RetryableError):
+                self.render()
+        before = self.task.read_bytes()
+        self.ref.write_bytes(b"another reference")
+        self.calls.clear()
+        with self.assertRaisesRegex(video.SubmissionError, "inputs changed"):
+            self.render()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.task.read_bytes(), before)
+        self.ref.write_bytes(b"fixture")
+        self.render()
+        self.assertEqual(self.calls, ["/api/videos/123", "/result"])
+
     def test_resume_download_only(self):
         self.task.write_text('{"task_id":"123", "url":"https://media.invalid/result"}')
         self.render()
