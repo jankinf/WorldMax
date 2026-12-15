@@ -33,6 +33,11 @@ or duplicate a frame. The clip must be silent.
 RUNTIME = """\
 ## The runtime every world follows
 
+The browser can only load files inside `case/` and `vendor/`. Do not fetch
+`../world.json`, `../settings.json` or any other root file. Put the camera
+presets and other runtime data in JS under `case/` and keep them consistent
+with the separate `world.json` manifest used by the pipeline.
+
 `case/main.js` imports `../vendor/three.module.js`, `./world/registry.js` and
 `./shots/index.js`, creates the one `<canvas>` at exactly @WIDTH@x@HEIGHT@, and
 builds every registered module once:
