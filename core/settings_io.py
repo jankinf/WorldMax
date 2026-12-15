@@ -13,7 +13,6 @@ from dotenv.parser import parse_stream
 from filelock import FileLock
 
 from .config import CODER_AUTH_MODES, CODER_BACKENDS, DEFAULT_CODER_AUTH, DEFAULT_CODER_BACKEND, ROOT, Settings
-
 from .workflow import web_contract
 
 KEYS = {item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings)}

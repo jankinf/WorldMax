@@ -17,7 +17,7 @@ def shot_target(plots: int, requested: int) -> int:
 def web_contract() -> dict:
     return {
         "stages": STAGES,
-        "defaults": {**DEFAULTS, "keywords": []},
+        "defaults": DEFAULTS,
         "shotsPerPlot": MAX_SHOTS_PER_PLOT,
         "durations": {seconds: shot_timing(seconds).duration for seconds in SHOT_SECONDS_CHOICES},
     }

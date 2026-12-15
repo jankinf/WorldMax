@@ -40,8 +40,6 @@ def _sheet(paths: list[str], output: Path, columns: int) -> Path:
     three or four form a 2x2. A sheet is square only when it is full — an empty cell is
     wasted resolution, and the model reads the sheet as one picture.
     """
-    from PIL import Image
-
     rows = max(1, (len(paths) + columns - 1) // columns)
     sheet = Image.new("RGB", (SHEET_CELL * columns, SHEET_CELL * rows), (128, 128, 128))
     for index, path in enumerate(paths):

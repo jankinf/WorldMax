@@ -30,7 +30,6 @@ from filelock import FileLock, Timeout
 
 from .config import ROOT
 from .jsonutil import read_json, slug, write_json
-
 from .workflow import STAGES
 
 # Per-shot artifacts moved when only the rendered media (not the proxy) is redone.
