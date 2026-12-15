@@ -38,9 +38,14 @@ chmod 600 .env
 
 **Upgrading from YAML?** Replace the last two commands with `python -m core.settings_io migrate`. This reads the old local YAML once, preserves it and refuses to overwrite an existing `.env`.
 
-Fill the first six entries in [the template](.env.example) **in your local `.env`**. Set the gateway base URL including the version prefix, API key, and the text, coding, image and video model IDs. The CLI and web editor share the same Python dotenv reader. Nonempty process variables take precedence. The file is read as data with interpolation disabled.
+Fill the first five entries from [the template](.env.example) in your local `.env` for the default video pipeline. Set the gateway URL including the version prefix, key, and text, image and video model IDs. The CLI and web workspace share this file. Nonempty process variables take precedence.
 
-The default coding agent is **Codex CLI**. WorldMax authenticates through your gateway API key, even if you already signed in to Codex with ChatGPT. To switch, set `WORLDMAX_CODER_BACKEND=copilot` or `WORLDMAX_CODER_BACKEND=claude` in `.env` and set `WORLDMAX_CODER_MODEL` to a compatible model ID. You can also select the backend in the workspace settings. A CLI override such as `--coder-backend copilot` applies to that invocation only. See [protocols and credentials](docs/gateway.md#coding-agents).
+Choose how the **coding agent** signs in, either in the workspace settings or in `.env`.
+
+- **Gateway API (default)** — set `WORLDMAX_CODER_MODEL` to a model supporting tools and image input.
+- **Local CLI login** — run `codex login` once with ChatGPT, then set `WORLDMAX_CODER_AUTH=subscription`. No coding key or model ID is needed. WorldMax will not switch to the coding API if login fails.
+
+Codex is the default. Set `WORLDMAX_CODER_BACKEND=copilot` or `WORLDMAX_CODER_BACKEND=claude` to switch. See [login commands, checks and billing](docs/gateway.md#coding-agents). For a single check, try `./worldmax "Test" --coder-backend codex --coder-auth subscription --dry-run`. Command-line selections are temporary, so save them in `.env` to apply them on resume.
 
 ```bash
 # Check the environment without contacting the gateway.
@@ -69,7 +74,7 @@ Run `./worldmax web` and open [localhost](http://127.0.0.1:4174). The current UI
 
 ## Optional local rendering
 
-Local MiniMax-H3 Ref2VA replaces video inference only. The script, image and coding stages still use the gateway. In a separate activated GPU environment, install CUDA PyTorch per the [upstream instructions](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation).
+Local MiniMax-H3 Ref2VA replaces video inference only. Script and image generation still need a gateway. Coding uses the authentication mode selected above. In a separate activated GPU environment, install CUDA PyTorch per the [upstream instructions](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation).
 
 ```bash
 uv pip install --python "$VIRTUAL_ENV/bin/python" -r pyproject.toml -r requirements-local.txt

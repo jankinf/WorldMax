@@ -17,41 +17,52 @@ Use a gateway with the following contracts. A chat-compatible endpoint alone can
 
 ## Coding agents
 
-Install one CLI on the same PATH as WorldMax. Choose its model with `WORLDMAX_CODER_MODEL`.
-The agent writes and repairs scene code, reviews source and receives render previews for visual review.
+Install one CLI on the PATH used by WorldMax. Select the backend and authentication independently. Both choices apply to scene creation, repairs, code review and visual review.
 
-在运行 WorldMax 的终端安装所选 CLI。用 `WORLDMAX_CODER_MODEL` 指定支持工具调用和图片输入的模型。
-三个后端均参与编写与修复、代码审查和带图审查。
+只需安装一个 CLI，确保启动 WorldMax 的用户能在终端运行它。编写、修复、代码审查和画面审查使用同一后端和认证方式。
 
-| `WORLDMAX_CODER_BACKEND` | CLI | Gateway protocol · 网关协议 |
+| `WORLDMAX_CODER_BACKEND` | Local login · 本机登录 | API protocol · 网关协议 |
 |---|---|---|
-| `codex` (default · 默认) | [Codex CLI](https://developers.openai.com/codex/cli/reference/) | Streaming Responses · 流式 Responses |
-| `copilot` | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | BYOK, Responses by default · 默认 Responses |
-| `claude` | [Claude Code](https://code.claude.com/docs/en/cli-reference) | Streaming Anthropic Messages, API key · 流式 Messages |
+| `codex` (default · 默认) | [ChatGPT](https://developers.openai.com/codex/noninteractive/) · `codex login` | Streaming Responses · 流式 Responses |
+| `copilot` | [GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli) · `copilot login` | BYOK, Responses by default · 默认 Responses |
+| `claude` | [Claude Code](https://code.claude.com/docs/en/cli-reference) · `claude auth login` | Streaming Anthropic Messages · 流式 Messages |
 
-Use the shared gateway or set **both** `WORLDMAX_CODER_BASE_URL` and `WORLDMAX_CODER_API_KEY`
-for a separate service. For Codex include the API prefix, typically `/v1`. For Claude Code,
-WorldMax removes a trailing `/v1` because the CLI appends `/v1/messages`. Codex and Claude Code use a temporary CLI configuration. Both authenticate with
-the coding API key or, for a shared endpoint, the common gateway key. Signing into
-Codex with ChatGPT does not supply credentials to this integration. The gateway
-accounts for these requests separately from your subscription.
-See [execution permissions](../SECURITY.md).
+### Local CLI login · 本机登录
 
-默认沿用公共网关。使用独立服务时请同时填写编程网关地址和专用密钥。Codex 地址包含版本前缀，
-通常为 `/v1`。Claude Code 会追加 `/v1/messages`，因此 WorldMax 会先去掉末尾的 `/v1`。
-Codex 和 Claude Code 使用临时 CLI 配置，优先读取编程密钥。共用网关且未设置专用密钥时沿用公共密钥。即使已登录 ChatGPT，WorldMax 也会使用网关 API，调用按网关规则计费。
+Sign in once through the official CLI under the same OS user as WorldMax. Choose **本机 CLI 登录（订阅）** in the workspace, or add the following to `.env`. Change only the first line to switch tools.
+
+在运行 WorldMax 的同一系统账号下，用上表命令登录所选 CLI。工作台选择「设置 → 编程智能体 → 本机 CLI 登录（订阅）」，也可以在 `.env` 写入以下两行。切换工具只需修改第一行。
+
+```dotenv
+WORLDMAX_CODER_BACKEND=codex
+WORLDMAX_CODER_AUTH=subscription
+```
+
+- Codex and Claude Code use their CLI defaults. Copilot uses `--model auto`. Saved coding gateway credentials and model IDs stay inactive. WorldMax never retries a failed login with its API key. Usage limits, extra charges and model access depend on the account. Script, image and API video calls still use their configured services.
+- WorldMax checks for a ChatGPT or Claude account login before generation. Copilot CLI has no equivalent local status command, so its check confirms installation only. Copilot access may fail after earlier stages have incurred charges. Dry runs cannot verify quotas or remote access.
+- Use current CLIs. Codex must support `exec --ignore-user-config`. Claude Code must support `auth status --json`. Complete [Claude authentication](https://code.claude.com/docs/en/legal-and-compliance) in the official CLI. Never enter session tokens into WorldMax.
+
+Codex 和 Claude Code 使用 CLI 默认模型，Copilot 使用 `--model auto`。已保存的编程网关配置会保留，登录失败也不会改用网关密钥。可用模型、额度和额外计费由账号方案决定。剧本、图像和 API 视频仍会调用对应的服务。
+
+工作台和自检可确认 ChatGPT 或 Claude 账号的本机登录状态。请使用支持 `exec --ignore-user-config` 的 Codex 和支持 `auth status --json` 的 Claude Code。Copilot 只能预先检查安装，实际调用时才会确认权限，此前的剧本和分镜可能已经产生费用。自检无法验证剩余额度。请在官方 CLI 内完成登录，勿向 WorldMax 提供会话令牌。
+
+### Gateway API · 编程网关
+
+`WORLDMAX_CODER_AUTH=api` is the default, including for existing installations. Set `WORLDMAX_CODER_MODEL` to a model with tool use and image input. Use the shared gateway or set **both** `WORLDMAX_CODER_BASE_URL` and `WORLDMAX_CODER_API_KEY` for a separate service. Codex and Claude Code use temporary CLI configurations. Include the API version prefix for Codex. Claude Code appends `/v1/messages`, so WorldMax strips a trailing `/v1`. See [execution permissions](../SECURITY.md).
+
+默认值为 `api`，已有配置无需修改。请将 `WORLDMAX_CODER_MODEL` 设为支持工具调用和图片输入的模型 ID。默认沿用公共网关，使用独立服务时请同时填写编程网关地址和专用密钥。Codex 和 Claude Code 使用临时配置。Codex 地址包含版本前缀，通常为 `/v1`。Claude Code 会追加 `/v1/messages`，因此 WorldMax 会先去掉末尾的 `/v1`。
+
+### Check configuration · 配置自检
 
 ```bash
 ./worldmax "Offline check" --dry-run
-./worldmax "Offline check" --coder-backend copilot --dry-run
-./worldmax "Offline check" --coder-backend claude --dry-run
+./worldmax "Offline check" --coder-backend codex --coder-auth subscription --dry-run
+./worldmax "Offline check" --coder-backend claude --coder-auth api --dry-run
 ```
 
-The override applies once. Save the backend in `.env` to use it on resume. A missing CLI fails
-preflight without silently switching providers. Dry runs do not verify remote protocol or model access.
+The flags apply once. Check `coder_backend`, `coder_auth`, `notes` and `problems` in the output. Save both choices in `.env` for future runs and resumes. Nonempty environment variables override the file.
 
-命令行覆盖仅对本次生效。要让续跑沿用同一后端，请写入 `.env`。自检确认 CLI 是否在 PATH 内，
-不会自动切换服务商，也不会联网验证协议或模型权限。
+命令行参数仅对本次生效。查看输出中的 `coder_backend`、`coder_auth`、`notes` 和 `problems`。要让续跑沿用设置，请将两项选择写入 `.env`。非空环境变量优先于文件。
 
 ## Video settings · 视频设置
 

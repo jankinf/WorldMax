@@ -64,9 +64,14 @@ cp -n .env.example .env
 chmod 600 .env
 ```
 
-在项目根目录的 `.env` 填写前六项，包括网关地址、密钥和四个模型 ID。也可以在工作台的「设置」中填写。系统环境变量优先，模板不包含任何服务商地址或密钥。自检不请求网关。正式运行会把提示词、参考图和 proxy 视频发送给相应服务。
+按默认视频流程，在本地 `.env` 填好[模板](.env.example)前五项，即网关地址、密钥和文本、图像、视频模型 ID。也可以在工作台「设置」中填写。非空系统环境变量优先。正式运行会把提示词、参考图和 proxy 视频发送给相应服务。
 
-默认使用 **Codex CLI**。即使本机已用 ChatGPT 账号登录，WorldMax 仍通过网关 API 密钥调用模型。在工作台「设置 → 编程智能体」或 `.env` 里选择后端，并填写对应的模型 ID。也可以用 `--coder-backend copilot` 或 `--coder-backend claude` 临时覆盖本次命令。续跑时重新读取本地配置。
+在「设置 → 编程智能体」选择认证方式，或在 `.env` 中配置。
+
+- **网关 API（默认）**　填写 `WORLDMAX_CODER_MODEL`，选择支持工具调用和图片输入的模型。
+- **本机 CLI 登录（订阅）**　以默认的 Codex 为例，先运行一次 `codex login` 登录 ChatGPT，再设置 `WORLDMAX_CODER_AUTH=subscription`。无需填写编程密钥或模型 ID。登录失败不会自动改用编程网关。
+
+可用 `WORLDMAX_CODER_BACKEND=copilot` 或 `WORLDMAX_CODER_BACKEND=claude` 切换后端。各后端的登录命令、检查范围和计费说明见[编程智能体配置](docs/gateway.md#coding-agents)。临时测试可运行 `./worldmax "自检" --coder-auth subscription --dry-run`。续跑时会重新读取本地配置。
 
 ```bash
 # 先做环境自检，不创建任务
@@ -110,6 +115,7 @@ chmod 600 .env
 | `--regenerate-asset` | — | 重画 `assets/regenerate_request.json` 指定的资产图，不继续跑下游 |
 | `--allow-stale` | — | 有待重建的网页编辑时仍强制运行（默认拒绝，避免沿用旧下游） |
 | `--coder-backend` | 本地配置，缺省为 `codex` | 本次命令使用 `codex`、`copilot` 或 `claude` |
+| `--coder-auth` | 本地配置，缺省为 `api` | 本次命令使用网关 `api` 或本机登录 `subscription` |
 | `--video-backend` | api | `api` 使用网关，`local` 使用本地 H3 checkpoint |
 
 渲染合约为 960×544、24 fps。5、10、15 秒的镜头分别对应 121、242、363 帧。网关默认使用 `WORLDMAX_VIDEO_REFERENCE=reference`，同时提交 proxy 视频和参考图。改用 `keyframes` 时仅发送首尾帧，结果标记为 `degraded`。
@@ -132,7 +138,7 @@ chmod 600 .env
 
 ## 可选的本地视频后端
 
-`local` 只把视频生成换成本地 MiniMax-H3 Ref2VA 推理，剧本、图像和 coding agent 仍需网关。使用带 NVIDIA GPU 的独立 Python 环境，先按 [CodeVideoModel 安装指南](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation) 安装匹配的 CUDA PyTorch，再执行以下命令。
+`local` 只把视频生成换成本地 MiniMax-H3 Ref2VA 推理，剧本和图像仍需网关。编程智能体使用单独选择的认证方式。使用带 NVIDIA GPU 的独立 Python 环境，先按 [CodeVideoModel 安装指南](https://github.com/code-video-model/CodeVideoModel/tree/404e03d67c2977b441622ce94411470bb84984a8#installation) 安装匹配的 CUDA PyTorch，再执行以下命令。
 
 ```bash
 uv pip install --python "$VIRTUAL_ENV/bin/python" -r pyproject.toml -r requirements-local.txt
@@ -148,7 +154,8 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 | 变量 | 用途 |
 |---|---|
 | `WORLDMAX_BASE_URL`、`WORLDMAX_API_KEY` | 公共网关 API 根地址（含版本路径）和密钥 |
-| `WORLDMAX_TEXT_MODEL`、`WORLDMAX_CODER_MODEL` | 文本生成和编程智能体的模型 ID |
+| `WORLDMAX_TEXT_MODEL`、`WORLDMAX_CODER_MODEL` | 文本模型 ID 和编程网关模型 ID。使用本机登录时忽略后者 |
+| `WORLDMAX_CODER_AUTH` | `api`（默认）或 `subscription`（本机 CLI 账号登录） |
 | `WORLDMAX_CODER_BACKEND` | `codex`（默认）、`copilot` 或 `claude` |
 | `WORLDMAX_CODER_BASE_URL`、`WORLDMAX_CODER_API_KEY` | 可选的独立编程网关。地址不同于公共网关时必须填写专用密钥 |
 | `WORLDMAX_IMAGE_MODEL`、`WORLDMAX_VIDEO_MODEL` | 参考图及 API 视频模型 ID |
@@ -161,7 +168,7 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 
 旧版用户在复制模板前运行 `uv run --locked python -m core.settings_io migrate`，将本地 `configs/worldmax.local.yaml` 转为 `.env`。迁移保留原文件，若已有 `.env` 则停止。原先的环境变量仍然有效。
 
-网关需要支持文本 `/chat/completions`、[所选编程 CLI 的接口](docs/gateway.md#coding-agents)、可接收参考图的 `/images/generations`。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `WORLDMAX_VIDEO_BASE_URL` 和 `WORLDMAX_VIDEO_API_KEY`，缺省时沿用公共网关。
+网关需要支持文本 `/chat/completions`和可接收参考图的 `/images/generations`。编程使用 API 时还需要[所选 CLI 的接口](docs/gateway.md#coding-agents)。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `WORLDMAX_VIDEO_BASE_URL` 和 `WORLDMAX_VIDEO_API_KEY`，缺省时沿用公共网关。
 
 ## 常见问题
 
@@ -170,6 +177,7 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 | 找不到配置或设置未生效 | 检查仓库根目录的 `.env`。已导出的同名环境变量优先，工作台会标明这些字段。 |
 | Chromium 启动失败 | 在当前虚拟环境运行 `python -m playwright install chromium`，或把浏览器的绝对路径填入 `WORLDMAX_CHROMIUM`。 |
 | 找不到编程 CLI | 在当前终端运行所选工具的 `copilot --version`、`codex --version` 或 `claude --version`。只需安装选中的工具。 |
+| 已登录但仍提示缺少 `coder_model` | 查看 `--dry-run` 输出的 `coder_auth`。使用订阅时应为 `subscription`，请检查环境变量或上次是否只用了单次命令行参数。 |
 | 视频任务受理状态不明 | 按[恢复说明](docs/gateway.md#recovery)先核对网关任务，避免重复提交。 |
 | 缓存视频损坏 | 从备份恢复该镜头，或在工作台明确选择重建。重建可能产生费用。 |
 | 自检通过但请求失败 | 自检不验证模型和远端权限。检查[网关协议](docs/gateway.md)、版本路径以及模型是否接受视频参考。 |

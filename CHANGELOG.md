@@ -4,6 +4,7 @@
 
 ### Added
 
+- Optional local CLI login for Codex, Copilot and Claude Code. Select it in the workspace, set `WORLDMAX_CODER_AUTH=subscription` or pass `--coder-auth subscription` once. Existing setups keep using the gateway API. See [login checks](docs/gateway.md#coding-agents).
 - Codex CLI and Claude Code for writing and repairing scenes, reviewing code and inspecting frames. Codex CLI is now the default. To keep using Copilot, set `WORLDMAX_CODER_BACKEND=copilot` in `.env`. Both new adapters have been tested with local simulated gateways.
 - A backend selector and optional private coding endpoint in the web workspace. Use `--coder-backend` for a single command.
 
