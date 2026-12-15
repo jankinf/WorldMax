@@ -83,8 +83,16 @@ def fits(locator):
 def check_new_project(browser):
     page, failures, writes = workspace(browser, "zh-CN", 390, [])
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
+    page.evaluate("localStorage.setItem('worldmax-new-project', JSON.stringify({video_backend: 'local'}))")
     page.locator(".welcome button").click()
     dialog = page.get_by_role("dialog")
+    dialog.locator("summary").click()
+    expect(dialog.locator("details select")).to_have_value("api")
+    keyword = dialog.locator('input[placeholder*="逗号"]')
+    keyword.press_sequentially("abc,def")
+    expect(keyword).to_have_value("abc,def")
+    assert page.evaluate("JSON.parse(localStorage.getItem('worldmax-new-project')).keywords") == ["abc", "def"]
+    dialog.locator("summary").click()
     dialog.locator("textarea").first.fill("世界 · Keep {count}")
     dialog.get_by_label("界面语言").select_option("en")
     expect(dialog.locator("textarea").first).to_have_value("世界 · Keep {count}")

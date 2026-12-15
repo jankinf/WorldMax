@@ -19,7 +19,7 @@ export function loadDraft(videoBackend: Params['video_backend']): Params {
   const defaults = {...DEFAULT_PARAMS, video_backend: videoBackend};
   try {
     const raw = window.localStorage.getItem(STORAGE);
-    if (raw) return {...defaults, ...JSON.parse(raw)};
+    if (raw) return {...defaults, ...JSON.parse(raw), video_backend: videoBackend};
   } catch {
     // ignore
   }

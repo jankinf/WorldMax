@@ -30,12 +30,15 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
   const [bundleText, setBundleText] = useState('');
   const [fileError, setFileError] = useState('');
   const [params, setParams] = useState<Params>(() => loadDraft(videoBackend));
+  const [keywordText, setKeywordText] = useState(() => params.keywords.join(', '));
   const [advanced, setAdvanced] = useState(false);
 
   useEffect(() => {
     if (open) {
       setMode('idea');
-      setParams(loadDraft(videoBackend));
+      const draft = loadDraft(videoBackend);
+      setParams(draft);
+      setKeywordText(draft.keywords.join(', '));
       setFileError('');
     }
   }, [open, videoBackend]);
@@ -249,7 +252,10 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
               <div className="field-row">
                 <label className="field">
                   <span>{t('关键词')}</span>
-                  <input value={params.keywords.join('、')} onChange={(event) => set('keywords', event.target.value.split(/[，,、]/).map((k) => k.trim()).filter(Boolean))} placeholder={t('用逗号分隔，例如：怀表，雨夜，父女')} disabled={busy} />
+                  <input value={keywordText} onChange={({target}) => {
+                    setKeywordText(target.value);
+                    set('keywords', target.value.split(/[，,、]/).map(k => k.trim()).filter(Boolean));
+                  }} placeholder={t('用逗号分隔，例如：怀表，雨夜，父女')} disabled={busy} />
                 </label>
                 <label className="field">
                   <span>{t('主角设定')}</span>
