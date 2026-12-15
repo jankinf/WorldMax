@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable
 
+from PIL import Image
+
 from core import ffmpeg, image
 from core.config import REFERENCE_SIZE, Settings
 from core.jsonutil import read_json, write_json, write_text
@@ -213,7 +215,16 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
     out = job.shot_dir(idx)
     reference = out / "reference.png"
     record_path = out / "reference_record.json"
-    if reference.is_file() and record_path.is_file():
+    tail = out / "reference_last.png"
+    keyframes = settings.video_backend == "api" and settings.video_reference == "keyframes"
+    for frame in ([reference, tail] if keyframes else [reference]):
+        if frame.is_file():
+            try:
+                with Image.open(frame) as cached:
+                    cached.load()
+            except OSError as exc:
+                raise AssetError(f"Invalid cached frame {frame}. Rebuild the reference frames explicitly.") from exc
+    if reference.is_file() and record_path.is_file() and (not keyframes or tail.is_file()):
         record = read_json(record_path)
         # The record is only reusable if it still carries every field the video stage
         # reads. A record written before the appearance sheets existed has no
@@ -245,8 +256,9 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
                 {str(Path(first))}]
     prompt = prompts.shot_frame(shot, chain, identity)
     write_text(out / "reference_prompt.txt", prompt)
-    image.generate(settings, prompt, reference, references=[first] + [Path(p) for p in evidence],
-                   size=REFERENCE_SIZE)
+    if not reference.is_file():
+        image.generate(settings, prompt, reference, references=[first] + [Path(p) for p in evidence],
+                       size=REFERENCE_SIZE)
     record = {"idx": idx, "reference": str(reference), "proxyFrame": str(first),
               "library": [{"label": label, "path": path} for label, path in entries],
               "dropped": dropped, "model": settings.image_model, "identity": identity}
@@ -255,13 +267,13 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
     # and a last still and no proxy video — there the tail is the shot's only t=end
     # constraint. Every other path carries motion with the proxy clip and needs no
     # tail, so it is not drawn and not paid for.
-    if settings.video_backend == "api" and settings.video_reference == "keyframes":
-        tail = out / "reference_last.png"
+    if keyframes:
         tail_prompt = ("This is the LAST frame of the same shot: same scene, same people, "
                        "same place; only pose and position are as in Image 0.\n\n" + prompt)
-        image.generate(settings, tail_prompt, tail,
-                       references=[ffmpeg.last_frame(proxy, out / "proxy_last.png")]
-                       + [Path(p) for _, p in entries], size=REFERENCE_SIZE)
+        if not tail.is_file():
+            image.generate(settings, tail_prompt, tail,
+                           references=[ffmpeg.last_frame(proxy, out / "proxy_last.png")]
+                           + [Path(p) for _, p in entries], size=REFERENCE_SIZE)
         write_text(out / "reference_last_prompt.txt", tail_prompt)
         record["reference_last"] = str(tail)
     write_json(record_path, record)

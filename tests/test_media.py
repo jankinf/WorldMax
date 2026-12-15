@@ -13,6 +13,7 @@ import httpx
 from PIL import Image
 
 from agents.video_producer import agent
+from agents.reference_assets import selector
 from core import image, video
 from core.config import Settings, shot_timing
 
@@ -111,6 +112,31 @@ class VideoTests(unittest.TestCase):
                 agent.run(self.settings, job, SimpleNamespace(script={}),
                           SimpleNamespace(shots=[{"idx": 0}]), report=lambda _: None)
             create.assert_called_once()
+
+    def test_resume_only_missing_keyframe(self):
+        self.settings.video_reference = "keyframes"
+        job = SimpleNamespace(shot_dir=lambda idx: self.output.parent)
+        self.ref.unlink()
+        png = io.BytesIO()
+        Image.new("RGB", (32, 32)).save(png, "PNG")
+        ok = {"b64_json": base64.b64encode(png.getvalue())}
+
+        def prepare():
+            selector.prepare_shot(self.settings, job, None, {"idx": 0}, {})
+
+        with patch.object(selector, "entries_for", return_value=([], [])), \
+                patch.object(selector.prompts, "shot_frame", return_value="test"), \
+                patch("core.ffmpeg.first_frame", return_value=self.proxy), \
+                patch("core.ffmpeg.last_frame", return_value=self.proxy), \
+                patch.object(image, "_request", side_effect=[ok, RuntimeError("tail"), ok]) as api:
+            with self.assertRaisesRegex(RuntimeError, "tail"):
+                prepare()
+            before = self.ref.stat().st_mtime_ns
+            prepare()
+            prepare()
+            self.assertEqual(before, self.ref.stat().st_mtime_ns)
+            self.assertTrue(self.ref.with_name("reference_last.png").is_file())
+            self.assertEqual(api.call_count, 3)
 
     def test_reference_uploads(self):
         self.assertFalse(self.render().degraded)
