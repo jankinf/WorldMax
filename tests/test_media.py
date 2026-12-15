@@ -54,6 +54,49 @@ class VideoTests(unittest.TestCase):
         with patch.object(httpx, "Client", offline), patch("core.ffmpeg.uniform"):
             return video._api(self.settings, self.proxy, self.ref, "test", self.output, shot_timing(5))
 
+    def test_uncertain_create_blocks_resubmission_even_after_restart(self):
+        for response in ({"accepted": True}, [], {"id": " "}, {"id": True}):
+            with self.subTest(response=response):
+                self.create = response
+                self.calls.clear()
+                for _ in range(2):
+                    with self.assertRaisesRegex(video.SubmissionError, "gateway task history"):
+                        self.render()
+                self.assertEqual(self.calls.count("/api/videos/generations"), 1)
+                self.assertEqual(json.loads(self.task.read_text())["state"], "unconfirmed")
+                self.task.unlink()
+
+    def test_creation_timeout_and_invalid_response_preserve_intent(self):
+        original = self.respond
+        for outcome in (httpx.ReadTimeout("timeout"), httpx.Response(502), httpx.Response(200, text="bad")):
+            def respond(request):
+                if request.url.path.endswith("/generations"):
+                    self.assertTrue(self.task.exists())
+                    if isinstance(outcome, Exception):
+                        raise outcome
+                    return outcome
+                return original(request)
+
+            with patch.object(self, "respond", respond):
+                with self.assertRaises(video.SubmissionError):
+                    self.render()
+            self.calls.clear()
+            with self.assertRaises(video.SubmissionError):
+                self.render()
+            self.assertEqual(self.calls, [])
+            self.task.unlink()
+
+    def test_rejected_create_allows_corrected_request(self):
+        original = self.respond
+
+        def reject(request):
+            return httpx.Response(401) if request.url.path.endswith("/generations") else original(request)
+
+        with patch.object(self, "respond", reject), self.assertRaisesRegex(video.SubmissionError, "401"):
+            self.render()
+        self.assertFalse(self.task.exists())
+        self.render()
+
     def test_reference_uploads(self):
         self.assertFalse(self.render().degraded)
         self.assertEqual(self.calls, ["/api/files"] * 2 + ["/api/videos/generations", "/api/videos/123", "/result"])

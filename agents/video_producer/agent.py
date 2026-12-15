@@ -116,6 +116,8 @@ class VideoWorker:
                                         prompt=prompt, output=clip, seed=seed, runner=self.runner,
                                         window_prompts=window_prompts, identity=identity,
                                         anchor=anchor)
+            except video.SubmissionError:
+                raise
             except video.RetryableError as exc:
                 # A billed task is in flight or unrecoverable-but-alive: resuming it
                 # costs nothing, so wait instead of paying for a new render.

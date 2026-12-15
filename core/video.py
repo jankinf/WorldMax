@@ -25,6 +25,8 @@ from pathlib import Path
 
 import httpx
 
+from .jsonutil import write_json
+
 from .config import (CLIP_FRAMES, KEEP_STEPS, STEPS, Settings, check_video,
                      shot_timing)
 
@@ -36,6 +38,10 @@ IDENTITY_SHORT_EDGE = 1024
 
 class RetryableError(RuntimeError):
     """A billed task is still alive or the network failed: resuming is free."""
+
+
+class SubmissionError(RuntimeError):
+    """Creation failed or may have succeeded. Do not retry this request blindly."""
 
 
 class TaskFailedError(RuntimeError):
@@ -340,19 +346,28 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
                 tail = Path(reference).with_name("reference_last.png")
                 if tail.is_file():
                     payload["image_tail"] = _upload(client, tail, "image/png")
-            response = client.post("/videos/generations", json=payload)
-            if response.status_code >= 400:
-                hint = ""
+            # Persist intent before sending: a timeout, crash or invalid response may
+            # leave a billed job on the gateway even if we never receive its ID.
+            write_json(task_file, {"state": "unconfirmed", "model": settings.video_model})
+            try:
+                response = client.post("/videos/generations", json=payload)
+            except httpx.HTTPError as exc:
+                raise _uncertain(task_file) from exc
+            if response.status_code in {400, 401, 403, 404, 405, 413, 415, 422, 429}:
+                task_file.unlink()
+                hint = "Check model permissions and request options."
                 if "first_frame cannot be combined" in response.text:
-                    hint = (" — this model rejects a first frame next to a reference video; "
-                            "set WORLDMAX_VIDEO_REFERENCE=reference on a model that supports it, "
-                            "or WORLDMAX_VIDEO_REFERENCE=keyframes to drop the proxy video")
-                raise RuntimeError(f"video create failed with HTTP {response.status_code}: "
-                                   f"{response.text[:400]}{hint}")
-            created = response.json()
-            task_id = created.get("task_id") or created.get("id")
-            if not task_id:
-                raise RuntimeError(f"video create returned no task_id: {response.text[:400]}")
+                    hint = "Choose a video-reference model or set WORLDMAX_VIDEO_REFERENCE=keyframes."
+                raise SubmissionError(f"Video request rejected (HTTP {response.status_code}). {hint}")
+            if not response.is_success:
+                raise _uncertain(task_file)
+            try:
+                created = response.json()
+            except ValueError as exc:
+                raise _uncertain(task_file) from exc
+            task_id = (created.get("task_id") or created.get("id")) if isinstance(created, dict) else None
+            if not _valid_id(task_id):
+                raise _uncertain(task_file)
             _write_task(task_file, task_id, settings.video_model, output)
             logging.info("video task %s created", task_id)
             url = _poll(client, task_id, settings)
@@ -373,6 +388,17 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
     return ClipResult(output, "api", degraded=not motion, detail=detail)
 
 
+def _valid_id(value) -> bool:
+    return (isinstance(value, (str, int)) and not isinstance(value, bool)
+            and bool(str(value).strip()))
+
+
+def _uncertain(task_file: Path) -> SubmissionError:
+    return SubmissionError(
+        f"Video submission unconfirmed ({task_file}). Check the gateway task history before "
+        "retrying. Recover the task_id or confirm no task was created. See docs/gateway.md.")
+
+
 def _resume_task(task_file: Path) -> tuple[str | None, str | None]:
     """``(task_id, url)`` from a previous run: the url if the render already finished."""
     if not task_file.is_file():
@@ -380,9 +406,9 @@ def _resume_task(task_file: Path) -> tuple[str | None, str | None]:
     try:
         record = json.loads(task_file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise RuntimeError(f"Cannot read {task_file.name}. Refusing to create a duplicate task.") from exc
-    if not isinstance(record, dict) or not record.get("task_id"):
-        raise RuntimeError(f"Missing task ID in {task_file.name}. Check the existing task before retrying.")
+        raise SubmissionError(f"Cannot read {task_file.name}. Refusing to create a duplicate task.") from exc
+    if not isinstance(record, dict) or not _valid_id(record.get("task_id")):
+        raise _uncertain(task_file)
     return record["task_id"], record.get("url")
 
 
@@ -391,9 +417,7 @@ def _write_task(task_file: Path, task_id: str, model: str, output: Path,
     record = {"task_id": task_id, "model": model, "output": str(output)}
     if url:
         record["url"] = url
-    temporary = task_file.with_suffix(".tmp")
-    temporary.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
-    temporary.replace(task_file)
+    write_json(task_file, record)
 
 
 def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: float = 5.0,
