@@ -24,11 +24,8 @@ import io
 import json
 import math
 import mimetypes
-import secrets
 import subprocess
-import threading
 from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -151,69 +148,52 @@ class Stage:
 
 @contextmanager
 def open_world(root: str | Path):
-    """Serve ``root`` on localhost and yield a :class:`Stage` for its page."""
+    """Route local scene files directly to Chromium, without listening on a socket."""
     from playwright.sync_api import sync_playwright
 
     root = Path(root).resolve()
     if not (root / "case" / "index.html").is_file():
         raise FileNotFoundError(f"no case/index.html under {root}")
-    token = secrets.token_urlsafe(24)
+    origin = "https://worldmax.invalid"
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            name = unquote(urlsplit(self.path).path).lstrip("/") or "case/index.html"
-            path = (root / name).resolve()
-            allowed = any(path.is_relative_to(root / part) for part in ("case", "vendor"))
-            if (self.headers.get("X-Render-Token") != token or not allowed
-                    or path.suffix not in SUFFIXES or not path.is_file()):
-                self.send_error(403 if path.suffix in SUFFIXES else 404)
-                return
-            body = path.read_bytes()
-            content_type = ("text/javascript" if path.suffix in {".js", ".mjs"}
-                            else mimetypes.guess_type(name)[0] or "text/plain")
-            self.send_response(200)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+    def serve(route):
+        request = route.request
+        if not request.url.startswith(origin + "/") or request.method != "GET":
+            route.abort()
+            return
+        name = unquote(urlsplit(request.url).path).lstrip("/")
+        path = (root / name).resolve()
+        allowed = any(path.is_relative_to(root / part) for part in ("case", "vendor"))
+        if not allowed or path.suffix not in SUFFIXES or not path.is_file():
+            route.fulfill(status=404, body="")
+            return
+        content_type = ("text/javascript" if path.suffix in {".js", ".mjs"}
+                        else mimetypes.guess_type(name)[0] or "text/plain")
+        route.fulfill(body=path.read_bytes(), content_type=content_type)
 
-        def log_message(self, *args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=CHROMIUM, args=[
-                "--disable-dev-shm-usage", "--use-gl=angle",
-                "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-            try:
-                page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT},
-                                        device_scale_factor=1,
-                                        extra_http_headers={"X-Render-Token": token})
-                origin = f"http://127.0.0.1:{server.server_port}"
-                page.route("**/*", lambda route: route.continue_()
-                           if route.request.url.startswith(origin + "/") else route.abort())
-                errors: list[str] = []
-                page.on("pageerror", lambda error: errors.append(str(error)))
-                page.goto(origin + "/case/index.html", wait_until="networkidle")
-                if errors:
-                    raise RuntimeError("page error: " + "; ".join(errors))
-                page.wait_for_function(
-                    "() => typeof window.reconstruction?.seek === 'function' && "
-                    "typeof window.reconstruction?.pause === 'function'", timeout=60_000)
-                page.evaluate("window.reconstruction.pause()")
-                canvas = page.locator("canvas")
-                if canvas.count() != 1:
-                    raise ValueError(f"the page must have exactly one canvas, found {canvas.count()}")
-                yield Stage(page, canvas, errors)
-            finally:
-                browser.close()
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=CHROMIUM, args=[
+            "--disable-dev-shm-usage", "--use-gl=angle",
+            "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        try:
+            page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT},
+                                    device_scale_factor=1, service_workers="block")
+            page.context.route("**/*", serve)
+            errors: list[str] = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(origin + "/case/index.html", wait_until="networkidle")
+            if errors:
+                raise RuntimeError("page error: " + "; ".join(errors))
+            page.wait_for_function(
+                "() => typeof window.reconstruction?.seek === 'function' && "
+                "typeof window.reconstruction?.pause === 'function'", timeout=60_000)
+            page.evaluate("window.reconstruction.pause()")
+            canvas = page.locator("canvas")
+            if canvas.count() != 1:
+                raise ValueError(f"the page must have exactly one canvas, found {canvas.count()}")
+            yield Stage(page, canvas, errors)
+        finally:
+            browser.close()
 
 
 def render(root: str | Path, mode: str, *, output: str | Path | None = None,

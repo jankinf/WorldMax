@@ -5,9 +5,10 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 
 from agents.world_coder import contract
-from agents.world_coder.agent import _verify_shot_dispatch
+from agents.world_coder.agent import _prepare, _verify_shot_dispatch
 from core.config import CHROMIUM
 from core.jsonutil import write_text
+from core.render import open_world
 
 
 class ShotRuntimeTests(TestCase):
@@ -51,3 +52,19 @@ class ShotRuntimeTests(TestCase):
                     _verify_shot_dispatch(world)
             self.assertEqual(empty, index.read_bytes())
             self.assertFalse((case / "shots/shot_001").exists())
+
+    @skipUnless(CHROMIUM, "Set WORLDMAX_CHROMIUM to run the browser probe")
+    def test_local_three_scene_without_an_http_server(self):
+        with TemporaryDirectory() as folder:
+            world = Path(folder)
+            _prepare(world, 0.0, 5)
+            write_text(world / "other.js", "export const value = 1;")
+            write_text(world / "case/main.js", '''import * as THREE from "../vendor/three.module.js";
+                const renderer = new THREE.WebGLRenderer();
+                renderer.setSize(960, 544);
+                document.body.appendChild(renderer.domElement);
+                window.reconstruction = {pause(){}, seek(){renderer.clear();}};
+            ''')
+            with open_world(world) as stage:
+                self.assertTrue(stage.capture(0))
+                self.assertEqual(stage.page.evaluate("fetch('/other.js').then(r => r.status)"), 404)

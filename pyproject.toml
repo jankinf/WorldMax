@@ -28,5 +28,3 @@ select = ["E4", "E7", "E9", "F"]
 
 [tool.vulture]
 paths = ["agents", "core", "tests"]
-# BaseHTTPRequestHandler calls these methods by convention.
-ignore_names = ["do_GET", "log_message"]
