@@ -219,6 +219,13 @@ def run(job, settings: Settings, report: Callable[[str], None] = print):
         return None
     if job.plot_chain_path.is_file() and job.screenplay_path.is_file():
         return None
+    # Once imported, the editable chain is authoritative. The script writer
+    # fills a missing screenplay from it, including after a scoped rebuild.
+    if intake.get("status") == "done":
+        if job.plot_chain_path.is_file():
+            return None
+        if job.screenplay_path.is_file():
+            raise IntakeError("Missing plot chain. Restore it before resuming the edited screenplay.")
     if mode == "text":
         return import_text(job, settings, report)
     if mode == "json":
