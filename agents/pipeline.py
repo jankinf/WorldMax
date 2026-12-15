@@ -9,14 +9,14 @@
     video_producer     render each shot via API or a local model → final.mp4
 
 A job's parameters (beats, shots, genre, style, …) are stored in its ``job.json``
-when it is created, so resuming needs nothing but ``--job``; a parameter given
+when it is created, so resuming needs only ``resume DIR``; a parameter given
 again on the command line overrides the stored one from then on. Every artifact
 on disk is reused. ``--from STAGE`` moves that stage's artifacts and everything
 downstream to ``archive/`` (nothing is deleted) and redoes them.
 
-    python -m agents.pipeline "一艘星际飞船在太空中漂流，船长决定独自登上未知星球" --plots 6 --shots 10
-    python -m agents.pipeline --job outputs/20261030-154200-xxx
-    python -m agents.pipeline --job outputs/20261030-154200-xxx --from storyboard
+    ./worldmax generate "一艘星际飞船在太空中漂流，船长决定独自登上未知星球" --plots 6 --shots 10
+    ./worldmax resume outputs/20261030-154200-xxx
+    ./worldmax resume outputs/20261030-154200-xxx --from storyboard
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from core.config import CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings, shot_t
 from core.job import STAGES, Job
 from core.jsonutil import read_json
 
-RESUME_HINT = "resume with: python -m agents.pipeline --job {job}"
+RESUME_HINT = "resume with: ./worldmax resume {job}"
 REGENERATE_REQUEST = "assets/regenerate_request.json"
 
 
@@ -235,7 +235,7 @@ def _execute(job: Job, settings: Settings, report, revise_world: Path | None,
         # `_stage` recorded the failure; add the one thing the user needs next.
         stage = job.status.get("stage", "")
         job.set_status("failed", stage=stage,
-                       detail=f"{type(exc).__name__}: {exc}. " + RESUME_HINT.format(job=job.root))
+                       detail=f"{type(exc).__name__}: {exc}. " + RESUME_HINT.format(job=shlex.quote(str(job.root))))
         raise
     finally:
         signal.signal(signal.SIGTERM, previous_term)
@@ -290,29 +290,50 @@ def _stages(job: Job, settings: Settings, report) -> Path:
     report(f"[pipeline] done: {final}")
     if p["shots_limit"] is not None and p["shots_limit"] < len(shot_list.shots):
         report(f"[pipeline] trial complete ({p['shots_limit']}/{len(shot_list.shots)} shots). "
-               f"Finish the film: ./worldmax --job {shlex.quote(str(job.root))} --all-shots")
+               f"Finish the film: ./worldmax resume {shlex.quote(str(job.root))} --all-shots")
     return final
 
 
-def main(argv=None) -> None:
-    parser = argparse.ArgumentParser(prog="python -m agents.pipeline",
-                                     description="WorldMax: one idea -> a long film, shot inside one coded world.")
-    parser.add_argument("idea", nargs="?", help="the film idea in one sentence")
-    parser.add_argument("--job", type=Path, metavar="DIR", help="resume an existing job directory")
-    parser.add_argument("--from", dest="from_stage", choices=STAGES,
-                        help="redo this stage and everything after it (old results go to archive/)")
-    parser.add_argument("--create-only", action="store_true",
-                        help="create the job, print its directory as JSON, and stop")
-    parser.add_argument("--title", default="", help="working title")
-    parser.add_argument("--plots", type=int, metavar="N", help=f"beats in the plot chain (default {DEFAULTS['plots']})")
+def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
+    command = argv[0] if argv and argv[0] in ("generate", "resume") else None
+    if command:
+        argv = argv[1:]
+    parser = argparse.ArgumentParser(
+        prog=f"./worldmax {command}" if command else "python -m agents.pipeline",
+        description=("Continue a job with the saved shot limit. Use --all-shots to finish the film."
+                     if command == "resume" else "Generate a film from an idea. Generation may incur charges."),
+    )
+    parser.set_defaults(idea=None, job=None, from_stage=None, create_only=False, title="",
+                        outputs=ROOT / "outputs", revise_world=None, regenerate_asset=False, allow_stale=False)
+    if command == "resume":
+        parser.add_argument("job", type=Path, metavar="DIR", help="existing job directory")
+    elif command == "generate":
+        parser.add_argument("idea", metavar="IDEA", help="the film idea in one sentence")
+    else:
+        # Legacy CLI and the Web bridge still send the original arguments.
+        parser.add_argument("idea", nargs="?", help="the film idea in one sentence")
+        parser.add_argument("--job", type=Path, metavar="DIR", help="resume an existing job directory")
+    if command != "resume":
+        parser.add_argument("--create-only", action="store_true",
+                            help="create the job, print its directory as JSON, and stop")
+        parser.add_argument("--title", help="working title")
+        parser.add_argument("--outputs", type=Path, help="where new jobs go")
+
+    def default(key):
+        return "saved value" if command == "resume" else f"default {DEFAULTS[key]}"
+
+    parser.add_argument("--plots", type=int, metavar="N", help=f"beats in the plot chain ({default('plots')})")
     parser.add_argument("--shots", type=int, metavar="N",
-                        help=f"target number of shots (default {DEFAULTS['shots']})")
+                        help=f"target number of shots ({default('shots')})")
     parser.add_argument("--shot-seconds", dest="shot_seconds", type=int, choices=(5, 10, 15),
-                        help="length of one shot in seconds: 5, 10 (default) or 15")
+                        help=f"length of one shot in seconds ({default('shot_seconds')})")
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--shots-limit", type=int, metavar="N",
                         help="only stage, render and join the first N shots (a cheap trial run)")
-    scope.add_argument("--all-shots", action="store_true", help="clear a stored --shots-limit")
+    if command != "generate":
+        scope.add_argument("--all-shots", action="store_true", help="clear the saved limit and finish the film")
+    else:
+        parser.set_defaults(all_shots=False)
     parser.add_argument("--genre")
     parser.add_argument("--style", dest="style")
     parser.add_argument("--keywords", help="comma-separated keywords for the script writer")
@@ -323,14 +344,16 @@ def main(argv=None) -> None:
     parser.add_argument("--coder-auth", choices=CODER_AUTH_MODES,
                         help="use gateway API credentials or the coding CLI's local account for this invocation")
     parser.add_argument("--video-backend", choices=("api", "local"),
-                        help="video rendering backend. API is the default. Local requires a GPU and checkpoint.")
-    parser.add_argument("--revise-world", type=Path, metavar="FILE",
-                        help="apply a natural-language revision to an existing world, then stop")
-    parser.add_argument("--regenerate-asset", action="store_true",
-                        help="repaint the asset in assets/regenerate_request.json, then stop")
-    parser.add_argument("--allow-stale", action="store_true",
-                        help="run even when web edits have not been rebuilt yet")
-    parser.add_argument("--outputs", type=Path, default=ROOT / "outputs", help="where new jobs go")
+                        help="override the video backend. Local requires a GPU and checkpoint.")
+    if command != "generate":
+        parser.add_argument("--from", dest="from_stage", choices=STAGES,
+                            help="redo this stage and everything after it (old results go to archive/)")
+        parser.add_argument("--revise-world", type=Path, metavar="FILE",
+                            help="apply a natural-language revision to an existing world, then stop")
+        parser.add_argument("--regenerate-asset", action="store_true",
+                            help="repaint the asset in assets/regenerate_request.json, then stop")
+        parser.add_argument("--allow-stale", action="store_true",
+                            help="run even when web edits have not been rebuilt yet")
     parser.add_argument("--dry-run", action="store_true",
                         help="check the environment and print the resolved parameters, then stop")
     args = parser.parse_args(argv)
@@ -343,6 +366,13 @@ def main(argv=None) -> None:
     if (args.revise_world or args.regenerate_asset) and args.from_stage:
         parser.error("--revise-world / --regenerate-asset cannot be combined with --from")
 
+    if args.create_only and not args.dry_run and args.job is not None:
+        parser.error("--create-only requires a new idea")
+    return parser, args
+
+
+def main(argv=None) -> None:
+    parser, args = _parse_args(sys.argv[1:] if argv is None else argv)
     given = {
         "plots": args.plots, "shots": args.shots, "genre": args.genre,
         "shots_limit": args.shots_limit, "all_shots": args.all_shots,
@@ -359,8 +389,6 @@ def main(argv=None) -> None:
         if args.coder_auth:
             settings.coder_auth = args.coder_auth
         if args.dry_run or args.create_only:
-            if args.create_only and not args.dry_run and job is not None:
-                parser.error("--create-only needs an idea, not --job")
             settings, resolved = _resolve_run(settings, job.params if job else None, given)
             mode = "world" if args.revise_world else "image" if args.regenerate_asset else "full"
             problems = preflight(settings, mode=mode)
@@ -385,11 +413,11 @@ def main(argv=None) -> None:
     except ValueError as exc:
         parser.error(str(exc))
     except KeyboardInterrupt:
-        print("\ninterrupted; run again with --job to resume", file=sys.stderr)
+        print("\ninterrupted; continue with ./worldmax resume DIR", file=sys.stderr)
         sys.exit(130)
     except Exception as exc:  # the job already recorded which stage failed
         print(f"\nWorldMax stopped: {type(exc).__name__}: {exc}", file=sys.stderr)
-        print("finished work is kept; resume with: python -m agents.pipeline --job <job dir>",
+        print("finished work is kept; resume with: ./worldmax resume DIR",
               file=sys.stderr)
         sys.exit(1)
 

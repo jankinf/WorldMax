@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WorldMax launcher. `./worldmax web` serves the workspace; `./worldmax "idea"` runs headless.
+# Source checkout launcher. Keep the working directory consistent for CLI and Web.
 set -euo pipefail
 cd "$(dirname "$0")"
 PY="${WORLDMAX_PYTHON:-python3}"
@@ -10,28 +10,37 @@ case "${1:-}" in
     ;;
   web)
     shift
-    if [ "${1:-}" = "--dev" ]; then
-      cd web && exec node server.mjs --dev
-    fi
+    case "$*" in
+      -h|--help)
+        echo "Usage: ./worldmax web [--dev]    Start the local workspace (default http://127.0.0.1:4174)"
+        exit 0 ;;
+      --dev) cd web && exec node server.mjs --dev ;;
+      "") ;;
+      *) echo "Usage: ./worldmax web [--dev]" >&2; exit 2 ;;
+    esac
     if [ ! -d web/dist ]; then
       echo "building the web app (first run)…"
       (cd web && npm install --no-audit --no-fund && npm run build)
     fi
     exec node web/server.mjs
     ;;
+  --version|-V)
+    awk -F'"' '/^version *=/ {print "WorldMax " $2; exit}' pyproject.toml
+    ;;
   ""|-h|--help)
     cat <<'USAGE'
 WorldMax
-  ./worldmax doctor          check local configuration and tools without generating
-  ./worldmax web [--dev]     open the web workspace (http://127.0.0.1:4174)
-  ./worldmax "idea" [flags]  run the pipeline headless; any flag after the idea
-                             is passed to python -m agents.pipeline
+  ./worldmax doctor              Check configuration and local tools
+  ./worldmax web [--dev]         Start the workspace at http://127.0.0.1:4174
+  ./worldmax generate "IDEA"     Generate a new film (may incur charges)
+  ./worldmax resume DIR          Continue a job with its saved shot limit
+  ./worldmax --version           Print the project version
 
-  --coder-backend codex|copilot|claude   choose the coding CLI for this run
-  --coder-auth api|subscription          use the gateway or a local CLI login
+Use --help after any command for options. Examples:
+  ./worldmax generate "A sunflower opens at sunrise" --plots 3 --shots 3 --shots-limit 1 --dry-run
+  ./worldmax resume outputs/JOB --all-shots
 
-  ./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 5 --shots 6
-  ./worldmax --job outputs/20261031-001613-倒走的钟     resume a job
+Legacy forms: ./worldmax "IDEA" and ./worldmax --job DIR
 USAGE
     ;;
   *)
