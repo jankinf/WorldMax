@@ -95,7 +95,7 @@ Start with an idea, paste a screenplay, or import structured JSON. You can edit 
 
 If you upgraded an existing checkout and the selector is missing, run `npm --prefix web ci && npm --prefix web run build` and refresh the page.
 
-![WorldMax project form with story input, visual styles and shot controls](docs/images/workspace.png)
+![WorldMax’s New video dialog in English, with cinematic realism selected and three 5-second shots](docs/images/workspace-en.png)
 
 ## Optional local rendering
 
