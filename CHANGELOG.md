@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verified a one-shot preview and continuation to three shots with a local Codex login and API media generation. The first clip was reused unchanged. All 363 frames matched the source clips, and the workspace download matched the assembled file.
+
 - Verified one local MiniMax-H3 Ref2VA window with the GPU extra and shared uv lock on two 80 GB A800 cards. The decoded clip contains 121 frames and stereo audio.
 
 - Install the local project with uv and run `uv run worldmax` or `./worldmax`. The Python code lives under `src/worldmax/`, with separate application, agent, backend and core packages.
