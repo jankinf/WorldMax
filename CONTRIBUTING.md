@@ -4,7 +4,7 @@ Start from `main` and keep each commit focused on one change. Use a short impera
 
 ## Local checks
 
-Install uv, Python 3.10 or newer, FFmpeg 6+ with ffprobe on PATH, Node.js and npm. Run these commands at the repository root. No gateway key, GPU or Copilot login is required for the offline suites.
+Install uv, Python 3.10 or newer, FFmpeg 6+ with ffprobe on PATH, Node.js and npm. Run these commands at the repository root. No gateway key, GPU or coding CLI login is required for the offline suites.
 
 ```bash
 uv sync --locked

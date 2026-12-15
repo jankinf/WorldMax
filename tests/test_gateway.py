@@ -26,7 +26,7 @@ class GatewayTests(unittest.TestCase):
     @patch.dict(os.environ, {"PATH": "/bin", "GH_TOKEN": "fake",
                              "WORLDMAX_VIDEO_API_KEY": "video-only"}, clear=True)
     def test_coder_inherits_only_the_toolchain_and_selected_provider(self):
-        env = environment(Settings(api_key="gateway-only"))
+        env = environment(Settings(coder_backend="copilot", api_key="gateway-only"))
         self.assertEqual(env["PATH"], "/bin")
         self.assertEqual(env["COPILOT_PROVIDER_API_KEY"], "gateway-only")
         self.assertNotIn("GH_TOKEN", env)

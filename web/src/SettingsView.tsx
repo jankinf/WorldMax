@@ -117,11 +117,12 @@ export function SettingsView({config, onSaved, onClose}: {
                     {config.overridden.includes(field.key) && <i>环境变量优先</i>}
                   </span>
                   {field.key === 'coder_backend' ? (
-                    <select value={values.coder_backend || 'copilot'}
+                    <select value={values.coder_backend || config.default_coder_backend}
                       onChange={(event) => setValues((current) => ({...current, coder_backend: event.target.value}))}>
-                      <option value="copilot">GitHub Copilot CLI（默认）</option>
-                      <option value="codex">Codex CLI</option>
-                      <option value="claude">Claude Code</option>
+                      {Object.entries({codex: 'Codex CLI', copilot: 'GitHub Copilot CLI', claude: 'Claude Code'})
+                        .map(([id, name]) => (
+                          <option key={id} value={id}>{name}{id === config.default_coder_backend ? '（默认）' : ''}</option>
+                        ))}
                     </select>
                   ) : <input
                     type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}

@@ -18,6 +18,16 @@ class DotenvTests(TestCase):
         self.root = Path(tmp.name)
         self.path = self.root / ".env"
 
+    def test_default_coder_and_explicit_overrides(self):
+        for content in ("", "WORLDMAX_CODER_BACKEND=\n"):
+            self.path.write_text(content)
+            self.assertEqual(Settings.load(self.root).coder_backend, "codex")
+            self.assertEqual(public_settings(self.root)["default_coder_backend"], "codex")
+        save_settings(self.root, {"coder_backend": "copilot"})
+        self.assertEqual(Settings.load(self.root).coder_backend, "copilot")
+        os.environ["WORLDMAX_CODER_BACKEND"] = "claude"
+        self.assertEqual(Settings.load(self.root).coder_backend, "claude")
+
     def test_shared_config(self):
         self.path.write_text("# keep\nUNRELATED_TOKEN=not-for-browser\nWORLDMAX_SEED=42\n")
         secret = r"mock #'\$${NOT_EXPANDED}="

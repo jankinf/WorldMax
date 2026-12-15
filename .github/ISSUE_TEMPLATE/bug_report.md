@@ -18,6 +18,6 @@ Include the failing stage and a short redacted error if available.
 ## Environment
 
 - Commit or version
-- OS, Python, uv, FFmpeg and Copilot CLI versions
+- OS, Python, uv, FFmpeg and selected coding CLI versions
 - API or local backend, reference or keyframe mode
 - Browser and Node.js versions for workspace issues

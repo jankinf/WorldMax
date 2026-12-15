@@ -50,9 +50,9 @@ flowchart TD
 
 ## 快速开始
 
-默认通过网关生成，需要网关 API Key、[uv](https://docs.astral.sh/uv/) 和 Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和一种[编程智能体 CLI](docs/gateway.md#coding-agents)（Copilot、Codex 或 Claude Code）。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
+默认通过网关生成，需要网关 API Key、[uv](https://docs.astral.sh/uv/) 和 Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和一种[编程智能体 CLI](docs/gateway.md#coding-agents)（Codex、Copilot 或 Claude Code）。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
 
-> **运行权限**  编程智能体会编写和审查 Three.js 世界与镜头代码，根据检查结果修改文件。默认的 Copilot 后端在构建与代码审查时使用 `--allow-all-tools` 自动执行工具。任务目录不提供系统级隔离。请在独立开发环境中使用可信剧本和素材，并只给网关密钥授予所需权限。工作台默认仅监听本机，请勿直接暴露到公网。
+> **运行权限**  编程智能体会编写和审查 Three.js 世界与镜头代码，根据检查结果修改文件。选择 Copilot 时，构建与代码审查会使用 `--allow-all-tools` 自动执行工具。任务目录不提供系统级隔离。请在独立开发环境中使用可信剧本和素材，并只给网关密钥授予所需权限。工作台默认仅监听本机，请勿直接暴露到公网。
 
 在仓库根目录创建虚拟环境并安装依赖。已有旧版 YAML 的用户请先看[迁移说明](#迁移旧配置)，跳过复制模板的步骤。
 
@@ -66,7 +66,7 @@ chmod 600 .env
 
 在项目根目录的 `.env` 填写前六项，包括网关地址、密钥和四个模型 ID。也可以在工作台的「设置」中填写。系统环境变量优先，模板不包含任何服务商地址或密钥。自检不请求网关。正式运行会把提示词、参考图和 proxy 视频发送给相应服务。
 
-默认使用 Copilot。在工作台「设置 → 编程智能体」或 `.env` 里选择后端，并填写对应的模型 ID。也可以用 `--coder-backend codex` 或 `--coder-backend claude` 临时覆盖本次命令。续跑时重新读取本地配置。
+默认使用 **Codex CLI**。即使本机已用 ChatGPT 账号登录，WorldMax 仍通过网关 API 密钥调用模型。在工作台「设置 → 编程智能体」或 `.env` 里选择后端，并填写对应的模型 ID。也可以用 `--coder-backend copilot` 或 `--coder-backend claude` 临时覆盖本次命令。续跑时重新读取本地配置。
 
 ```bash
 # 先做环境自检，不创建任务
@@ -109,7 +109,7 @@ chmod 600 .env
 | `--revise-world FILE` | — | 只对已有世界应用 FILE 里的自然语言修改并验证，不继续跑下游 |
 | `--regenerate-asset` | — | 重画 `assets/regenerate_request.json` 指定的资产图，不继续跑下游 |
 | `--allow-stale` | — | 有待重建的网页编辑时仍强制运行（默认拒绝，避免沿用旧下游） |
-| `--coder-backend` | 本地配置 | 本次命令使用 `copilot`、`codex` 或 `claude` |
+| `--coder-backend` | 本地配置，缺省为 `codex` | 本次命令使用 `codex`、`copilot` 或 `claude` |
 | `--video-backend` | api | `api` 使用网关，`local` 使用本地 H3 checkpoint |
 
 渲染合约为 960×544、24 fps。5、10、15 秒的镜头分别对应 121、242、363 帧。网关默认使用 `WORLDMAX_VIDEO_REFERENCE=reference`，同时提交 proxy 视频和参考图。改用 `keyframes` 时仅发送首尾帧，结果标记为 `degraded`。
@@ -149,7 +149,7 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 |---|---|
 | `WORLDMAX_BASE_URL`、`WORLDMAX_API_KEY` | 公共网关 API 根地址（含版本路径）和密钥 |
 | `WORLDMAX_TEXT_MODEL`、`WORLDMAX_CODER_MODEL` | 文本生成和编程智能体的模型 ID |
-| `WORLDMAX_CODER_BACKEND` | `copilot`（默认）、`codex` 或 `claude` |
+| `WORLDMAX_CODER_BACKEND` | `codex`（默认）、`copilot` 或 `claude` |
 | `WORLDMAX_CODER_BASE_URL`、`WORLDMAX_CODER_API_KEY` | 可选的独立编程网关。地址不同于公共网关时必须填写专用密钥 |
 | `WORLDMAX_IMAGE_MODEL`、`WORLDMAX_VIDEO_MODEL` | 参考图及 API 视频模型 ID |
 | `WORLDMAX_VIDEO_BACKEND` | 默认 `api`，本地推理填 `local` |

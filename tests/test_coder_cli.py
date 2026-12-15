@@ -21,7 +21,7 @@ class CoderTests(TestCase):
         self.work = Path(tmp.name)
         self.image = self.work / "frame.png"
         Image.new("RGB", (16, 16)).save(self.image)
-        self.settings = Settings(coder_backend="codex", coder_model="test-model", api_key="shared-secret",
+        self.settings = Settings(coder_model="test-model", api_key="shared-secret",
                                  coder_base_url="https://coding.invalid/v1", coder_api_key="coder-secret")
 
     def exercise(self, launch):

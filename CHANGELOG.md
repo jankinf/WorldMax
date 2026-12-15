@@ -4,7 +4,7 @@
 
 ### Added
 
-- Codex CLI and Claude Code for writing and repairing scenes, reviewing code and inspecting frames. Copilot remains the default. Both new adapters have been tested with local simulated gateways.
+- Codex CLI and Claude Code for writing and repairing scenes, reviewing code and inspecting frames. Codex CLI is now the default. To keep using Copilot, set `WORLDMAX_CODER_BACKEND=copilot` in `.env`. Both new adapters have been tested with local simulated gateways.
 - A backend selector and optional private coding endpoint in the web workspace. Use `--coder-backend` for a single command.
 
 - API-first setup with a locked uv environment and a separate optional GPU installation.

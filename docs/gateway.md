@@ -9,7 +9,7 @@ Use a gateway with the following contracts. A chat-compatible endpoint alone can
 | Stage / 阶段 | Request / 请求 | Expected response / 响应 |
 |---|---|---|
 | Script and storyboard · 剧本与分镜 | `POST /chat/completions` with messages, non-streaming | `choices[0].message.content` containing model text |
-| Coding agent · 编程智能体 | [Copilot, Codex or Claude Code](#coding-agents) | Model with tool use and image input for review |
+| Coding agent · 编程智能体 | [Codex, Copilot or Claude Code](#coding-agents) | Model with tool use and image input for review |
 | Assets · 参考图 | `POST /images/generations` with optional `image` array of data URIs | `data[0].url` or `data[0].b64_json` |
 | Upload · 文件上传 | `POST /files` multipart with `file`, `purpose=file-url`, `format=text` | `url` accessible to the video service |
 | Video · 视频 | `POST /videos/generations` with `async=true`, model, duration, aspect ratio, prompt and references | `task_id` |
@@ -25,22 +25,25 @@ The agent writes and repairs scene code, reviews source and receives render prev
 
 | `WORLDMAX_CODER_BACKEND` | CLI | Gateway protocol · 网关协议 |
 |---|---|---|
-| `copilot` (default) | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | BYOK, Responses by default · 默认 Responses |
-| `codex` | [Codex CLI](https://developers.openai.com/codex/cli/reference/) | Streaming Responses · 流式 Responses |
+| `codex` (default · 默认) | [Codex CLI](https://developers.openai.com/codex/cli/reference/) | Streaming Responses · 流式 Responses |
+| `copilot` | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | BYOK, Responses by default · 默认 Responses |
 | `claude` | [Claude Code](https://code.claude.com/docs/en/cli-reference) | Streaming Anthropic Messages, API key · 流式 Messages |
 
 Use the shared gateway or set **both** `WORLDMAX_CODER_BASE_URL` and `WORLDMAX_CODER_API_KEY`
 for a separate service. For Codex include the API prefix, typically `/v1`. For Claude Code,
-WorldMax removes a trailing `/v1` because the CLI appends `/v1/messages`. Both new adapters use
-a temporary CLI configuration and gateway credentials. Local subscription logins are not used.
+WorldMax removes a trailing `/v1` because the CLI appends `/v1/messages`. Codex and Claude Code use a temporary CLI configuration. Both authenticate with
+the coding API key or, for a shared endpoint, the common gateway key. Signing into
+Codex with ChatGPT does not supply credentials to this integration. The gateway
+accounts for these requests separately from your subscription.
 See [execution permissions](../SECURITY.md).
 
 默认沿用公共网关。使用独立服务时请同时填写编程网关地址和专用密钥。Codex 地址包含版本前缀，
 通常为 `/v1`。Claude Code 会追加 `/v1/messages`，因此 WorldMax 会先去掉末尾的 `/v1`。
-这两个后端都使用临时 CLI 配置和网关密钥，不使用本机订阅登录。
+Codex 和 Claude Code 使用临时 CLI 配置，优先读取编程密钥。共用网关且未设置专用密钥时沿用公共密钥。即使已登录 ChatGPT，WorldMax 也会使用网关 API，调用按网关规则计费。
 
 ```bash
-./worldmax "Offline check" --coder-backend codex --dry-run
+./worldmax "Offline check" --dry-run
+./worldmax "Offline check" --coder-backend copilot --dry-run
 ./worldmax "Offline check" --coder-backend claude --dry-run
 ```
 

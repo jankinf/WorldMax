@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from core.config import CHROMIUM, CODER_BACKENDS, FFMPEG, FFPROBE, Settings
+from core.config import CHROMIUM, CODER_BACKENDS, DEFAULT_CODER_BACKEND, FFMPEG, FFPROBE, Settings
 
 from .cli import SessionError, invoke
 
@@ -19,7 +19,7 @@ CODE_REVIEWER_NAME = "code-reviewer"
 CODE_REVIEWER_FILE = "code-reviewer.agent.md"
 
 
-def available(backend: str = "copilot") -> bool:
+def available(backend: str = DEFAULT_CODER_BACKEND) -> bool:
     return backend in CODER_BACKENDS and shutil.which(backend) is not None
 
 

@@ -24,9 +24,9 @@ In API reference mode, both ordered cuts attach the previous clip's last frame. 
 
 ## Quick start
 
-Use a Bash shell with [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, one [coding CLI](docs/gateway.md#coding-agents) (Copilot, Codex or Claude Code), and a [compatible gateway](docs/gateway.md). Node.js and npm are needed for the web workspace. API mode needs no local model weights.
+Use a Bash shell with [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, one [coding CLI](docs/gateway.md#coding-agents) (Codex, Copilot or Claude Code), and a [compatible gateway](docs/gateway.md). Node.js and npm are needed for the web workspace. API mode needs no local model weights.
 
-> **Before running** — The coding agent writes and reviews scene code. Tools run without interactive approval. The default Copilot backend uses `--allow-all-tools` for editing and source review. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](SECURITY.md).
+> **Before running** — The coding agent writes and reviews scene code. Tools run without interactive approval. The optional Copilot backend uses `--allow-all-tools` for editing and source review. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](SECURITY.md).
 
 ```bash
 uv sync --locked --no-dev
@@ -40,7 +40,7 @@ chmod 600 .env
 
 Fill the first six entries in [the template](.env.example) **in your local `.env`**. Set the gateway base URL including the version prefix, API key, and the text, coding, image and video model IDs. The CLI and web editor share the same Python dotenv reader. Nonempty process variables take precedence. The file is read as data with interpolation disabled.
 
-The default coding agent is Copilot. To switch, set `WORLDMAX_CODER_BACKEND=codex` or `WORLDMAX_CODER_BACKEND=claude` in `.env` and set `WORLDMAX_CODER_MODEL` to a compatible model ID. You can also select the backend in the workspace settings. A CLI override such as `--coder-backend codex` applies to that invocation only. See [protocols and credentials](docs/gateway.md#coding-agents).
+The default coding agent is **Codex CLI**. WorldMax authenticates through your gateway API key, even if you already signed in to Codex with ChatGPT. To switch, set `WORLDMAX_CODER_BACKEND=copilot` or `WORLDMAX_CODER_BACKEND=claude` in `.env` and set `WORLDMAX_CODER_MODEL` to a compatible model ID. You can also select the backend in the workspace settings. A CLI override such as `--coder-backend copilot` applies to that invocation only. See [protocols and credentials](docs/gateway.md#coding-agents).
 
 ```bash
 # Check the environment without contacting the gateway.

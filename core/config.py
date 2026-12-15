@@ -80,7 +80,8 @@ def shot_timing(seconds: int | None = None) -> Timing:
 
 # --------------------------------------------------------------------------- settings
 
-CODER_BACKENDS = ("copilot", "codex", "claude")
+DEFAULT_CODER_BACKEND = "codex"
+CODER_BACKENDS = (DEFAULT_CODER_BACKEND, "copilot", "claude")
 
 
 class ConfigError(RuntimeError):
@@ -95,7 +96,7 @@ class Settings:
     image_options: str = "extended"
     video_model: str = ""
     coder_model: str = ""
-    coder_backend: str = "copilot"
+    coder_backend: str = DEFAULT_CODER_BACKEND
     api_key: str = field(default="", repr=False)
 
     # The gateway is the default; local video inference is opt-in.
