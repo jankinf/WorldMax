@@ -1,6 +1,6 @@
 # Gateway compatibility · 网关兼容性
 
-[English guide](../README.md) · [中文配置](../README.zh-CN.md#配置-env)
+[English guide](../README.md) · [中文首页](../README.zh-CN.md#快速开始)
 
 Use a gateway with the following contracts. A chat-compatible endpoint alone cannot run the entire pipeline. Endpoint paths are relative to the API prefix in `WORLDMAX_BASE_URL`. Use a trusted HTTPS endpoint. The Python clients send bearer credentials. The coding CLI uses its own protocol.
 
@@ -116,9 +116,9 @@ The flags apply once. Check `coder_backend`, `coder_auth`, `notes` and `problems
 
 ## Recovery
 
-`--dry-run` checks local prerequisites and settings. A 401 or 403 points to authentication or model permissions. For 404s, check the base prefix. For rejected media, check the accepted durations, image count and reference mode. Resume an interrupted task with `--job` and keep its `video.task.json` private.
+`--dry-run` checks local prerequisites and settings. A 401 or 403 points to authentication or model permissions. For 404s, check the base prefix. For rejected media, check the accepted durations, image count and reference mode. Resume an interrupted task with `./worldmax resume DIR` and keep its `video.task.json` private.
 
-自检不会发送请求。出现 401 或 403 时核对密钥与模型权限。404 时检查版本路径。媒体被拒收时检查镜头时长、参考图数量及参考模式。中断后保留原任务目录，通过 `--job` 续跑。不要分享带有下载地址的任务记录。
+自检不会发送请求。出现 401 或 403 时核对密钥与模型权限。404 时检查版本路径。媒体被拒收时检查镜头时长、参考图数量及参考模式。中断后保留原任务目录，通过 `./worldmax resume DIR` 续跑。不要分享带有下载地址的任务记录。
 
 ### Unconfirmed video requests · 核对未确认的任务
 
@@ -126,12 +126,12 @@ If a request may have been accepted but the ID is missing, WorldMax keeps an
 `unconfirmed` record in the shot's `video.task.json` and stops automatic submission.
 Stop the job and check the gateway history. If you find the matching task, back
 up the file and replace the marker with `{"task_id":"YOUR_TASK_ID"}`, then resume
-with `--job`. Only if the provider confirms no task was accepted or the task
+with `./worldmax resume DIR`. Only if the provider confirms no task was accepted or the task
 failed, move the marker aside before retrying. If unsure, keep it and contact the provider.
 
 如果网关可能已受理请求但未返回任务 ID，程序会在镜头目录的 `video.task.json`
 中保留 `unconfirmed` 标记并停止自动提交。停止任务后核对网关记录。找到对应任务时，
-备份文件，再将内容改为 `{"task_id":"实际任务ID"}`，使用 `--job` 续跑。
+备份文件，再将内容改为 `{"task_id":"实际任务ID"}`，使用 `./worldmax resume DIR` 续跑。
 只有确认未受理或任务已失败后，才可移走标记并重新提交。无法确认时请保留文件并联系服务商。
 
 ## Protocol variants · 兼容格式

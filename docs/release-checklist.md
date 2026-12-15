@@ -17,7 +17,7 @@
 - [x] **修正补片进度。** 切换范围后保留已完成的镜头，重置下游阶段状态。已在工作台检查补片中、失败和完成三种状态。
 - [x] **增加编程后端。** 默认使用 Codex CLI，可通过命令行、工作台或 `.env` 切换到 Copilot 或 Claude Code。Codex 和 Claude Code 使用真实 CLI 连接本地模拟网关，完成编写、代码审查和带图审查的调用验证。见[适配器测试](../tests/test_coder_cli.py)。
 - [x] **支持本机 CLI 登录。** 三个后端均可在工作台、命令行和 `.env` 切换认证方式。已离线检查凭据隔离、登录状态、设置保存和切回 API，已使用 Codex 本机登录生成《向日葵》。Claude 和 Copilot 本机登录尚无完整成片验收。Copilot 只能预检安装。见[登录与限制](gateway.md#coding-agents)。
-- [x] **准备预览版说明。** 已在[更新记录](../CHANGELOG.md)和中英文首页列出验证范围与限制。正式发布时需以候选提交的 CI 和文件检查结果为准。
+- [x] **准备预览版说明。** 已在[更新记录](../CHANGELOG.md)列出验证范围与限制。正式发布时需以候选提交的 CI 和文件检查结果为准。
 - [x] **提供本地自检与配置示例。** 运行 `./worldmax doctor` 按服务排查。见[完整示例](gateway.md#configuration-examples)。
 - [x] **从空目录复验生成与续跑。** 实测运行代码为 `aee8348`。先用 `--shots-limit 1` 生成首镜，再用 `--all-shots` 补片。第二镜编排时进程中断，使用同一任务的 `--job` 恢复，未人工修改生成文件。验证包含自动修复和一次额外续跑，未验证不中断的一次性运行。
 
@@ -38,6 +38,6 @@
 
 - **真实任务**　已验证一镜试跑和同一任务补片。首镜文件哈希和修改时间未变，成片 363 帧与三段源视频逐帧一致。已增加[镜头调用与时间边界测试](../tests/test_shot_runtime.py)。
 - **配置与运行**　CLI 与 Web 共用本地 `.env` 和空模板，支持旧 YAML 迁移。设置响应不返回密钥。运行与编辑共用跨进程锁，限制编程智能体继承的环境变量。已有任务 ID 的视频可恢复。参见[网关协议](gateway.md)。
-- **开发检查**　uv 锁定 API 依赖。GitHub Actions 已跑通 Python 3.10 和 3.12、Ruff、Vulture、离线测试、TypeScript 和 Web 构建。见[开发检查](../README.zh-CN.md#开发检查)。
+- **开发检查**　uv 锁定 API 依赖。GitHub Actions 已跑通 Python 3.10 和 3.12、Ruff、Vulture、离线测试、TypeScript 和 Web 构建。见[开发检查](../.github/CONTRIBUTING.md#local-checks)。
 - **文档与工作台**　[英文首页](../README.md)和[中文首页](../README.zh-CN.md)已包含截图、调度图、续跑示例和故障排查。工作台可查看共享实体、重叠分数、调度模式及并行组。已提供[贡献指南](../.github/CONTRIBUTING.md)、[安全报告渠道](../.github/SECURITY.md)及 Issue 和 PR 模板。
 - **发布历史与许可**　已检查 main 可达历史中的本地密钥、常见凭据格式、私有路径和生成目录。维护者已确认保留的作者姓名和邮箱可公开。已提供[根目录许可](../LICENSE)及[第三方声明](../THIRD_PARTY_NOTICES.md)。
