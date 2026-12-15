@@ -53,28 +53,37 @@ Choose how the **coding agent** signs in, either in the workspace settings or in
 - **Gateway API (default)** — set `WORLDMAX_CODER_MODEL` to a model supporting tools and image input.
 - **Local CLI login** — run `codex login` once with ChatGPT, then set `WORLDMAX_CODER_AUTH=subscription`. No coding key or model ID is needed. WorldMax will not switch to the coding API if login fails.
 
-Codex is the default. Set `WORLDMAX_CODER_BACKEND=copilot` or `WORLDMAX_CODER_BACKEND=claude` to switch. See [login commands, checks and billing](docs/gateway.md#coding-agents). For a single check, try `./worldmax "Test" --coder-backend codex --coder-auth subscription --dry-run`. Command-line selections are temporary, so save them in `.env` to apply them on resume.
+Codex is the default. Set `WORLDMAX_CODER_BACKEND=copilot` or `WORLDMAX_CODER_BACKEND=claude` to switch. See [login commands, checks and billing](docs/gateway.md#coding-agents). For a single check, try `./worldmax generate "Test" --coder-backend codex --coder-auth subscription --dry-run`. Command-line selections are temporary, so save them in `.env` to apply them on resume.
 
-See [both configuration examples](docs/gateway.md#configuration-examples). Run `./worldmax doctor` for a local checklist. Use `--dry-run` to inspect a particular job. Neither checks remote access or starts generation.
+See [both configuration examples](docs/gateway.md#configuration-examples). The easiest way to start is the [web workspace](#web-workspace). Open [localhost](http://127.0.0.1:4174) after the server starts. These commands do not start generation.
 
 ```bash
 ./worldmax doctor
+./worldmax web
+```
 
+### Command line
+
+Use this workflow if you prefer the terminal. `./worldmax --version` prints the project version. Run `./worldmax --help` or add `--help` after any command. Both `doctor` and `--dry-run` check local readiness only.
+
+```bash
 # Check the environment without contacting the gateway.
-./worldmax "A gardener revives a wilting seedling" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
+./worldmax generate "A gardener revives a wilting seedling" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
 
-# Start the first shot. The upstream story, world and asset stages also run.
-./worldmax "A gardener revives a wilting seedling" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1
+# Generating the story, world, assets and first shot may incur charges.
+./worldmax generate "A gardener revives a wilting seedling" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1
 ```
 
 Use the job directory printed by the pipeline in place of `outputs/JOB`.
 
 | Goal | Command |
 |---|---|
-| Continue an interrupted trial with the saved limit | `./worldmax --job outputs/JOB` |
-| Preview the full run without changing the job | `./worldmax --job outputs/JOB --all-shots --dry-run` |
-| Keep completed clips and finish the film | `./worldmax --job outputs/JOB --all-shots` |
-| Archive and rebuild from the storyboard | `./worldmax --job outputs/JOB --from storyboard` |
+| Continue an interrupted trial with the saved limit | `./worldmax resume outputs/JOB` |
+| Preview the full run without changing the job | `./worldmax resume outputs/JOB --all-shots --dry-run` |
+| Keep completed clips and finish the film | `./worldmax resume outputs/JOB --all-shots` |
+| Archive and rebuild from the storyboard | `./worldmax resume outputs/JOB --from storyboard` |
+
+Older commands `./worldmax "IDEA"` and `./worldmax --job DIR` still work. Use `generate` explicitly if your idea is a command name.
 
 The pipeline writes the stage ledger to `job.json`, individual clips under `shots/`, and the assembled film to `final/final.mp4` inside the job directory.
 

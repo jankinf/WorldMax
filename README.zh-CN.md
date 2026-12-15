@@ -79,26 +79,12 @@ chmod 600 .env
 - **网关 API（默认）**　填写 `WORLDMAX_CODER_MODEL`，选择支持工具调用和图片输入的模型。
 - **本机 CLI 登录（订阅）**　以默认的 Codex 为例，先运行一次 `codex login` 登录 ChatGPT，再设置 `WORLDMAX_CODER_AUTH=subscription`。无需填写编程密钥或模型 ID。登录失败不会自动改用编程网关。
 
-可用 `WORLDMAX_CODER_BACKEND=copilot` 或 `WORLDMAX_CODER_BACKEND=claude` 切换后端。各后端的登录命令、检查范围和计费说明见[编程智能体配置](docs/gateway.md#coding-agents)。临时测试可运行 `./worldmax "自检" --coder-auth subscription --dry-run`。续跑时会重新读取本地配置。
+可用 `WORLDMAX_CODER_BACKEND=copilot` 或 `WORLDMAX_CODER_BACKEND=claude` 切换后端。各后端的登录命令、检查范围和计费说明见[编程智能体配置](docs/gateway.md#coding-agents)。临时测试可运行 `./worldmax generate "自检" --coder-auth subscription --dry-run`。续跑时会重新读取本地配置。
 
-可参考[两种完整配置示例](docs/gateway.md#configuration-examples)。`./worldmax doctor` 逐项检查本机环境和配置，`--dry-run` 还会显示本次任务参数。两者均不调用生成服务，也不验证远端权限。
+可参考[两种完整配置示例](docs/gateway.md#configuration-examples)。首次使用建议先检查本机环境，再打开网页工作台。这两条命令不会启动生成。`doctor` 不验证远端权限或余额。
 
 ```bash
 ./worldmax doctor
-
-# 先做环境自检，不创建任务
-./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
-
-# 生成前 1 个镜头。上游剧本、分镜、建世界和资产库也会运行，并可能产生费用
-./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1
-
-# 如果试跑中断，继续第一镜，保留原来的限制
-./worldmax --job 'outputs/你的任务目录'
-
-# 第一镜满意后，解除限制，复用已完成的第一镜并补齐剩余镜头
-./worldmax --job 'outputs/你的任务目录' --all-shots
-
-# 打开本机网页工作台
 ./worldmax web
 ```
 
@@ -116,6 +102,26 @@ chmod 600 .env
 - **逐项编辑**：情节链、剧本、分镜、资产图（上传替换 / 按描述重画 / 改描述）都可以在网页里修改；世界可以用自然语言让 coding agent 修改。
 - **范围重建**：保存只写文件，并在 `job.json` 里标记待重建的 stage；用户在「查看并重建」里确认后，才归档并重做受影响的部分。有未重建修改时普通运行会被拒绝（CLI 可用 `--allow-stale` 显式忽略）。
 - **命令行入口**：`--revise-world FILE` 只修改并验证世界；`--regenerate-asset` 处理 `assets/regenerate_request.json` 里的一张资产图，两种模式都复用流水线的锁与日志。
+
+### 命令行生成与续跑
+
+也可以直接在终端操作，无需启动工作台。`./worldmax --version` 显示项目版本，`./worldmax --help` 列出命令。各子命令都支持 `--help`。
+
+```bash
+# 先做环境自检，不创建任务
+./worldmax generate "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
+
+# 生成前 1 个镜头。上游剧本、分镜、建世界和资产库也会运行，并可能产生费用
+./worldmax generate "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1
+
+# 如果试跑中断，继续第一镜，保留原来的限制
+./worldmax resume 'outputs/你的任务目录'
+
+# 第一镜满意后，解除限制，复用已完成的第一镜并补齐剩余镜头
+./worldmax resume 'outputs/你的任务目录' --all-shots
+```
+
+旧写法 `./worldmax "创意"` 和 `./worldmax --job DIR` 仍然可用。如果创意恰好与子命令同名，请显式写成 `./worldmax generate "resume"`。
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
@@ -138,13 +144,13 @@ chmod 600 .env
 
 ## 自动执行与失败恢复
 
-一条命令可以从创意跑到成片。任务中断后，用 `--job` 指定原任务目录继续。
+一条命令可以从创意跑到成片。任务中断后，用 `./worldmax resume DIR` 指定原任务目录继续。
 
 - **阶段账本**：每个阶段在 `job.json` 的 `status` 与 `stages` 里记录开始时间、完成时间或错误；
   网页据此显示进度与失败原因，并给出「从这里继续」。
 - **失败即停、可续跑**：某个阶段失败时流水线停下并记录是哪个阶段、什么错误，
   已完成阶段与阶段内已完成的工作（世界修复轮、单个镜头、单段视频）全部保留；
-  `--job` 重跑时只做未完成的部分。
+  `resume` 重跑时只做未完成的部分。
 - **开跑前自检**会检查 FFmpeg、Playwright Chromium、所选编程 CLI 和网关 Key。选择本地视频后端时还会检查 checkpoint、PyTorch 和 Diffusers。
 - **阶段内重试**：世界和每个镜头被验证拒绝时，会自动带问题清单再交给 coding agent 修（`WORLDMAX_CODER_REPAIRS`）；
   已验证的世界、已渲染的镜头、已生成的视频都跳过。
@@ -220,7 +226,7 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 | 视频任务受理状态不明 | 按[恢复说明](docs/gateway.md#recovery)先核对网关任务，避免重复提交。 |
 | 缓存视频损坏 | 从备份恢复该镜头，或在工作台明确选择重建。重建可能产生费用。 |
 | 自检通过但请求失败 | 自检不验证模型和远端权限。检查[网关协议](docs/gateway.md)、版本路径以及模型是否接受视频参考。 |
-| 续跑后还是试片 | `--job` 沿用原范围，补齐整片要加 `--all-shots`。 |
+| 续跑后还是试片 | `resume` 沿用原范围，补齐整片要加 `--all-shots`。 |
 | 提示任务正在运行 | 先检查工作台和原终端。避免并发重建，不要手动删除锁文件。 |
 
 ## 运行目录

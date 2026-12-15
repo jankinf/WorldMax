@@ -94,9 +94,9 @@ Codex 和 Claude Code 使用 CLI 默认模型，Copilot 使用 `--model auto`。
 ### Check configuration · 配置自检
 
 ```bash
-./worldmax "Offline check" --dry-run
-./worldmax "Offline check" --coder-backend codex --coder-auth subscription --dry-run
-./worldmax "Offline check" --coder-backend claude --coder-auth api --dry-run
+./worldmax generate "Offline check" --dry-run
+./worldmax generate "Offline check" --coder-backend codex --coder-auth subscription --dry-run
+./worldmax generate "Offline check" --coder-backend claude --coder-auth api --dry-run
 ```
 
 The flags apply once. Check `coder_backend`, `coder_auth`, `notes` and `problems` in the output. Save both choices in `.env` for future runs and resumes. Nonempty environment variables override the file.
