@@ -15,7 +15,7 @@ from filelock import FileLock
 from .config import ROOT, Settings
 
 KEYS = {item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings)}
-SECRETS = {"api_key", "video_api_key"}
+SECRETS = {"api_key", "video_api_key", "coder_api_key"}
 
 
 def public_settings(root: Path) -> dict:
@@ -26,8 +26,7 @@ def public_settings(root: Path) -> dict:
     return {
         "config": config,
         "overridden": overridden,
-        "has_api_key": bool(os.getenv(KEYS["api_key"]) or stored.get(KEYS["api_key"])),
-        "has_video_api_key": bool(os.getenv(KEYS["video_api_key"]) or stored.get(KEYS["video_api_key"])),
+        **{f"has_{name}": bool(os.getenv(KEYS[name]) or stored.get(KEYS[name])) for name in SECRETS},
         "video_backend": os.getenv(KEYS["video_backend"]) or config.get("video_backend") or "api",
     }
 

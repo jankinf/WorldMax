@@ -42,12 +42,13 @@ def environment(settings: Settings) -> dict:
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     if CHROMIUM:
         env["WORLDMAX_CHROMIUM"] = CHROMIUM
+    url, key = settings.coder_endpoint
     env.update({
         "WORLDMAX_FFMPEG": FFMPEG,
         "WORLDMAX_FFPROBE": FFPROBE,
         "COPILOT_PROVIDER_TYPE": "openai",
-        "COPILOT_PROVIDER_BASE_URL": settings.base_url,
-        "COPILOT_PROVIDER_API_KEY": settings.require_key("the coding agent"),
+        "COPILOT_PROVIDER_BASE_URL": url,
+        "COPILOT_PROVIDER_API_KEY": key,
         "COPILOT_PROVIDER_WIRE_API": settings.coder_provider_wire_api,
         "COPILOT_PROVIDER_MODEL_ID": settings.coder_model,
         "COPILOT_PROVIDER_WIRE_MODEL": settings.coder_model,

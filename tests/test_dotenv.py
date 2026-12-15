@@ -39,6 +39,20 @@ class DotenvTests(TestCase):
         if os.name == "posix":
             self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
+    def test_separate_coder_key_stays_private(self):
+        save_settings(self.root, {"api_key": "shared", "coder_base_url": "https://coder.invalid"})
+        settings = Settings.load(self.root)
+        self.assertIn("coder_api_key", str(settings.gateway_problems()))
+        with self.assertRaisesRegex(RuntimeError, "CODER_API_KEY"):
+            _ = settings.coder_endpoint
+        save_settings(self.root, {"coder_api_key": "private-code"})
+        save_settings(self.root, {"coder_api_key": ""})
+        settings = Settings.load(self.root)
+        self.assertEqual(settings.coder_endpoint, ("https://coder.invalid", "private-code"))
+        public = public_settings(self.root)
+        self.assertTrue(public["has_coder_api_key"])
+        self.assertNotIn("private-code", json.dumps(public) + repr(settings))
+
     def test_invalid_input_does_not_change_file(self):
         save_settings(self.root, {"base_url": "https://example.invalid"})
         original = self.path.read_bytes()

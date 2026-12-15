@@ -111,7 +111,9 @@ class Settings:
     # Length of one shot in seconds: 5, 10 or 15 (one, two or three H3 windows).
     shot_seconds: int = DEFAULT_SHOT_SECONDS
 
-    # Coding agent: the `copilot` CLI with a BYOK provider pointing at the gateway.
+    # Optional endpoint and credentials used only by the coding agent.
+    coder_base_url: str = ""
+    coder_api_key: str = field(default="", repr=False)
     coder_provider_wire_api: str = "responses"
     coding_timeout: int = 7200
     # Extra sessions the coder gets to fix what verification found (world and each shot).
@@ -159,6 +161,8 @@ class Settings:
         fields = ["base_url", "api_key"]
         if mode != "image":
             fields.append("coder_model")
+            if self.coder_base_url and self.coder_base_url.rstrip("/") != self.base_url.rstrip("/"):
+                fields.append("coder_api_key")
         if mode != "world":
             fields.append("image_model")
         if mode == "full":
@@ -171,6 +175,13 @@ class Settings:
             problems.append("Missing gateway settings: " + ", ".join(missing) +
                             ". Set them in .env or via WORLDMAX_<NAME>.")
         return problems
+
+    @property
+    def coder_endpoint(self) -> tuple[str, str]:
+        url = (self.coder_base_url or self.base_url).rstrip("/")
+        if url != self.base_url.rstrip("/") and not self.coder_api_key:
+            raise ConfigError("Set WORLDMAX_CODER_API_KEY for the separate coding gateway.")
+        return url, self.coder_api_key or self.require_key("the coding agent")
 
     @property
     def video_endpoint(self) -> tuple[str, str]:
