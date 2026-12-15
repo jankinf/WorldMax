@@ -1,7 +1,7 @@
 import {useI18n, type MessageKey} from './i18n';
 import {Fragment, useMemo, useState} from 'react';
 import {Download, ExternalLink, Play, ScrollText, Film, MapPin, Users} from 'lucide-react';
-import {artifactUrl} from './api';
+import {artifactUrl, shotUrl} from './api';
 import {ScheduleView} from './ScheduleView';
 import {AssetDialog, type AssetTarget} from './AssetDialog';
 import {EditButton} from './editing';
@@ -538,17 +538,20 @@ function ClapperboardIcon() {
 function FinalView({job}: {job: JobDetail}) {
   const {t} = useI18n();
   const done = job.meta.stages.final;
-  if (!done) return <Empty>{t('成片还没有拼好。')}</Empty>;
+  const version = job.finalVersion?.toString();
+  const previous = !done?.finished || Boolean(done.error) || Boolean(job.meta.stale?.final);
+  if (!version) return <Empty>{t('成片还没有拼好。')}</Empty>;
   return (
     <div className="artifact-stack">
       <header className="artifact-head">
-        <div><h2>{t('成片')}</h2><p>{String(done.clips ?? '?')} {t('个镜头', {count: Number(done.clips)})} · {Math.round(Number(done.seconds ?? 0))} {t('秒')}</p></div>
+        <div><h2>{t('成片')}</h2>{previous ? <p>{t('上一版成片，尚未包含本次修改。')}</p> :
+          <p>{String(done.clips ?? '?')} {t('个镜头', {count: Number(done.clips)})} · {Math.round(Number(done.seconds ?? 0))} {t('秒')}</p>}</div>
         <a className="primary-button" href={artifactUrl(job.id, 'final/final.mp4')} download>
           <Download size={15} /> {t('下载 final.mp4')}
         </a>
       </header>
-      <video className="final-player" src={artifactUrl(job.id, 'final/final.mp4')} controls />
-      <img className="final-sheet" src={artifactUrl(job.id, 'final/final.png')} alt={t('成片抽帧')} loading="lazy" />
+      <video className="final-player" src={shotUrl(job.id, 'final/final.mp4', version)} controls />
+      <img className="final-sheet" src={shotUrl(job.id, 'final/final.png', version)} alt={t('成片抽帧')} loading="lazy" />
     </div>
   );
 }

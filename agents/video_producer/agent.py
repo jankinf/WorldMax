@@ -561,7 +561,9 @@ def assemble(job, shot_list, *, partial: bool = False, report: Callable[[str], N
     otherwise every shot must have its clip.
     """
     clips, missing = [], []
-    for shot in shot_list.shots:
+    limit = job.params.get("shots_limit") if partial else None
+    shots = shot_list.shots[:limit]
+    for shot in shots:
         clip = job.shot_dir(shot["idx"]) / "video.mp4"
         if not clip.is_file():
             if partial and clips and not missing:
@@ -572,11 +574,11 @@ def assemble(job, shot_list, *, partial: bool = False, report: Callable[[str], N
     if missing:
         raise FileNotFoundError(
             f"no clip for shot(s) {missing}; render them first (resume the job)")
-    report(f"[final] joining {len(clips)} of {len(shot_list.shots)} clips")
-    final = ffmpeg.concat(clips, job.final_video_path, report=report)
-    ffmpeg.contact_sheet(final, job.final_dir / "final.png", count=8)
-    timing = shot_timing(int((job.params or {}).get("shot_seconds") or DEFAULT_SHOT_SECONDS))
-    job.mark("final", clips=len(clips), total=len(shot_list.shots), frames=len(clips) * timing.frames,
+    report(f"[final] joining {len(clips)} of {len(shots)} clips")
+    timing = shot_timing(int(job.params.get("shot_seconds") or DEFAULT_SHOT_SECONDS))
+    final = ffmpeg.concat(clips, job.final_video_path, report=report,
+                          expected_frames=len(clips) * timing.frames, sheet=job.final_dir / "final.png")
+    job.mark("final", clips=len(clips), total=len(shots), frames=len(clips) * timing.frames,
              seconds=round(len(clips) * timing.duration, 3), path=str(final))
     return final
 

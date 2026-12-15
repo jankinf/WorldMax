@@ -177,6 +177,7 @@ async function jobDetail(id) {
     screenplay,
     world,
     shots,
+    finalVersion: (await stat(path.join(dir, 'final', 'final.mp4')).catch(() => null))?.mtimeMs,
     shotTiming: storyboard
       ? {frames: storyboard.shotFrames, seconds: storyboard.shotSeconds,
          requested: storyboard.requestedSeconds, count: storyboard.count,

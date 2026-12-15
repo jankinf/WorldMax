@@ -2,6 +2,7 @@
 export const english = {
 
   // App
+  "上一版成片，尚未包含本次修改。": "Previous film. Pending changes are not included.",
   "新建长视频": "New video",
   "还没有项目。": "No projects yet.",
   "阶段 ·": "stages ·",

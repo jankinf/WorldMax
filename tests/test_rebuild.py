@@ -89,6 +89,17 @@ class RebuildTests(TestCase):
         with self.assertRaises(ValueError):
             pipeline.resolve_params(None, {"plots": 2})
 
+    def test_failed_rebuild_keeps_previous_film_available(self):
+        job = self.job
+        with patch.object(pipeline, "preflight", return_value=[]), \
+                patch.object(pipeline, "_stages", side_effect=RuntimeError("interrupted")), \
+                self.assertRaisesRegex(RuntimeError, "interrupted"):
+            pipeline.run(job=job, settings=Settings(), rebuild_request={"shots": [0]}, report=lambda _: None)
+        self.assertEqual(job.final_video_path.read_bytes(), b"final")
+        archived = next((job.root / "archive").glob("*/final/final.mp4"))
+        self.assertEqual(archived.read_bytes(), b"final")
+        self.assertFalse(job.done("final"))
+
     def test_stale_preview_and_failed_preflight_do_not_archive(self):
         job = self.job
         request = {"shots": [0], "revision": rebuild.plan(job, shots=[0])["revision"]}

@@ -168,6 +168,7 @@ export type JobDetail = {
   screenplay: Screenplay | null;
   world: World | null;
   shots: Shot[] | null;
+  finalVersion?: number;
   shotTiming: {frames: number; seconds: number; requested: number; count: number; beats: number} | null;
   assets: Library | null;
   assetOverrides: Record<string, AssetOverride>;

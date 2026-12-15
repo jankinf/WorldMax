@@ -163,7 +163,8 @@ def uniform(clip: str | Path, output: str | Path, *, frames: int | None = None) 
     return output
 
 
-def concat(clips: list[str | Path], output: str | Path, *, report=None) -> Path:
+def concat(clips: list[str | Path], output: str | Path, *, report=None,
+           expected_frames: int | None = None, sheet: Path | None = None) -> Path:
     """Join the clips in order into ``output``."""
     if not clips:
         raise ValueError("no clips to join")
@@ -205,6 +206,11 @@ def concat(clips: list[str | Path], output: str | Path, *, report=None) -> Path:
                   "-c:a", "aac", "-ar", str(AUDIO_RATE), "-ac", str(AUDIO_CHANNELS),
                   "-movflags", "+faststart", str(fixed)], what="exact-length join")
             fixed.replace(temporary)
+        if expected_frames is not None:
+            check_video(temporary, frames=expected_frames)
+        if sheet is not None:
+            preview = contact_sheet(temporary, sheet.with_suffix(".partial.png"), count=8)
+            preview.replace(sheet)
         temporary.replace(output)
     say(f"joined {len(clips)} clips -> {output} ({total} frames, {total / FPS:.2f}s)")
     return output

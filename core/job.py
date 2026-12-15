@@ -339,7 +339,7 @@ class Job:
                 for path in sorted(self.root.glob(pattern)):
                     target = destination / path.relative_to(self.root)
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(path), str(target))
+                    self._archive_artifact(path, target)
                     moved += 1
             (meta.get("stages") or {}).pop(stage, None)
             _drop_stale(meta, stage)
@@ -349,6 +349,14 @@ class Job:
         return destination if moved else None
 
     # -- scoped archive helpers for web edits (never stage-order-wide)
+
+    def _archive_artifact(self, path: Path, target: Path) -> None:
+        # Keep the last playable film at its public path until concat publishes
+        # a validated replacement, even if the worker is killed in between.
+        if path.resolve() == self.final_dir.resolve():
+            shutil.copytree(path, target, symlinks=True)
+        else:
+            shutil.move(str(path), str(target))
 
     def _archive_dir(self, label: str = "") -> Path:
         base = self.root / "archive"
@@ -380,7 +388,7 @@ class Job:
             target.parent.mkdir(parents=True, exist_ok=True)
             if target.exists():
                 target = target.with_name(f"{target.name}-{time.time_ns()}")
-            shutil.move(str(path), str(target))
+            self._archive_artifact(path, target)
             moved += 1
         if not moved:
             if stages or stale:
