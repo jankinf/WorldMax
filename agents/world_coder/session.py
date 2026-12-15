@@ -1,9 +1,4 @@
-"""Driving the coding agent: one ``copilot`` CLI session per world unit.
-
-The CLI runs headless with full tool access in a job directory. Its model
-credentials point at the same gateway as the rest of WorldMax, so a run needs no
-GitHub account — ``COPILOT_PROVIDER_*`` is the BYOK path CodeVideoModel uses.
-"""
+"""Run the selected coding CLI for editing, code review and visual review."""
 
 from __future__ import annotations
 
@@ -12,7 +7,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from core.config import CHROMIUM, FFMPEG, FFPROBE, Settings
+from core.config import CHROMIUM, CODER_BACKENDS, FFMPEG, FFPROBE, Settings
+
+from .cli import SessionError, invoke
 
 AGENT_NAME = "world-coder"
 AGENT_FILE = "world-coder.agent.md"
@@ -22,12 +19,14 @@ CODE_REVIEWER_NAME = "code-reviewer"
 CODE_REVIEWER_FILE = "code-reviewer.agent.md"
 
 
-class SessionError(RuntimeError):
-    pass
+def available(backend: str = "copilot") -> bool:
+    return backend in CODER_BACKENDS and shutil.which(backend) is not None
 
 
-def available() -> bool:
-    return shutil.which("copilot") is not None
+def _prepare(work: Path, settings: Settings) -> None:
+    if not available(settings.coder_backend):
+        raise SessionError(f"Missing coding CLI: {settings.coder_backend}. Check PATH and WORLDMAX_CODER_BACKEND.")
+    install_agent(work, settings)
 
 
 def environment(settings: Settings) -> dict:
@@ -42,10 +41,11 @@ def environment(settings: Settings) -> dict:
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     if CHROMIUM:
         env["WORLDMAX_CHROMIUM"] = CHROMIUM
+    env.update(WORLDMAX_FFMPEG=FFMPEG, WORLDMAX_FFPROBE=FFPROBE)
+    if settings.coder_backend != "copilot":
+        return env
     url, key = settings.coder_endpoint
     env.update({
-        "WORLDMAX_FFMPEG": FFMPEG,
-        "WORLDMAX_FFPROBE": FFPROBE,
         "COPILOT_PROVIDER_TYPE": "openai",
         "COPILOT_PROVIDER_BASE_URL": url,
         "COPILOT_PROVIDER_API_KEY": key,
@@ -85,11 +85,10 @@ def install_agent(work: Path, settings: Settings) -> Path:
 def run(work: Path, prompt: str, settings: Settings, *, log_name: str = "coder.log",
         attachments: list[Path] | None = None) -> str:
     """One session. Returns the agent's transcript; raises on a non-zero exit."""
-    if not available():
-        raise SessionError(
-            "the `copilot` CLI is not on PATH; WorldMax uses it as its coding agent. "
-            "Install it (or put its bin directory on PATH) and re-run.")
-    install_agent(work, settings)
+    _prepare(work, settings)
+    if settings.coder_backend != "copilot":
+        return invoke(work, settings, environment(settings), AGENT_FILE, prompt,
+                      attachments or [], log_name, editing=True)
     command = [
         "copilot", "-C", str(work),
         "--model", settings.coder_model,
@@ -174,15 +173,16 @@ def review(work: Path, images: list[Path], brief: str, settings: Settings, *,
     images = [Path(path) for path in images if Path(path).is_file()]
     if not images:
         return ""
-    if not available():
-        raise SessionError("the `copilot` CLI is not on PATH; visual review needs it.")
-    install_agent(work, settings)
+    _prepare(work, settings)
     log = work / "logs" / log_name
     log.parent.mkdir(parents=True, exist_ok=True)
     scratch = log.parent / f".{log_name}.attachments"
     scratch.mkdir(parents=True, exist_ok=True)
     try:
         attachments = [_attachment(path, scratch, index) for index, path in enumerate(images)]
+        if settings.coder_backend != "copilot":
+            return invoke(work, settings, environment(settings), REVIEWER_FILE, REVIEW_PROMPT + brief,
+                          attachments, log_name, editing=False)
         command = [
             "copilot", "-C", str(work),
             "--model", settings.coder_model,
@@ -233,9 +233,10 @@ def review_code(work: Path, brief: str, settings: Settings, *,
     loader). They cannot catch "this prop was modelled in six parts" or "the state was
     implemented as new geometry". This session reads the code and the skill together.
     """
-    if not available():
-        raise SessionError("the `copilot` CLI is not on PATH; code review needs it.")
-    install_agent(work, settings)
+    _prepare(work, settings)
+    if settings.coder_backend != "copilot":
+        return invoke(work, settings, environment(settings), CODE_REVIEWER_FILE, CODE_REVIEW_PROMPT + brief,
+                      [], log_name, editing=False)
     command = [
         "copilot", "-C", str(work),
         "--model", settings.coder_model,

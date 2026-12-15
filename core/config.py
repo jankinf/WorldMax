@@ -80,6 +80,9 @@ def shot_timing(seconds: int | None = None) -> Timing:
 
 # --------------------------------------------------------------------------- settings
 
+CODER_BACKENDS = ("copilot", "codex")
+
+
 class ConfigError(RuntimeError):
     """A required setting is missing; raised before any paid call is made."""
 
@@ -92,6 +95,7 @@ class Settings:
     image_options: str = "extended"
     video_model: str = ""
     coder_model: str = ""
+    coder_backend: str = "copilot"
     api_key: str = field(default="", repr=False)
 
     # The gateway is the default; local video inference is opt-in.
@@ -152,6 +156,8 @@ class Settings:
         if settings.video_reference not in ("reference", "keyframes"):
             raise ConfigError("video_reference must be 'reference' or 'keyframes', "
                               f"got {settings.video_reference!r}")
+        if settings.coder_backend not in CODER_BACKENDS:
+            raise ConfigError("WORLDMAX_CODER_BACKEND must be one of " + ", ".join(CODER_BACKENDS))
         if settings.video_backend not in ("local", "api"):
             raise ConfigError(f"video_backend must be 'local' or 'api', got {settings.video_backend!r}")
         return settings

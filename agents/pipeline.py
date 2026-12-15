@@ -37,7 +37,7 @@ import agents.storyboard as storyboard
 import agents.video_producer as video_producer
 import agents.world_coder as world_coder
 from agents.reference_assets import asset_edit
-from core.config import CHROMIUM, ROOT, Settings, shot_timing
+from core.config import CHROMIUM, CODER_BACKENDS, ROOT, Settings, shot_timing
 from core.job import STAGES, Job
 from core.jsonutil import read_json
 
@@ -78,8 +78,8 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
             detail = next(iter(str(exc).splitlines()), type(exc).__name__)
             problems.append(f"Playwright Chromium could not start ({detail}). "
                             "Install it with python -m playwright install chromium")
-    if not session.available():
-        problems.append("the `copilot` CLI is not on PATH; it is WorldMax's coding agent")
+    if not session.available(settings.coder_backend):
+        problems.append(f"Missing coding CLI: {settings.coder_backend}. Check PATH and WORLDMAX_CODER_BACKEND.")
     if mode == "full" and settings.video_backend == "local":
         if not settings.model_root.is_dir():
             problems.append(f"video_backend is local but the MiniMax-H3 checkpoint is missing: "
@@ -356,6 +356,8 @@ def main(argv=None) -> None:
     parser.add_argument("--keywords", help="comma-separated keywords for the script writer")
     parser.add_argument("--protagonist", help="who the protagonist is")
     parser.add_argument("--extra", help="extra requirements for the script writer")
+    parser.add_argument("--coder-backend", choices=CODER_BACKENDS,
+                        help="override WORLDMAX_CODER_BACKEND for this invocation")
     parser.add_argument("--video-backend", choices=("api", "local"),
                         help="video rendering backend. API is the default. Local requires a GPU and checkpoint.")
     parser.add_argument("--revise-world", type=Path, metavar="FILE",
@@ -387,14 +389,18 @@ def main(argv=None) -> None:
     }
     try:
         job = Job.open(args.job) if args.job else None
+        settings = Settings.load()
+        if args.coder_backend:
+            settings.coder_backend = args.coder_backend
         if args.dry_run or args.create_only:
             if args.create_only and not args.dry_run and job is not None:
                 parser.error("--create-only needs an idea, not --job")
-            settings, resolved = _resolve_run(Settings.load(), job.params if job else None, given)
+            settings, resolved = _resolve_run(settings, job.params if job else None, given)
             problems = preflight(settings)
             if args.dry_run:
                 print(json.dumps({"params": resolved,
                                   "video_backend": settings.video_backend,
+                                  "coder_backend": settings.coder_backend,
                                   "problems": problems}, ensure_ascii=False, indent=2))
                 return
             if problems:
@@ -402,7 +408,7 @@ def main(argv=None) -> None:
             job = create(args.idea, title=args.title, params=resolved, outputs=args.outputs)
             print(json.dumps({"job": str(job.root)}, ensure_ascii=False))
             return
-        run(args.idea, job=job, from_stage=args.from_stage, params=given, title=args.title,
+        run(args.idea, job=job, settings=settings, from_stage=args.from_stage, params=given, title=args.title,
             outputs=args.outputs, revise_world=args.revise_world,
             regenerate_asset=args.regenerate_asset, allow_stale=args.allow_stale)
     except ValueError as exc:
