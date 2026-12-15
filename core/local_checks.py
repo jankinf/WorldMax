@@ -77,6 +77,6 @@ def local_problems(settings: Settings) -> list[str]:
         from diffusers.modular_pipelines.minimax_h3 import MiniMaxH3VideoReference  # noqa: F401
     except (ImportError, OSError, RuntimeError) as exc:
         dependency = getattr(exc, "name", None) or "CUDA / Diffusers"
-        problems.append(f"Cannot load {dependency} for H3. Check requirements-local.txt "
-                        "and use the GPU environment via WORLDMAX_PYTHON.")
+        problems.append(f"Cannot load {dependency} for H3. Run uv sync --locked --extra gpu "
+                        "on Linux x86-64 with Python 3.10–3.13 and use the GPU environment.")
     return problems
