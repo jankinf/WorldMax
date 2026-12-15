@@ -19,9 +19,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from PIL import Image  # noqa: E402
 
-import worldmax.agents.pipeline as pipeline  # noqa: E402
-import worldmax.agents.rebuild as rebuild  # noqa: E402
-from worldmax.agents import editor  # noqa: E402
+import worldmax.app.pipeline as pipeline  # noqa: E402
+import worldmax.app.rebuild as rebuild  # noqa: E402
+from worldmax.app import editor  # noqa: E402
 from worldmax.agents.reference_assets import asset_edit  # noqa: E402
 from worldmax.agents.script_writer import intake  # noqa: E402
 from worldmax.agents.script_writer.agent import load_chain  # noqa: E402

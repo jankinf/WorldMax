@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 
 from PIL import Image  # noqa: E402
 
-import worldmax.agents.pipeline as pipeline  # noqa: E402
+import worldmax.app.pipeline as pipeline  # noqa: E402
 import worldmax.agents.reference_assets as reference_assets  # noqa: E402
 import worldmax.agents.script_writer as script_writer  # noqa: E402
 import worldmax.agents.storyboard as storyboard  # noqa: E402

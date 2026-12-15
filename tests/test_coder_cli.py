@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from worldmax.agents import editor, pipeline
+from worldmax.app import editor, pipeline
 from worldmax.agents.world_coder import session
 from worldmax.core.config import ConfigError, Settings
 

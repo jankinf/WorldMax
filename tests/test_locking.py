@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from worldmax.agents import pipeline
+from worldmax.app import pipeline
 from worldmax.core.job import JobBusyError
 
 
@@ -23,7 +23,7 @@ class LockTests(unittest.TestCase):
                 with self.assertRaises(JobBusyError):
                     pipeline.run(job=job, from_stage="final", params={"shots_limit": 1})
                 result = subprocess.run(
-                    [sys.executable, "-m", "worldmax.agents.editor", "--job", str(job.root), "--action", "archive"],
+                    [sys.executable, "-m", "worldmax.app.editor", "--job", str(job.root), "--action", "archive"],
                     input='{"shots":[0]}', text=True, capture_output=True, check=False)
                 self.assertEqual(json.loads(result.stdout)["kind"], "conflict")
                 self.assertEqual(job.running_pid, os.getpid())

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from worldmax.agents import pipeline
+from worldmax.app import pipeline
 from worldmax.core import runlog
 from worldmax.core.config import Settings
 

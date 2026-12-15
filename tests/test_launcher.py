@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from worldmax.agents import pipeline
+from worldmax.app import pipeline
 from worldmax.core.config import ROOT, Settings
 
 

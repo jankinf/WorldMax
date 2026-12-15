@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from worldmax.core.runlog import recording
-from worldmax.agents import rebuild
+from worldmax.app import rebuild
 from worldmax.agents.reference_assets import asset_edit
 from worldmax.agents.reference_assets.library import AssetError
 from worldmax.agents.script_writer.agent import load_chain
@@ -401,7 +401,7 @@ def coder_login_check(payload: dict) -> dict:
 
 
 def main(argv=None) -> None:
-    parser = argparse.ArgumentParser(prog="python -m worldmax.agents.editor",
+    parser = argparse.ArgumentParser(prog="python -m worldmax.app.editor",
                                      description="WorldMax web edit operations (JSON on stdin)")
     parser.add_argument("--job", type=Path, help="job directory")
     parser.add_argument("--action", required=True, choices=ACTIONS)

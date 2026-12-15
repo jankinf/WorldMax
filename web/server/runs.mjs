@@ -8,8 +8,8 @@ export function pipelineManager({python, repoRoot, jobDir, broadcast, httpError}
 
   function startPipeline(job, flags, rebuild = null) {
     if (runs.get(job)?.child) throw httpError(409, 'the job is running; stop it before editing');
-    const args = rebuild ? ['-m', 'worldmax.agents.web_rebuild', jobDir(job)]
-      : ['-m', 'worldmax.agents.pipeline', '--job', jobDir(job), ...flags];
+    const args = rebuild ? ['-m', 'worldmax.app.web_rebuild', jobDir(job)]
+      : ['-m', 'worldmax.app.pipeline', '--job', jobDir(job), ...flags];
     const child = spawn(python, args, {
       cwd: repoRoot, env: {...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8'},
       stdio: [rebuild ? 'pipe' : 'ignore', 'pipe', 'pipe'],

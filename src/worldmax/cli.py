@@ -28,7 +28,7 @@ def main():
         os.environ.setdefault("WORLDMAX_PYTHON", sys.executable)
         os.execvp("bash", ["bash", "web/launch.sh", *args[1:]])
     if args[0] == "doctor":
-        from .agents import doctor
+        from .app import doctor
         return doctor.main(args[1:])
-    from .agents import pipeline
+    from .app import pipeline
     return pipeline.main(args)

@@ -30,8 +30,8 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from worldmax.agents import rebuild
-from worldmax.agents.doctor import tool_checks
+from worldmax.app import rebuild
+from worldmax.app.doctor import tool_checks
 import worldmax.agents.reference_assets as reference_assets
 import worldmax.agents.script_writer as script_writer
 import worldmax.agents.script_writer.intake as script_intake
@@ -306,7 +306,7 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     if command:
         argv = argv[1:]
     parser = argparse.ArgumentParser(
-        prog=f"./worldmax {command}" if command else "python -m worldmax.agents.pipeline",
+        prog=f"./worldmax {command}" if command else "python -m worldmax.app.pipeline",
         description=("Continue a job with the saved shot limit. Use --all-shots to finish the film."
                      if command == "resume" else "Generate a film from an idea. Generation may incur charges."),
     )

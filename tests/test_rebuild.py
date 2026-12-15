@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from test_editor import make_job
 
-from worldmax.agents import editor, pipeline, rebuild
+from worldmax.app import editor, pipeline, rebuild
 from worldmax.agents.script_writer import intake
 from worldmax.core.config import Settings
 from worldmax.core.jsonutil import read_json, write_json

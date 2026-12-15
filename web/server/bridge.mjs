@@ -30,11 +30,11 @@ export function pythonBridge({python, repoRoot, outputsRoot, jobDir, broadcast, 
 
   async function editorAction(id, action, payload) {
     const dir = jobDir(id);
-    return execJson(['-m', 'worldmax.agents.editor', '--job', dir, '--action', action], payload);
+    return execJson(['-m', 'worldmax.app.editor', '--job', dir, '--action', action], payload);
   }
 
   function editorGlobal(action, payload) {
-    return execJson(['-m', 'worldmax.agents.editor', '--action', action], payload);
+    return execJson(['-m', 'worldmax.app.editor', '--action', action], payload);
   }
 
   async function createJob(body, ideaOverride = null) {
@@ -108,7 +108,7 @@ export function pythonBridge({python, repoRoot, outputsRoot, jobDir, broadcast, 
 
   function execCapture(args) {
     return new Promise((resolve, reject) => {
-      const child = spawn(python, ['-m', 'worldmax.agents.pipeline', ...args], {cwd: repoRoot});
+      const child = spawn(python, ['-m', 'worldmax.app.pipeline', ...args], {cwd: repoRoot});
       let out = '';
       let err = '';
       child.stdout.on('data', (chunk) => (out += chunk));

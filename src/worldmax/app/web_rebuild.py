@@ -2,7 +2,7 @@
 import json
 import sys
 
-from worldmax.agents.pipeline import run
+from worldmax.app.pipeline import run
 from worldmax.core.job import Job
 
 
