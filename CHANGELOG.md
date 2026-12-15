@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Preserve edited imports and rebuild the exact stages and shots shown in the preview, including dependent cuts. The previous film stays available during regeneration.
+- Resume short imported scripts and incomplete keyframe pairs. Check input fingerprints before reusing new cached media or gateway tasks.
+- Fixed missing dialogue, repeated rebuild dialogs, keyword entry, upload previews, shot numbering and trial length estimates. External runs now show where to stop them.
+- Run the offline Python suite with `uv run --locked pytest -q`. The workspace rebuilds outdated frontend assets on launch.
+
 - Fixed a 404 on the workspace home page in development mode. The server falls back to polling when native file watchers are unavailable.
 - Use `./worldmax generate "IDEA"` to start a film and `./worldmax resume DIR` to continue it. Add `--all-shots` to finish a trial. The original CLI forms still work.
 - Check the project version with `./worldmax --version` and see each command's options with `--help`.

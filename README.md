@@ -60,6 +60,8 @@ The CLI prints the job directory and saves the film there as `final/final.mp4`. 
 
 The workspace requires Node.js (22 recommended) and npm. Run `./worldmax web` to install dependencies and build the frontend automatically on first launch. Open [the local workspace](http://127.0.0.1:4174) to start from an idea, screenplay or JSON file, edit the storyboard and assets, and compare each shot's proxy, reference image and final clip.
 
+After an edit, review the affected shots before rebuilding. The previous film stays playable until the new one passes validation. See [recovery](docs/gateway.md#recovery) if a task stops.
+
 ![The English New video dialog with script source, visual style and shot settings](docs/images/workspace-en.png)
 
 ## How shots connect

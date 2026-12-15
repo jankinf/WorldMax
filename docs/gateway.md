@@ -120,6 +120,16 @@ The flags apply once. Check `coder_backend`, `coder_auth`, `notes` and `problems
 
 自检不会发送请求。出现 401 或 403 时核对密钥与模型权限。404 时检查版本路径。媒体被拒收时检查镜头时长、参考图数量及参考模式。中断后保留原任务目录，通过 `./worldmax resume DIR` 续跑。不要分享带有下载地址的任务记录。
 
+### Rebuilding edited shots · 编辑后重建
+
+In the workspace, review the proxy, reference and video rows separately. Changing a shot can affect later shots that used its final frame. A replacement asset can require a new clip while keeping the proxy. Reopen the preview if the project changes before confirmation. Stop an external run in the terminal where you started it.
+
+If the second image fails in keyframe mode, resume the same job. WorldMax keeps the first image. New jobs record input fingerprints for proxies, references, clips and gateway tasks. If inputs differ, restore the original inputs or explicitly rebuild the affected shots. Check pending gateway tasks before rebuilding. Older artifacts without fingerprints still use the available file and media checks.
+
+在工作台中分别查看白模、参考帧和视频的重建范围。修改一镜可能影响使用其末帧的后续镜头。替换资产时，相关镜头通常可保留白模。确认前如果项目有新改动，请重新打开预览。外部任务请在启动它的终端停止。
+
+首尾帧模式下，如果尾帧生成失败，续跑同一任务会保留已完成的首帧。新生成的白模、参考帧、视频和网关任务会记录输入指纹。输入不一致时，请恢复原输入，或核对未决网关任务后主动重建相关镜头。缺少指纹的旧产物仍沿用已有文件和媒体检查。
+
 ### Unconfirmed video requests · 核对未确认的任务
 
 If a request may have been accepted but the ID is missing, WorldMax keeps an
