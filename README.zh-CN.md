@@ -102,7 +102,11 @@ chmod 600 .env
 ./worldmax web
 ```
 
-启动后访问 [本地工作台](http://127.0.0.1:4174)。界面支持从创意、剧本或结构化 JSON 开始。
+启动后访问 [本地工作台](http://127.0.0.1:4174)。可以从创意、剧本或结构化 JSON 开始。
+
+在顶栏或弹窗中可随时切换 **简体中文** 和 **English**。首次访问时，中文浏览器默认使用简体中文，其他浏览器默认使用英文。手动选择后，浏览器会记住偏好。切换时保留当前项目、视图和未保存的编辑，不会翻译提示词、模型输出或日志，也不会启动生成。
+
+如果更新代码后没有看到语言选择框，请执行 `npm --prefix web ci && npm --prefix web run build`，然后刷新页面。
 
 ![新建项目时可以选择剧本来源、画风和镜头参数](docs/images/workspace.png)
 
@@ -238,4 +242,5 @@ uv run --locked python tests/test_pipeline.py
 npm --prefix web ci
 npm --prefix web run typecheck
 npm --prefix web run build
+uv run --locked python tests/web_i18n.py
 ```
