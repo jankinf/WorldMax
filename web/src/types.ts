@@ -85,7 +85,7 @@ export type Shot = {
   locationState?: string;
   timeOfDay?: string;
   propStates?: Record<string, string>;
-  files: {proxy: string; reference: string; video: string; preview: string};
+  files: {proxy?: string; reference?: string; video?: string};
 };
 
 export type Chain = {

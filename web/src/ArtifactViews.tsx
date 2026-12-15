@@ -51,8 +51,8 @@ export function ArtifactView({job, tab, catalog, onSaved, onRequestRebuild}: Pro
 export const TABS = [
   {key: 'plot', label: '情节链'},
   {key: 'screenplay', label: '剧本'},
-  {key: 'world', label: '世界'},
   {key: 'storyboard', label: '分镜'},
+  {key: 'world', label: '世界'},
   {key: 'assets', label: '资产库'},
   {key: 'shots', label: '镜头'},
   {key: 'final', label: '成片'},
@@ -472,7 +472,7 @@ function ShotsView({job, catalog, onRequestRebuild}: {
       <aside className="shot-picker">
         {shots.map((shot) => (
           <button type="button" key={shot.idx} className={current?.idx === shot.idx ? 'is-selected' : ''} onClick={() => setSelected(shot.idx)}>
-            <b>{shot.idx}</b>
+            <b>{shot.idx + 1}</b>
             <span>{t('情节')} {shot.plotId}</span>
             <small>{shot.location}</small>
           </button>
@@ -482,7 +482,7 @@ function ShotsView({job, catalog, onRequestRebuild}: {
         <div className="shot-detail">
           <header>
             <div>
-              <h2>{t('镜头 {index}', {index: current.idx})}</h2>
+              <h2>{t('镜头 {index}', {index: current.idx + 1})}</h2>
               <p>{size} · {movement} · {current.location} {t('· 情节')} {current.plotId}</p>
             </div>
             <div className="artifact-actions">
@@ -500,15 +500,18 @@ function ShotsView({job, catalog, onRequestRebuild}: {
           )}
           <div className="shot-media">
             <figure>
-              <video src={artifactUrl(job.id, current.files.video)} controls preload="none" />
+              {current.files.video ? <video src={artifactUrl(job.id, current.files.video)} controls preload="none" />
+                : <span className="hint">{t('尚未生成')}</span>}
               <figcaption><Film size={13} /> {t('成片片段')}</figcaption>
             </figure>
             <figure>
-              <video src={artifactUrl(job.id, current.files.proxy)} controls preload="none" muted />
+              {current.files.proxy ? <video src={artifactUrl(job.id, current.files.proxy)} controls preload="none" muted />
+                : <span className="hint">{t('尚未生成')}</span>}
               <figcaption><ClapperboardIcon /> {t('三维 proxy')}</figcaption>
             </figure>
             <figure>
-              <img src={artifactUrl(job.id, current.files.reference)} alt={t('参考帧')} loading="lazy" />
+              {current.files.reference ? <img src={artifactUrl(job.id, current.files.reference)} alt={t('参考帧')} loading="lazy" />
+                : <span className="hint">{t('尚未生成')}</span>}
               <figcaption><Play size={13} /> {t('参考首帧')}</figcaption>
             </figure>
           </div>

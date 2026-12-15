@@ -21,7 +21,7 @@ export function ScheduleView({schedule, current, select}: {
               <span>{t('第 {index} 组', {index: index + 1})}</span>
               {level.map((idx) => (
                 <button key={idx} type="button" aria-pressed={idx === current}
-                  onClick={() => select(idx)}>{t('镜头 {index}', {index: idx})}</button>
+                  onClick={() => select(idx)}>{t('镜头 {index}', {index: idx + 1})}</button>
               ))}
             </div>
           ))}
@@ -29,7 +29,7 @@ export function ScheduleView({schedule, current, select}: {
       </div>
       {cut ? (
         <div className="schedule-row">
-          <strong>{cut.before} → {cut.after}</strong>
+          <strong>{cut.before + 1} → {cut.after + 1}</strong>
           <span className="tag">{t(labels[cut.mode])}</span>
           {cut.reason || (cut.mode === 'serial' && cut.role === 'reference') ? (
             <span>{t('实体采样不可用，按顺序生成，仅参考外观。')}</span>

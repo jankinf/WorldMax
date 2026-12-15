@@ -166,7 +166,9 @@ async function jobDetail(id) {
     readJsonOr(path.join(dir, 'assets', 'library.json'), null),
     readJsonOr(path.join(dir, 'assets', 'overrides.json'), null),
   ]);
-  const shots = (storyboard?.shots || []).map((shot) => ({...shot, files: shotFiles(id, shot.idx)}));
+  const shots = await Promise.all((storyboard?.shots || []).map(async shot => ({
+    ...shot, files: await shotFiles(dir, shot.idx),
+  })));
   const run = runs.get(id);
   return {
     id,
@@ -234,9 +236,11 @@ function summarizeLibrary(library) {
   };
 }
 
-function shotFiles(id, idx) {
+async function shotFiles(dir, idx) {
   const base = path.join('shots', `shot_${String(idx).padStart(3, '0')}`);
-  return {proxy: `${base}/proxy.mp4`, reference: `${base}/reference.png`, video: `${base}/video.mp4`, preview: `${base}/proxy_preview.png`};
+  const names = await readdir(path.join(dir, base)).catch(() => []);
+  const file = name => names.includes(name) ? `${base}/${name}` : undefined;
+  return {proxy: file('proxy.mp4'), reference: file('reference.png'), video: file('video.mp4')};
 }
 
 function artifactPath(job, relative) {
