@@ -81,20 +81,8 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
     if problem := session.readiness_problem(settings):
         problems.append(problem)
     if mode == "full" and settings.video_backend == "local":
-        if not settings.model_root.is_dir():
-            problems.append(f"video_backend is local but the MiniMax-H3 checkpoint is missing: "
-                            f"{settings.model_root} (set WORLDMAX_MODEL_ROOT, or use --video-backend api)")
-        try:
-            import torch  # noqa: F401
-            import diffusers
-            if not hasattr(diffusers, "ComponentsManager"):
-                problems.append(
-                    f"this interpreter's diffusers ({diffusers.__version__}) has no ComponentsManager; "
-                    f"run WorldMax with the Python that has the H3 environment "
-                    f"(set WORLDMAX_PYTHON, e.g. the conda env 'cvm')")
-        except ImportError as exc:
-            problems.append(f"video_backend is local but {exc.name} is not installed in "
-                            f"{sys.executable}; run with the H3 environment (WORLDMAX_PYTHON)")
+        from core.local_checks import local_problems
+        problems.extend(local_problems(settings))
     return problems
 
 

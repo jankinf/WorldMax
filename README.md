@@ -83,6 +83,8 @@ python -m playwright install chromium
 
 Download the checkpoint with the upstream downloader under its [model license](THIRD_PARTY_NOTICES.md#minimax-h3-model-weights). Set `WORLDMAX_MODEL_ROOT`, `WORLDMAX_TEXT_DEVICE` and `WORLDMAX_GENERATION_DEVICE` for your machine. Use `--video-backend local` to opt in. The GPU stack is separate from the API lockfile.
 
+The defaults use `cuda:1` for text and `cuda:0` for generation. On a single visible GPU, set both to `cuda:0` if it has enough memory. Run `./worldmax "Check" --video-backend local --dry-run` before starting a job. It checks visible CUDA devices, H3 imports, the local index and weight shards. It cannot guarantee enough VRAM or validate file contents. For full hashes run the [upstream verifier](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/download_h3.py) with `--verify-only --output /absolute/path/to/checkpoint`.
+
 ## Troubleshooting
 
 | Symptom | What to check |

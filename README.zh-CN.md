@@ -147,6 +147,8 @@ python -m playwright install chromium
 
 使用上游的 `download_h3.py` 下载 checkpoint，默认目录是 `models/MiniMax-H3-ref2va`。模型权重适用 [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。将 `WORLDMAX_VIDEO_BACKEND` 设为 `local`，或运行时传入 `--video-backend local`。按 GPU 数量配置 `WORLDMAX_TEXT_DEVICE` 和 `WORLDMAX_GENERATION_DEVICE`，使用独立环境时可通过 `WORLDMAX_PYTHON` 指定解释器。
 
+默认文本编码使用 `cuda:1`，视频生成使用 `cuda:0`。如果只看得到一张卡且显存足够，将两项都设为 `cuda:0`。先运行 `./worldmax "自检" --video-backend local --dry-run` 检查可见 CUDA 设备、H3 依赖、本地索引和权重分片。自检无法保证显存足够，也不验证文件内容。完整哈希校验请用[上游脚本](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/download_h3.py) 加 `--verify-only --output /权重目录的绝对路径`。
+
 ## 配置 env
 
 CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.env`。复制 [.env.example](.env.example) 后填写，勿提交本地文件。不要用 shell 执行它。含空格或 `#` 的值请用单引号包住。系统环境变量优先于文件，空值使用程序内置选项。
