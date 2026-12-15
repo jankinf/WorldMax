@@ -4,7 +4,7 @@ Report suspected vulnerabilities privately to the maintainer at the contact addr
 
 ## Local execution
 
-- Use a dedicated account, container or VM for trusted inputs. WorldMax runs generated JavaScript and uses a non-interactive coding CLI. Copilot enables automatic tool approval during scene creation and code review.
+- Use a dedicated account or VM for trusted inputs. WorldMax runs generated JavaScript and uses a non-interactive coding CLI. Copilot enables automatic tool approval during scene creation and code review.
 - Codex uses workspace-write for editing and read-only for reviews. The host pipeline runs Chromium after delivery. Claude Code allows edits and project rendering and probe commands for staging. Its source review is read-only and image review has no tools. These limits do not isolate the entire pipeline. A job directory and file checks do not isolate an operating system.
 - Start the web workspace on loopback. It can write settings and start jobs without user authentication. Do not expose it to a network or use an untrusted reverse proxy.
 - Keep `.env`, `outputs/` and model weights private. Check staged files before committing. Grant only required model permissions. Revoke exposed credentials at the provider.

@@ -25,7 +25,6 @@
 ### Known limitations
 
 - The live API trial completed after a manual correction to generated world code. A fresh unattended run and optional GPU inference still need verification.
-- The default container includes Copilot only. See [coding gateway requirements](docs/gateway.md#coding-agents) for other CLIs.
 
 ### Migration
 

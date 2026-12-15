@@ -33,11 +33,11 @@ Use the shared gateway or set **both** `WORLDMAX_CODER_BASE_URL` and `WORLDMAX_C
 for a separate service. For Codex include the API prefix, typically `/v1`. For Claude Code,
 WorldMax removes a trailing `/v1` because the CLI appends `/v1/messages`. Both new adapters use
 a temporary CLI configuration and gateway credentials. Local subscription logins are not used.
-The stock Docker image includes only Copilot. See [execution permissions](../SECURITY.md).
+See [execution permissions](../SECURITY.md).
 
 默认沿用公共网关。使用独立服务时请同时填写编程网关地址和专用密钥。Codex 地址包含版本前缀，
 通常为 `/v1`。Claude Code 会追加 `/v1/messages`，因此 WorldMax 会先去掉末尾的 `/v1`。
-这两个后端都使用临时 CLI 配置和网关密钥，不使用本机订阅登录。默认 Docker 镜像只预装 Copilot。
+这两个后端都使用临时 CLI 配置和网关密钥，不使用本机订阅登录。
 
 ```bash
 ./worldmax "Offline check" --coder-backend codex --dry-run

@@ -1,6 +1,6 @@
 # WorldMax
 
-[English](README.md) · **简体中文** · [快速开始](#快速开始) · [网关要求](docs/gateway.md) · [常见问题](#常见问题) · [安全说明](SECURITY.md) · [容器运行](docs/container.md)
+[English](README.md) · **简体中文** · [快速开始](#快速开始) · [网关要求](docs/gateway.md) · [常见问题](#常见问题) · [安全说明](SECURITY.md)
 
 WorldMax 把一段故事拆成多个镜头，让它们共享同一个 Three.js 世界。编程智能体在世界里安排角色、动作和机位。浏览器渲染的白模视频（proxy）提供运动和构图，参考图提供外观，视频模型生成各镜头的成片。
 
