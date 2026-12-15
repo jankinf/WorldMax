@@ -64,25 +64,30 @@ export default function App() {
     }
   }, [theme]);
 
+  const latestDetail = useRef(0);
+  const latestList = useRef(0);
   const refreshJobs = useCallback(async () => {
+    const request = ++latestList.current;
     const response = await fetch('/api/jobs');
     if (!response.ok) return;
     const payload = await response.json();
-    setJobs(payload.jobs || []);
+    if (request === latestList.current) setJobs(payload.jobs || []);
     return payload.jobs as JobSummary[];
   }, []);
 
   const loadDetail = useCallback(async (id: string) => {
+    const request = ++latestDetail.current;
     if (!id) {
       setDetail(null);
       return;
     }
     const response = await fetch(`/api/job?id=${encodeURIComponent(id)}`);
     if (!response.ok) {
-      setDetail(null);
+      if (request === latestDetail.current) setDetail(null);
       return;
     }
     const payload = (await response.json()) as JobDetail;
+    if (request !== latestDetail.current) return;
     setDetail(payload);
     setLogLines(payload.log || []);
   }, []);
@@ -104,6 +109,21 @@ export default function App() {
   useEffect(() => {
     setRebuildRequest(null);
   }, [selected]);
+
+  // External jobs emit no server events. Read structured progress even when
+  // a long-running stage has not logged a line or the event stream reconnects.
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const list = await refreshJobs();
+        if (selected && (current?.running || list?.some(job => job.id === selected && job.running))) {
+          await loadDetail(selected);
+        }
+      } catch { /* retry on the next tick */ }
+    }, current?.running ? 2500 : 10000);
+    return () => window.clearInterval(timer);
+  }, [current?.running, selected, refreshJobs, loadDetail]);
 
   // Live events: logs, progress, and a refresh whenever a run starts or ends.
   useEffect(() => {
@@ -174,7 +194,8 @@ export default function App() {
 
   async function stop() {
     if (!selected) return;
-    await fetch('/api/stop', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({job: selected})});
+    const response = await fetch('/api/stop', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({job: selected})});
+    if (!response.ok) setNotice({error: (await response.json()).error});
     await refreshJobs();
   }
 
@@ -265,7 +286,9 @@ export default function App() {
           </div>
           <div className="topbar-actions">
             <LanguageSelect />
-            {current?.running ? (
+            {current?.external ? (
+              <span className="hint">{t('外部任务，请在启动它的终端停止。')}</span>
+            ) : current?.running ? (
               <button type="button" className="danger-button" onClick={() => void stop()}><Square size={14} /> {t('停止')}</button>
             ) : current ? (
               <RunMenu stages={stages} job={current} disabled={!current} onRun={(flags, from) => {
@@ -322,7 +345,7 @@ export default function App() {
         </nav>
 
         <section className="content">
-          {!detail || !current ? (
+          {!detail || !current || detail.id !== selected ? (
             <div className="artifact-empty">{t('选一个项目，或者新建一个。')}</div>
           ) : tab === 'log' ? (
             <LogView job={detail} lines={logLines} />
@@ -346,7 +369,7 @@ export default function App() {
         <NewProjectDialog open={newOpen} catalog={catalog} busy={creating} error={createError}
           videoBackend={config?.video_backend ?? 'api'} onCreate={(body) => void create(body)} onClose={() => setNewOpen(false)} />
       )}
-      {detail && (
+      {detail?.id === selected && rebuildRequest && (
         <RebuildDialog job={detail} request={rebuildRequest}
           onClose={() => setRebuildRequest(null)} onStarted={rebuildStarted} />
       )}

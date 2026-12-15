@@ -138,8 +138,8 @@ async function listJobs() {
       intake: meta.intake || null,
       running: Boolean(run && run.child) || liveElsewhere,
       external: liveElsewhere,
-      queued: 0,
-      error: run ? run.error || '' : '',
+
+      error: liveElsewhere ? '' : run?.error || '',
     });
   }
   jobs.sort((a, b) => (a.id < b.id ? 1 : -1));

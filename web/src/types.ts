@@ -61,7 +61,7 @@ export type JobSummary = {
   stale?: Record<string, StaleEntry>;
   intake?: Intake | null;
   running: boolean;
-  queued: number;
+  external?: boolean;
   error: string;
 };
 
