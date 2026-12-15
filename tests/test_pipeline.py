@@ -6,7 +6,7 @@ stage ledger, the status machine, failure recording, resume-after-failure, and
 the final join — which is the part that has to be trustworthy when nobody is
 watching.
 
-    python3 tests/test_pipeline.py
+    uv run --locked pytest tests/test_pipeline.py
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ import types
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -171,21 +173,22 @@ def stub_video(settings, job, chain, shot_list, *, partial=False, report=print):
     return records
 
 
-def install_stubs() -> None:
-    script_writer.run = stub_script
-    world_coder.build_world = stub_world
-    storyboard.run = stub_storyboard
-    reference_assets.build_library = stub_assets
-    world_coder.code_shots = stub_code_shots
-    reference_assets.run = stub_references
-    video_producer.run = stub_video
-    pipeline.preflight = lambda settings, mode="full": []
+@pytest.fixture(autouse=True)
+def offline_pipeline(monkeypatch):
+    monkeypatch.setattr(script_writer, "run", stub_script)
+    monkeypatch.setattr(world_coder, "build_world", stub_world)
+    monkeypatch.setattr(storyboard, "run", stub_storyboard)
+    monkeypatch.setattr(reference_assets, "build_library", stub_assets)
+    monkeypatch.setattr(world_coder, "code_shots", stub_code_shots)
+    monkeypatch.setattr(reference_assets, "run", stub_references)
+    monkeypatch.setattr(video_producer, "run", stub_video)
+    monkeypatch.setattr(pipeline, "preflight", lambda settings, mode="full": [])
 
 
 # ----------------------------------------------------------------------------- tests
 
 
-def test_happy_path(outputs: Path, settings: Settings) -> Job:
+def completed_job(outputs: Path, settings: Settings) -> Job:
     final = pipeline.run("测试创意", settings=settings, outputs=outputs,
                          params={"plots": 3, "shots": 3}, report=lambda line: None)
     check_video(final, frames=FRAMES * 3)
@@ -199,9 +202,10 @@ def test_happy_path(outputs: Path, settings: Settings) -> Job:
     return job
 
 
-def test_failure_and_resume(job: Job, settings: Settings) -> None:
+def test_happy_path_and_resume(tmp_path: Path, settings: Settings, monkeypatch) -> None:
     """A stage fails: the job records it, nothing downstream runs, and a resume finishes."""
     # Simulate a fresh run that dies in the shots stage by archiving shots and failing once.
+    job = completed_job(tmp_path, settings)
     job.archive("shots")
     calls = {"n": 0}
 
@@ -210,7 +214,7 @@ def test_failure_and_resume(job: Job, settings: Settings) -> None:
         job.progress("shots", 1, 3, "shot 001")
         raise RuntimeError("coder session lost")
 
-    world_coder.code_shots = failing
+    monkeypatch.setattr(world_coder, "code_shots", failing)
     try:
         pipeline.run(job=job, settings=settings, report=lambda line: None)
         raise AssertionError("the run should have failed")
@@ -225,7 +229,7 @@ def test_failure_and_resume(job: Job, settings: Settings) -> None:
     assert not job.done("final")
     print("failure: stage recorded, downstream not run, lock released")
 
-    world_coder.code_shots = stub_code_shots
+    monkeypatch.setattr(world_coder, "code_shots", stub_code_shots)
     final = pipeline.run(job=job, settings=settings, report=lambda line: None)
     check_video(final, frames=FRAMES * 3)
     assert job.status["state"] == "done", job.status
@@ -233,7 +237,8 @@ def test_failure_and_resume(job: Job, settings: Settings) -> None:
     print("resume: failed stage redone, film completed")
 
 
-def test_shot_limit_and_completion(outputs: Path, settings: Settings) -> Job:
+def test_shot_limit_and_completion(tmp_path: Path, settings: Settings) -> None:
+    outputs = tmp_path
     final = pipeline.run("试跑", settings=settings, outputs=outputs,
                          params={"plots": 3, "shots": 3, "shots_limit": 2}, report=lambda line: None)
     check_video(final, frames=FRAMES * 2)
@@ -267,10 +272,9 @@ def test_shot_limit_and_completion(outputs: Path, settings: Settings) -> Job:
     assert (job.shot_dir(2) / "video.mp4").exists()
     assert "--all-shots" in messages[-1]
     print("existing project: only the first shot is selected, later clips are preserved")
-    return job
 
 
-def test_dry_run(settings: Settings) -> None:
+def test_dry_run() -> None:
     resolved = pipeline.resolve_params({"plots": 3, "shots": 3}, {"shots": 4, "genre": None})
     assert resolved["shots"] == 4 and resolved["genre"] == "modern_urban"
     try:
@@ -281,7 +285,8 @@ def test_dry_run(settings: Settings) -> None:
     print("dry-run: parameter precedence and bounds")
 
 
-def test_backend_preflight(outputs: Path) -> None:
+def test_backend_preflight(tmp_path: Path) -> None:
+    outputs = tmp_path
     assert Settings().video_backend == "api"
     local = pipeline.create("local project", outputs=outputs, params={"video_backend": "local"})
     legacy = pipeline.create("legacy project", outputs=outputs)
@@ -360,22 +365,5 @@ def test_last_frame() -> None:
         print("last frame: exact frame 120 with audio past the picture")
 
 
-def main() -> int:
-    settings = Settings.load()
-    settings.video_backend = "api"  # never touches a GPU in this test
-    install_stubs()
-    with tempfile.TemporaryDirectory(prefix="worldmax-test-") as tmp:
-        outputs = Path(tmp)
-        test_backend_preflight(outputs)
-        job = test_happy_path(outputs, settings)
-        test_failure_and_resume(job, settings)
-        test_shot_limit_and_completion(outputs, settings)
-    test_shot_length(settings)
-    test_dry_run(settings)
-    test_last_frame()
-    print("ALL PIPELINE TESTS PASSED")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(pytest.main([__file__]))

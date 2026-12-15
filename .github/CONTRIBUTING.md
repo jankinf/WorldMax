@@ -10,10 +10,7 @@ Install uv, Python 3.10 or newer, FFmpeg 6+ with ffprobe on PATH, Node.js and np
 uv sync --locked
 uv run --locked ruff check
 uv run --locked vulture
-uv run --locked python -m unittest discover -s tests -v
-uv run --locked python tests/test_editor.py
-uv run --locked python tests/test_schedule.py
-uv run --locked python tests/test_pipeline.py
+uv run --locked pytest -q
 npm --prefix web ci
 npm --prefix web run typecheck
 npm --prefix web run build

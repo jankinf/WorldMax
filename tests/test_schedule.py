@@ -1,6 +1,6 @@
 """Offline tests for the visibility scheduler and its prompt roles.
 
-    python3 tests/test_schedule.py
+    uv run --locked pytest tests/test_schedule.py
 
 No renderer and no model are called: the boundary measurements are replaced by
 synthetic scores. What is exercised is the part that decides ordering and tells
@@ -13,7 +13,6 @@ continue it or merely match its appearance.
 from __future__ import annotations
 
 import sys
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -118,7 +117,7 @@ def test_prompt_legend() -> None:
     print("legend: picture numbers follow the attachment order in both roles")
 
 
-def test_run_wires_roles(tmp: Path, monkeypatch) -> None:
+def test_run_wires_roles(tmp_path: Path, monkeypatch) -> None:
     """The producer hands each shot the frame and the prompt role the plan assigned."""
     scores = {(0, 1): 0.4, (1, 2): 0.0, (2, 3): 0.8}
 
@@ -168,14 +167,14 @@ def test_run_wires_roles(tmp: Path, monkeypatch) -> None:
 
     shots = [{"idx": index, "shotSize": "wide"} for index in range(4)]
     shot_list = SimpleNamespace(shots=shots, film_prompt="")
-    job = Job(tmp)
+    job = Job(tmp_path)
     for shot in shots:
         out = job.shot_dir(shot["idx"])
         (out / "proxy.mp4").write_bytes(b"x")
         (out / "reference.png").write_bytes(b"x")
         (out / "last_frame.png").write_bytes(b"x")
 
-    settings = Settings.load()
+    settings = Settings()
     settings.video_backend = "api"
     records = agent.run(settings, job, SimpleNamespace(script={}), shot_list,
                         report=lambda _: None)
@@ -196,34 +195,6 @@ def test_run_wires_roles(tmp: Path, monkeypatch) -> None:
     print("run: anchors and prompt roles follow the plan")
 
 
-def main() -> int:
-    class MonkeyPatch:
-        def __init__(self):
-            self.undo = []
-
-        def setattr(self, target, name, value):
-            self.undo.append((target, name, getattr(target, name)))
-            setattr(target, name, value)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            for target, name, value in reversed(self.undo):
-                setattr(target, name, value)
-
-    test_modes()
-    with MonkeyPatch() as patch:
-        test_levels_and_roles(patch)
-    with MonkeyPatch() as patch:
-        test_missing_entities_falls_back_to_reference(patch)
-    test_prompt_legend()
-    with tempfile.TemporaryDirectory(prefix="worldmax-run-") as tmp:
-        with MonkeyPatch() as patch:
-            test_run_wires_roles(Path(tmp), patch)
-    print("ALL SCHEDULE TESTS PASSED")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    import pytest
+    sys.exit(pytest.main([__file__]))

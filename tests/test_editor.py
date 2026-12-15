@@ -1,6 +1,6 @@
 """Offline tests for web edits, scoped rebuilds and script intake.
 
-    python3 tests/test_editor.py
+    uv run --locked pytest tests/test_editor.py
 
 No model or image API is called: image generation, the coding sessions and the
 LLM are stubbed. What is exercised is the part the web depends on — validation,
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,8 +89,8 @@ def make_shots(chain) -> list[dict]:
     } for index, plot in enumerate(chain.plots)]
 
 
-def make_job(tmp: Path, name: str = "job") -> Job:
-    job = Job.create(name, title=name, params={"plots": 3, "shots": 3}, outputs=tmp)
+def make_job(tmp_path: Path, name: str = "job") -> Job:
+    job = Job.create(name, title=name, params={"plots": 3, "shots": 3}, outputs=tmp_path)
     chain = PlotChain.from_dict(chain_payload())
     write_json(job.plot_chain_path, chain.to_dict())
     write_json(job.screenplay_path, make_screenplay(chain))
@@ -107,8 +106,8 @@ def make_job(tmp: Path, name: str = "job") -> Job:
     return job
 
 
-def test_chain(tmp: Path) -> None:
-    job = make_job(tmp, "chain")
+def test_chain(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "chain")
     before = job.plot_chain_path.read_text(encoding="utf-8")
     chain = read_json(job.plot_chain_path)
     chain["script"]["title"] = "改过的标题"
@@ -135,8 +134,8 @@ def test_chain(tmp: Path) -> None:
     assert job.plot_chain_path.read_text(encoding="utf-8") == body
 
 
-def test_screenplay(tmp: Path) -> None:
-    job = make_job(tmp, "screenplay")
+def test_screenplay(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "screenplay")
     screenplay = read_json(job.screenplay_path)
     screenplay["scenes"][0]["dialogues"] = [{"character": "陌生人", "line": "你好"}]
     before = job.screenplay_path.read_text(encoding="utf-8")
@@ -153,8 +152,8 @@ def test_screenplay(tmp: Path) -> None:
     assert (job.script_dir / "screenplay.txt").is_file()
 
 
-def test_storyboard(tmp: Path) -> None:
-    job = make_job(tmp, "storyboard")
+def test_storyboard(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "storyboard")
     shots = read_json(job.shots_path)["shots"]
     shots[1]["ffDesc"] = "改过的首帧"
     result = editor.save_storyboard(job, {"filmPrompt": "fp", "shots": shots})
@@ -183,8 +182,8 @@ def test_storyboard(tmp: Path) -> None:
     assert "final" in job.stale
 
 
-def test_rebuild(tmp: Path) -> None:
-    job = make_job(tmp, "rebuild")
+def test_rebuild(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "rebuild")
     job.mark_stale(["screenplay", "storyboard", "shots", "references", "video", "final"],
                    "剧本已编辑", source="screenplay")
     plan = rebuild.plan(job, all_stale=True)
@@ -198,8 +197,8 @@ def test_rebuild(tmp: Path) -> None:
     assert (job.script_dir / "screenplay.json").exists() is False
 
 
-def test_storyboard_redraws_changed_assets(tmp: Path) -> None:
-    job = make_job(tmp, "storyboard-assets")
+def test_storyboard_redraws_changed_assets(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "storyboard-assets")
     job.assets_dir.mkdir(parents=True, exist_ok=True)
     (job.assets_dir / "library.json").write_text("{}", encoding="utf-8")
     job.mark_stale(["storyboard", "assets", "shots", "references", "video", "final"],
@@ -212,8 +211,8 @@ def test_storyboard_redraws_changed_assets(tmp: Path) -> None:
     assert not job.storyboard_dir.exists()
 
 
-def test_screenplay_redraws_changed_assets(tmp: Path) -> None:
-    job = make_job(tmp, "screenplay-assets")
+def test_screenplay_redraws_changed_assets(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "screenplay-assets")
     job.assets_dir.mkdir(parents=True, exist_ok=True)
     (job.assets_dir / "library.json").write_text("{}", encoding="utf-8")
     job.mark_stale(["screenplay", "storyboard", "assets", "shots", "references", "video", "final"],
@@ -226,8 +225,8 @@ def test_screenplay_redraws_changed_assets(tmp: Path) -> None:
     assert not job.screenplay_path.exists()
 
 
-def test_targeted_rebuild(tmp: Path) -> None:
-    job = make_job(tmp, "targeted")
+def test_targeted_rebuild(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "targeted")
     job.mark_stale(["shots", "references", "video", "final"], "分镜已编辑", shots=[1])
     plan = rebuild.plan(job, all_stale=True)
     assert plan["action"] == {"type": "shots", "shots": [1]}
@@ -237,8 +236,8 @@ def test_targeted_rebuild(tmp: Path) -> None:
     assert not job.stale
 
 
-def test_asset_replace(tmp: Path) -> None:
-    job = make_job(tmp, "asset")
+def test_asset_replace(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "asset")
     front = job.assets_dir / "characters" / "老周" / "front.png"
     close = job.assets_dir / "characters" / "老周" / "closeup.png"
     front.parent.mkdir(parents=True)
@@ -254,7 +253,7 @@ def test_asset_replace(tmp: Path) -> None:
                {"library": [{"label": "old", "path": str(front)}]})
     write_json(job.shot_dir(2) / "reference_record.json",
                {"library": [{"label": "close", "path": str(close)}]})
-    source = tmp / "upload.png"
+    source = tmp_path / "upload.png"
     Image.new("RGB", (32, 48), "red").save(source)
     result = asset_edit.replace(job, {"kind": "character", "name": "老周", "slot": "front"}, source)
     assert result["affectedShots"] == [1]
@@ -264,8 +263,8 @@ def test_asset_replace(tmp: Path) -> None:
     assert archived, "the previous image must be archived"
 
 
-def test_asset_regenerate(tmp: Path, settings: Settings) -> None:
-    job = make_job(tmp, "asset-regen")
+def test_asset_regenerate(tmp_path: Path, settings: Settings) -> None:
+    job = make_job(tmp_path, "asset-regen")
     front = job.assets_dir / "characters" / "老周" / "front.png"
     close = job.assets_dir / "characters" / "老周" / "closeup.png"
     front.parent.mkdir(parents=True)
@@ -305,9 +304,9 @@ def test_asset_regenerate(tmp: Path, settings: Settings) -> None:
     assert job.stale["references"]["shots"] == [0, 1, 2]
 
 
-def test_intake_bundle(tmp: Path) -> None:
+def test_intake_bundle(tmp_path: Path) -> None:
     bundle = editor.template({})["bundle"]
-    job = Job.create("bundle", title="", params={"plots": 8, "shots": 16}, outputs=tmp)
+    job = Job.create("bundle", title="", params={"plots": 8, "shots": 16}, outputs=tmp_path)
     result = intake.import_bundle(job, bundle)
     assert result["stats"]["beats"] == 3
     assert job.plot_chain_path.is_file() and job.screenplay_path.is_file()
@@ -316,8 +315,8 @@ def test_intake_bundle(tmp: Path) -> None:
     assert job.done("script")
 
 
-def test_intake_text(tmp: Path, settings: Settings) -> None:
-    job = Job.create("text", title="", params={"plots": 8, "shots": 16}, outputs=tmp)
+def test_intake_text(tmp_path: Path, settings: Settings) -> None:
+    job = Job.create("text", title="", params={"plots": 8, "shots": 16}, outputs=tmp_path)
     intake.save_text(job, "清晨，老周在钟表店里等一通电话。")
 
     def fake_chat(_settings, messages, validate, **_kwargs):
@@ -339,8 +338,8 @@ def test_intake_text(tmp: Path, settings: Settings) -> None:
     assert job.plot_chain_path.is_file() and job.screenplay_path.is_file()
 
 
-def test_stale_merge(tmp: Path) -> None:
-    job = make_job(tmp, "stale")
+def test_stale_merge(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "stale")
     job.mark_stale(["references"], "all")
     job.mark_stale(["references"], "one", shots=[1])
     assert "shots" not in job.stale["references"], "a narrower edit must not narrow an all-shots edit"
@@ -348,8 +347,8 @@ def test_stale_merge(tmp: Path) -> None:
     assert "shots" not in job.stale["references"]
 
 
-def test_pipeline_guard_and_modes(tmp: Path, settings: Settings) -> None:
-    job = make_job(tmp, "pipeline")
+def test_pipeline_guard_and_modes(tmp_path: Path, settings: Settings) -> None:
+    job = make_job(tmp_path, "pipeline")
     job.mark_stale(["storyboard"], "edited")
     original_preflight = pipeline.preflight
     pipeline.preflight = lambda _settings, mode="full": []
@@ -390,8 +389,8 @@ def test_pipeline_guard_and_modes(tmp: Path, settings: Settings) -> None:
         pipeline.preflight = original_preflight
 
 
-def test_world_revision(tmp: Path, settings: Settings) -> None:
-    job = make_job(tmp, "world-revision")
+def test_world_revision(tmp_path: Path, settings: Settings) -> None:
+    job = make_job(tmp_path, "world-revision")
     chain = load_chain(job)
     original_run, original_verify = world_agent.session.run, world_agent._verify_world
 
@@ -410,7 +409,7 @@ def test_world_revision(tmp: Path, settings: Settings) -> None:
     finally:
         world_agent.session.run, world_agent._verify_world = original_run, original_verify
 
-    fresh = make_job(tmp, "world-revision-fail")
+    fresh = make_job(tmp_path, "world-revision-fail")
     chain = load_chain(fresh)
     original_run, original_verify = world_agent.session.run, world_agent._verify_world
     world_agent.session.run = lambda *args, **kwargs: None
@@ -429,28 +428,6 @@ def test_world_revision(tmp: Path, settings: Settings) -> None:
         settings.coder_repairs = repairs
 
 
-def main() -> int:
-    settings = Settings.load()
-    settings.video_backend = "api"
-    with tempfile.TemporaryDirectory(prefix="worldmax-editor-test-") as tmp:
-        tmp = Path(tmp)
-        test_chain(tmp)
-        test_screenplay(tmp)
-        test_storyboard(tmp)
-        test_rebuild(tmp)
-        test_storyboard_redraws_changed_assets(tmp)
-        test_screenplay_redraws_changed_assets(tmp)
-        test_targeted_rebuild(tmp)
-        test_asset_replace(tmp)
-        test_asset_regenerate(tmp, settings)
-        test_intake_bundle(tmp)
-        test_intake_text(tmp, settings)
-        test_stale_merge(tmp)
-        test_pipeline_guard_and_modes(tmp, settings)
-        test_world_revision(tmp, settings)
-    print("ALL EDITOR TESTS PASSED")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    import pytest
+    sys.exit(pytest.main([__file__]))
