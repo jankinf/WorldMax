@@ -63,6 +63,16 @@ class VideoWorker:
         reference = out / "reference.png"
         clip = out / "video.mp4"
         if clip.is_file():
+            try:
+                check_video(clip, frames=shot_timing(self.settings.shot_seconds).frames)
+            except (ValueError, KeyError, TypeError, ZeroDivisionError, OSError) as exc:
+                raise ValueError(
+                    f"Invalid cached shot {idx:03d} ({clip}). Restore a valid video.mp4 from backup "
+                    "or explicitly rebuild this shot in the workspace. No automatic resubmission."
+                ) from exc
+            last = out / "last_frame.png"
+            if not last.is_file() or not last.stat().st_size or last.stat().st_mtime_ns < clip.stat().st_mtime_ns:
+                ffmpeg.last_frame(clip, last)
             self.report(f"[video] shot {idx:03d} kept")
             return read_json(out / "video.json") if (out / "video.json").is_file() else {"idx": idx}
         if not proxy.is_file():
@@ -478,6 +488,9 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                 anchor = None
                 role = schedule.ANCHOR_REFERENCE
                 if boundary is not None:
+                    if boundary["before"] in failed:
+                        report(f"[video] shot {shot['idx']:03d} waiting for failed predecessor")
+                        return None
                     role = boundary["role"]
                     previous = job.shot_dir(boundary["before"]) / "last_frame.png"
                     if previous.is_file():

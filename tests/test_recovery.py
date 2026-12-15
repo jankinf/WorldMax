@@ -40,3 +40,30 @@ class RecoveryTests(TestCase):
         self.assertEqual(list(self.first.iterdir()), [self.first / "proxy.mp4"])
         self.assertTrue((self.second / "video.task.json").exists())
         self.assertTrue((self.second / "last_frame.png").exists())
+
+    def test_cache_validation_and_local_last_frame_recovery(self):
+        import subprocess
+        from unittest.mock import patch
+        from agents.video_producer.agent import VideoWorker
+        from core.config import FFMPEG, Settings
+
+        clip = self.first / "video.mp4"
+        last = self.first / "last_frame.png"
+        last.unlink()
+        worker = VideoWorker(Settings(shot_seconds=5), lambda _: None)
+        with patch("core.video.generate") as generate:
+            subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i",
+                            "color=size=960x544:rate=24", "-frames:v", "121",
+                            "-c:v", "libx264", "-movflags", "+faststart", str(clip)], check=True)
+            original = clip.read_bytes()
+            before = clip.stat().st_mtime_ns
+            worker.render(self.job, {"idx": 0})
+            self.assertGreater(last.stat().st_size, 0)
+            self.assertEqual(clip.stat().st_mtime_ns, before)
+            for seconds, content in ((10, original), (5, b""), (5, original[:len(original) // 2])):
+                worker.settings.shot_seconds = seconds
+                clip.write_bytes(content)
+                with self.assertRaisesRegex(ValueError, "cached shot 000"):
+                    worker.render(self.job, {"idx": 0})
+                self.assertEqual(clip.read_bytes(), content)
+            generate.assert_not_called()
