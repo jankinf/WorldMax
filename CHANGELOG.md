@@ -1,13 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.1 · 2026-12-15
 
 ### Added
 
+- [Sunflower](docs/demo/final.mp4), a three-shot demo with a [proxy](docs/demo/proxy.mp4) and an [offline comparison player](docs/demo/index.html).
+- `./worldmax doctor` for per-service local checks, including optional H3 imports, checkpoint shards and visible CUDA devices.
 - Optional local CLI login for Codex, Copilot and Claude Code. Select it in the workspace, set `WORLDMAX_CODER_AUTH=subscription` or pass `--coder-auth subscription` once. Existing setups keep using the gateway API. See [login checks](docs/gateway.md#coding-agents).
 - Codex CLI and Claude Code for writing and repairing scenes, reviewing code and inspecting frames. Codex CLI is now the default. To keep using Copilot, set `WORLDMAX_CODER_BACKEND=copilot` in `.env`. Both new adapters have been tested with local simulated gateways.
 - A backend selector and optional private coding endpoint in the web workspace. Use `--coder-backend` for a single command.
-
 - API-first setup with a locked uv environment and a separate optional GPU installation.
 - Shared dotenv settings for the CLI and web workspace, plus one-time migration from local YAML.
 - A shot schedule view showing render groups, visible entities and cut decisions.
@@ -15,17 +16,21 @@
 
 ### Fixed
 
+- A separate video gateway requires its own key during preflight and request setup.
 - Unconfirmed video submissions stop for reconciliation. Rebuilds check pending tasks before archiving media, and cached clips are verified before reuse.
 - Changing the trial limit refreshes downstream progress without discarding completed clips.
 - The renderer serves scene assets inside Playwright. A browser probe checks shot dispatch, and fractional shot boundaries retain their full precision.
-
 - Trial runs honor the selected range even when a project contains later clips.
 - Resuming a recorded video task skips repeat uploads and task creation.
 - Job mutations now take an exclusive lock. Web configuration responses omit API keys.
 
+### Live validation
+
+- Sunflower used a local Codex login and API text, image and video models. The job recovered from an interrupted second shot using `--job`. Generated files were never edited by hand. The first clip retained its SHA-256 and modification time. All 363 decoded frames matched the three source clips in order.
+
 ### Known limitations
 
-- The live API trial completed after a manual correction to generated world code. A fresh unattended run and optional GPU inference still need verification.
+- The flower changes pose at cuts. The run included one extra resume. Local H3 inference and end-to-end subscription runs with Claude Code and Copilot still need verification.
 
 ### Migration
 
