@@ -176,6 +176,10 @@ def check_job(browser, width):
     tabs.get_by_text("资产库", exact=True).click()
     page.locator(".asset-pair button").first.click()
     dialog = page.get_by_role("dialog")
+    dialog.locator("input[type=file]").set_input_files({
+        "name": "preview.png", "mimeType": "image/png", "buffer": (WEB.parent / "docs/images/workspace.png").read_bytes(),
+    })
+    expect(dialog.locator(".asset-preview img")).to_have_attribute("src", re.compile("^data:image/png"))
     dialog.locator("textarea").fill("角色 · draft")
     dialog.get_by_label("界面语言").select_option("en")
     expect(dialog.locator("textarea")).to_have_value("角色 · draft")

@@ -75,7 +75,7 @@ export function AssetDialog({job, target, onSaved, onClose}: {
 
         <div className="asset-dialog-body">
           <figure className="asset-preview">
-            <img src={artifactUrl(job.id, target.path)} alt={target.name} />
+            <img src={upload || artifactUrl(job.id, target.path)} alt={target.name} />
             <figcaption>{upload ? t('待替换的新图预览') : t('当前资产图')}</figcaption>
           </figure>
           <div className="asset-fields">
