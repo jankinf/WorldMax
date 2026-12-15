@@ -4,6 +4,8 @@
 
 WorldMax 把一段故事拆成多个镜头，让它们共享同一个 Three.js 世界。编程智能体在世界里安排角色、动作和机位。浏览器渲染的白模视频（proxy）提供运动和构图，参考图提供外观，视频模型生成各镜头的成片。
 
+**预览版状态**　真实 API 任务在人工修正生成的世界代码后，成功复用首镜并拼出三镜成片。新增的世界验证、Codex 和 Claude Code 接入已通过离线测试。全程无人干预的生成和可选 GPU 后端仍待实测。
+
 ## 镜头怎样衔接
 
 [调度器](agents/video_producer/schedule.py) 在前一镜的最后一秒和后一镜的第一秒各采样五次，按实体类别和画面占比计算可见实体的加权交并比。
@@ -48,9 +50,9 @@ flowchart TD
 
 ## 快速开始
 
-默认通过网关生成，需要网关 API Key、[uv](https://docs.astral.sh/uv/) 和 Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和 [GitHub Copilot CLI](https://github.com/github/copilot-cli)。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
+默认通过网关生成，需要网关 API Key、[uv](https://docs.astral.sh/uv/) 和 Python 3.10 或更新版本、ffmpeg/ffprobe（FFmpeg 6 或更新版本）和一种[编程智能体 CLI](docs/gateway.md#coding-agents)（Copilot、Codex 或 Claude Code）。本机用 Chromium 渲染 proxy，无需安装 PyTorch 或下载模型权重。使用网页工作台时还需要 Node.js 和 npm。
 
-> **运行权限**  GitHub Copilot CLI 会编写并运行 Three.js 世界和镜头代码，还会根据检查结果修改文件。构建与代码审查使用 `--allow-all-tools` 自动执行工具。任务目录不提供系统级隔离。请在独立开发环境中使用可信剧本和素材，并只给网关密钥授予所需权限。工作台默认仅监听本机，请勿直接暴露到公网。
+> **运行权限**  编程智能体会编写和审查 Three.js 世界与镜头代码，根据检查结果修改文件。默认的 Copilot 后端在构建与代码审查时使用 `--allow-all-tools` 自动执行工具。任务目录不提供系统级隔离。请在独立开发环境中使用可信剧本和素材，并只给网关密钥授予所需权限。工作台默认仅监听本机，请勿直接暴露到公网。
 
 在仓库根目录创建虚拟环境并安装依赖。已有旧版 YAML 的用户请先看[迁移说明](#迁移旧配置)，跳过复制模板的步骤。
 
@@ -63,6 +65,8 @@ chmod 600 .env
 ```
 
 在项目根目录的 `.env` 填写前六项，包括网关地址、密钥和四个模型 ID。也可以在工作台的「设置」中填写。系统环境变量优先，模板不包含任何服务商地址或密钥。自检不请求网关。正式运行会把提示词、参考图和 proxy 视频发送给相应服务。
+
+默认使用 Copilot。在工作台「设置 → 编程智能体」或 `.env` 里选择后端，并填写对应的模型 ID。也可以用 `--coder-backend codex` 或 `--coder-backend claude` 临时覆盖本次命令。续跑时重新读取本地配置。
 
 ```bash
 # 先做环境自检，不创建任务
@@ -105,6 +109,7 @@ chmod 600 .env
 | `--revise-world FILE` | — | 只对已有世界应用 FILE 里的自然语言修改并验证，不继续跑下游 |
 | `--regenerate-asset` | — | 重画 `assets/regenerate_request.json` 指定的资产图，不继续跑下游 |
 | `--allow-stale` | — | 有待重建的网页编辑时仍强制运行（默认拒绝，避免沿用旧下游） |
+| `--coder-backend` | 本地配置 | 本次命令使用 `copilot`、`codex` 或 `claude` |
 | `--video-backend` | api | `api` 使用网关，`local` 使用本地 H3 checkpoint |
 
 渲染合约为 960×544、24 fps。5、10、15 秒的镜头分别对应 121、242、363 帧。网关默认使用 `WORLDMAX_VIDEO_REFERENCE=reference`，同时提交 proxy 视频和参考图。改用 `keyframes` 时仅发送首尾帧，结果标记为 `degraded`。
@@ -118,7 +123,7 @@ chmod 600 .env
 - **失败即停、可续跑**：某个阶段失败时流水线停下并记录是哪个阶段、什么错误，
   已完成阶段与阶段内已完成的工作（世界修复轮、单个镜头、单段视频）全部保留；
   `--job` 重跑时只做未完成的部分。
-- **开跑前自检**会检查 FFmpeg、Playwright Chromium、`copilot` CLI 和网关 Key。选择本地视频后端时还会检查 checkpoint、PyTorch 和 Diffusers。
+- **开跑前自检**会检查 FFmpeg、Playwright Chromium、所选编程 CLI 和网关 Key。选择本地视频后端时还会检查 checkpoint、PyTorch 和 Diffusers。
 - **阶段内重试**：世界和每个镜头被验证拒绝时，会自动带问题清单再交给 coding agent 修（`WORLDMAX_CODER_REPAIRS`）；
   已验证的世界、已渲染的镜头、已生成的视频都跳过。
 - **`--dry-run`**：打印解析后的参数与环境检查结果，不创建任务、不花钱。
@@ -143,7 +148,9 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 | 变量 | 用途 |
 |---|---|
 | `WORLDMAX_BASE_URL`、`WORLDMAX_API_KEY` | 公共网关 API 根地址（含版本路径）和密钥 |
-| `WORLDMAX_TEXT_MODEL`、`WORLDMAX_CODER_MODEL` | 文本生成和 Copilot BYOK 的模型 ID |
+| `WORLDMAX_TEXT_MODEL`、`WORLDMAX_CODER_MODEL` | 文本生成和编程智能体的模型 ID |
+| `WORLDMAX_CODER_BACKEND` | `copilot`（默认）、`codex` 或 `claude` |
+| `WORLDMAX_CODER_BASE_URL`、`WORLDMAX_CODER_API_KEY` | 可选的独立编程网关。地址不同于公共网关时必须填写专用密钥 |
 | `WORLDMAX_IMAGE_MODEL`、`WORLDMAX_VIDEO_MODEL` | 参考图及 API 视频模型 ID |
 | `WORLDMAX_VIDEO_BACKEND` | 默认 `api`，本地推理填 `local` |
 | `WORLDMAX_VIDEO_REFERENCE`、`WORLDMAX_VIDEO_RESOLUTION` | 默认 `reference`，可选 `keyframes`。分辨率留空时由服务决定 |
@@ -154,7 +161,7 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 
 旧版用户在复制模板前运行 `uv run --locked python -m core.settings_io migrate`，将本地 `configs/worldmax.local.yaml` 转为 `.env`。迁移保留原文件，若已有 `.env` 则停止。原先的环境变量仍然有效。
 
-网关需要支持文本 `/chat/completions`、Copilot BYOK 使用的 Responses 接口、可接收参考图的 `/images/generations`。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `WORLDMAX_VIDEO_BASE_URL` 和 `WORLDMAX_VIDEO_API_KEY`，缺省时沿用公共网关。
+网关需要支持文本 `/chat/completions`、[所选编程 CLI 的接口](docs/gateway.md#coding-agents)、可接收参考图的 `/images/generations`。API 视频还需要 `/files` 返回上传地址、`/videos/generations` 返回任务 ID，以及 `/videos/{task_id}` 提供状态和成片地址。仅支持文本对话的网关无法完成整条流程。视频可单独配置 `WORLDMAX_VIDEO_BASE_URL` 和 `WORLDMAX_VIDEO_API_KEY`，缺省时沿用公共网关。
 
 ## 常见问题
 
@@ -162,7 +169,9 @@ CLI 与工作台都通过 Python 的 `python-dotenv` 读取项目根目录的 `.
 |---|---|
 | 找不到配置或设置未生效 | 检查仓库根目录的 `.env`。已导出的同名环境变量优先，工作台会标明这些字段。 |
 | Chromium 启动失败 | 在当前虚拟环境运行 `python -m playwright install chromium`，或把浏览器的绝对路径填入 `WORLDMAX_CHROMIUM`。 |
-| 找不到 Copilot CLI | 确认当前终端能执行 `copilot --version`。它负责生成、审查和修复世界与镜头代码，API 模式也要安装。 |
+| 找不到编程 CLI | 在当前终端运行所选工具的 `copilot --version`、`codex --version` 或 `claude --version`。只需安装选中的工具。 |
+| 视频任务受理状态不明 | 按[恢复说明](docs/gateway.md#recovery)先核对网关任务，避免重复提交。 |
+| 缓存视频损坏 | 从备份恢复该镜头，或在工作台明确选择重建。重建可能产生费用。 |
 | 自检通过但请求失败 | 自检不验证模型和远端权限。检查[网关协议](docs/gateway.md)、版本路径以及模型是否接受视频参考。 |
 | 续跑后还是试片 | `--job` 沿用原范围，补齐整片要加 `--all-shots`。 |
 | 提示任务正在运行 | 先检查工作台和原终端。避免并发重建，不要手动删除锁文件。 |

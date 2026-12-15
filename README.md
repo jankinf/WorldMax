@@ -4,6 +4,8 @@
 
 WorldMax turns a story into a multi-shot film set in a shared Three.js world. A coding agent stages each shot in that world. A browser renders a rough animation called a *proxy* to guide motion and framing. Reference images guide appearance, and a video model renders the clips.
 
+**Preview status.** A live API job reused its first clip and produced a three-shot film after a manual correction to the generated world. The new world checks and Codex and Claude adapters have been tested offline. A fully unattended run and the optional GPU path still need verification.
+
 ## How shots connect
 
 The [scheduler](agents/video_producer/schedule.py) samples the last second of one shot and the first second of the next, five times each. It compares visible entities using a weighted intersection over union. A character carries more weight than a background location, and larger subjects carry more weight than smaller ones.
@@ -22,9 +24,9 @@ In API reference mode, both ordered cuts attach the previous clip's last frame. 
 
 ## Quick start
 
-Use a Bash shell with [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, [GitHub Copilot CLI](https://github.com/github/copilot-cli), and a [compatible gateway](docs/gateway.md). Node.js and npm are needed for the web workspace. API mode needs no local model weights.
+Use a Bash shell with [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, one [coding CLI](docs/gateway.md#coding-agents) (Copilot, Codex or Claude Code), and a [compatible gateway](docs/gateway.md). Node.js and npm are needed for the web workspace. API mode needs no local model weights.
 
-> **Before running** — Copilot CLI writes, executes and reviews scene code. Some sessions use `--allow-all-tools` without interactive approval. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](SECURITY.md) or use the [API CLI container](docs/container.md).
+> **Before running** — The coding agent writes and reviews scene code. Tools run without interactive approval. The default Copilot backend uses `--allow-all-tools` for editing and source review. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](SECURITY.md) or use the [API CLI container](docs/container.md).
 
 ```bash
 uv sync --locked --no-dev
@@ -37,6 +39,8 @@ chmod 600 .env
 **Upgrading from YAML?** Replace the last two commands with `python -m core.settings_io migrate`. This reads the old local YAML once, preserves it and refuses to overwrite an existing `.env`.
 
 Fill the first six entries in [the template](.env.example) **in your local `.env`**. Set the gateway base URL including the version prefix, API key, and the text, coding, image and video model IDs. The CLI and web editor share the same Python dotenv reader. Nonempty process variables take precedence. The file is read as data with interpolation disabled.
+
+The default coding agent is Copilot. To switch, set `WORLDMAX_CODER_BACKEND=codex` or `WORLDMAX_CODER_BACKEND=claude` in `.env` and set `WORLDMAX_CODER_MODEL` to a compatible model ID. You can also select the backend in the workspace settings. A CLI override such as `--coder-backend codex` applies to that invocation only. See [protocols and credentials](docs/gateway.md#coding-agents).
 
 ```bash
 # Check the environment without contacting the gateway.
@@ -80,9 +84,11 @@ Download the checkpoint with the upstream downloader under its [model license](T
 |---|---|
 | Missing settings | Edit the root `.env`. Check exported variables if a saved change has no effect. |
 | Browser launch failed | Install Chromium in the active environment or set `WORLDMAX_CHROMIUM` to a local Chrome or Chromium executable. |
-| Missing tools | Run `copilot --version`, `ffmpeg -version` and `ffprobe -version` in the same shell. |
+| Missing tools | Run the selected CLI with `--version`, plus `ffmpeg -version` and `ffprobe -version` in the same shell. |
 | Preflight passes but a remote call fails | Verify [model access and gateway endpoints](docs/gateway.md). Preflight makes no remote calls. |
 | A resumed job still renders one shot | Use `--all-shots` to clear the saved trial limit. |
+| Unconfirmed video request | Check [gateway history and recovery](docs/gateway.md#recovery) before retrying. |
+| Invalid cached clip | Restore a valid clip from backup or explicitly rebuild the affected shot. Rebuilding can incur charges. |
 | Job is busy | Check the running CLI or workspace before retrying. Do not remove an active lock. |
 
 ## Development and licensing
