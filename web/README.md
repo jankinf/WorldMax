@@ -1,43 +1,24 @@
 # WorldMax Web
 
-本地 web 工作台：新建项目、选参数、看流水线进度、逐页查看产物、下载成片。
-所有决策都在 Python 流水线里，web 只负责创建项目、启动 `worldmax.app.pipeline` 并读取它写出的文件。生成任务需要按[快速开始](../README.zh-CN.md#快速开始)配置 Python 和网关 Key，视频默认走网关 API。
+[Workspace guide](../docs/en/workspace.md) · [工作台使用指南](../docs/zh-CN/workspace.md)
+
+Run from the repository root after [installing WorldMax](../README.md#quick-start), Node.js and npm. The workspace listens on [127.0.0.1:4174](http://127.0.0.1:4174) by default.
 
 ```bash
-# 一次性：给服务器装上依赖并构建前端
-cd web && npm ci && npm run build && cd ..
-
-# 启动（默认 http://127.0.0.1:4174）
-node web/server.mjs
+uv run --locked worldmax web
 ```
 
-或用仓库里的 `./worldmax`：
+For development, use `uv run --locked worldmax web --dev` for Vite hot reload. If file watchers are unavailable, the development server falls back to polling. Set `CHOKIDAR_USEPOLLING=true` to enable it explicitly.
 
-```bash
-./worldmax web          # 前台启动
-./worldmax web --dev    # Vite 开发模式，前端热更新
-```
+## Server settings
 
-开发模式下若系统的文件监听资源已耗尽，工作台会提示并改用轮询。也可用 `CHOKIDAR_USEPOLLING=true ./worldmax web --dev` 手动开启。
+Set these variables in the shell before starting the server. The Python subprocess reads gateway settings from the project's `.env`.
 
-下面的启动选项通过进程环境变量传入，在读取项目 `.env` 前生效。
+| Variable | Purpose |
+|---|---|
+| `WORLDMAX_WEB_HOST` | Listen address. Keep the default loopback address for local use |
+| `WORLDMAX_WEB_PORT` | HTTP port, default 4174 |
+| `WORLDMAX_PYTHON` | Interpreter for Python subprocesses. The launcher selects its own interpreter by default |
+| `WORLDMAX_OUTPUTS` | Directory of jobs to display, default `outputs/` in the repository |
 
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `WORLDMAX_WEB_HOST` | 127.0.0.1 | 本机监听地址 |
-| `WORLDMAX_WEB_PORT` | 4174 | 端口 |
-| `WORLDMAX_PYTHON` | python3 | 已按快速开始安装依赖的 Python 解释器 |
-
-页面上能做的事：
-
-- **新建长视频**：三种入口——一句话创意；粘贴纯文本剧本（只提取结构，不重新创作）；导入结构化 JSON（需要 `plotChain` 和 `screenplay`，可在弹窗里下载模板）。剧本入口会先出分镜，再根据分镜建世界。
-- **视频调度**：视频阶段完成后，在「镜头」页点击各组镜头，可查看相邻切点的共享实体、重叠率和调度模式。
-- **阶段时间线**：剧本 → 分镜 → 世界 → 资产库 → 镜头编排 → 参考帧 → 视频生成 → 成片，点任意阶段跳到对应产物。
-- **产物页**：情节链（含每拍的戏剧引擎与状态变化）、剧本、世界（每个场景的 setView 静帧与道具图）、分镜表、资产库、逐镜头对比（成片 / proxy / 参考帧）、成片播放与下载、运行日志。
-- **编辑**：情节链、剧本、分镜可直接在页面里改；资产库可以上传替换、按描述重画、或先改描述再重画；世界可以用一句自然语言让 coding agent 修改。保存只写文件，页面顶部会出现「有未重建的修改」，点「查看并重建」后只归档并重做受影响的部分。
-- **运行菜单**：继续（沿用项目里保存的参数）、试跑前 N 个镜头、跑完整片、按范围重建（旧结果移到 `outputs/<job>/archive/`）、改用网关 API 补完剩余镜头。
-- **设置**：由 Python 读写项目根目录的 `.env`。公共密钥和视频密钥留空时保留原值。已有系统环境变量会优先使用。
-
-编辑不会自动触发付费生成：保存后由用户确认「开始重建」。有未重建的修改时，普通运行会被拒绝，避免悄悄沿用旧的下游文件。
-
-参数保存在项目的 `job.json` 里，所以在网页上重启任务不需要重新选一遍。
+See [local checks](../.github/CONTRIBUTING.md#local-checks) for TypeScript, build and browser tests.

@@ -1,6 +1,6 @@
 # WorldMax
 
-**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Generate and resume](#generate-and-resume) · [Web workspace](#web-workspace) · [Troubleshooting](#troubleshooting)
+**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Generate and resume](#generate-and-resume) · [Web workspace](#web-workspace) · [User guide](docs/en/README.md)
 
 WorldMax turns an idea or a screenplay into a multi-shot film. A coding agent stages the action and camera moves in a shared Three.js world. The browser renders a rough animation called a *proxy* to guide motion and framing. A video model combines the proxy with reference images to render each shot, and WorldMax joins the clips into a film.
 
@@ -81,6 +81,8 @@ flowchart TD
 In the default video reference mode, both anchor and serial shots receive the previous clip's last frame. The prompt asks the model to match appearance or continue the action, respectively.
 
 ## Troubleshooting
+
+[Logs and recovery](docs/en/diagnostics.md) · [Editing and rebuilds](docs/en/workspace.md) · [CLI reference](docs/en/cli.md)
 
 | Symptom | What to check |
 |---|---|
