@@ -10,15 +10,21 @@ for (const mode of [[], ['--dev']]) {
       cwd: new URL('../../', import.meta.url),
       env: {...process.env, WORLDMAX_WEB_HOST: '127.0.0.1', WORLDMAX_WEB_PORT: '0'},
       stdio: ['ignore', 'pipe', 'inherit'],
-      signal: t.signal,
     });
-    t.after(() => child.kill());
+    t.after(async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, 'exit');
+        child.kill();
+        await exited;
+      }
+    });
     const stdout = createInterface({input: child.stdout});
-    const [line] = await Promise.race([
-      once(stdout, 'line'),
-      once(child, 'exit').then(([code]) => {throw new Error(`server exited with ${code}`);}),
-    ]);
-    const [url] = line.match(/http:\/\/127\.0\.0\.1:\d+/);
+    let url;
+    for await (const line of stdout) {
+      url = line.match(/^WorldMax web: (http:\/\/127\.0\.0\.1:\d+)/)?.[1];
+      if (url) break;
+    }
+    assert.ok(url, 'server exited before printing its listening address');
     const page = await fetch(url);
     assert.equal(page.status, 200);
     const html = await page.text();
