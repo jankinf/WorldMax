@@ -15,6 +15,45 @@ Use a gateway with the following contracts. A chat-compatible endpoint alone can
 | Video · 视频 | `POST /videos/generations` with `async=true`, model, duration, aspect ratio, prompt and references | `task_id` |
 | Poll · 查询任务 | `GET /videos/{task_id}` | `task_status=succeed` with `video_result[0].url`, or `failed` |
 
+## Configuration examples
+
+These are **placeholders** for the default API video backend. Replace the address, key and model IDs with values from your provider in your local `.env`. Update existing entries there. Keep credentials out of Git.
+
+以下示例适用于默认的 API 视频后端。请在本地 `.env` 中修改对应行，替换示例地址、密钥和模型 ID，避免重复定义。不要提交真实配置。
+
+### All API · 全部使用网关
+
+```dotenv
+WORLDMAX_BASE_URL=https://gateway.example/v1
+WORLDMAX_API_KEY=replace-with-your-key
+WORLDMAX_TEXT_MODEL=your-chat-model
+WORLDMAX_IMAGE_MODEL=your-reference-image-model
+WORLDMAX_VIDEO_MODEL=your-reference-video-model
+WORLDMAX_CODER_BACKEND=codex
+WORLDMAX_CODER_AUTH=api
+WORLDMAX_CODER_MODEL=your-responses-model
+```
+
+### Codex login · 编程使用本机订阅
+
+Sign in with `codex login` first. Only the coding agent uses your subscription. The other services still require a gateway.
+
+先运行 `codex login` 登录 ChatGPT。编程智能体使用本机登录，其他服务仍需网关。
+
+```dotenv
+WORLDMAX_BASE_URL=https://gateway.example/v1
+WORLDMAX_API_KEY=replace-with-your-key
+WORLDMAX_TEXT_MODEL=your-chat-model
+WORLDMAX_IMAGE_MODEL=your-reference-image-model
+WORLDMAX_VIDEO_MODEL=your-reference-video-model
+WORLDMAX_CODER_BACKEND=codex
+WORLDMAX_CODER_AUTH=subscription
+```
+
+Run `./worldmax doctor` to check settings and local tools. Exit code 1 means a local check failed. It does not test the example values against a real provider.
+
+运行 `./worldmax doctor` 逐项检查配置与本机工具。退出码 1 表示有本地检查未通过。示例值也可能通过必填检查，请务必替换为服务商提供的真实配置。
+
 ## Coding agents
 
 Install one CLI on the PATH used by WorldMax. Select the backend and authentication independently. Both choices apply to scene creation, repairs, code review and visual review.

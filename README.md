@@ -47,7 +47,11 @@ Choose how the **coding agent** signs in, either in the workspace settings or in
 
 Codex is the default. Set `WORLDMAX_CODER_BACKEND=copilot` or `WORLDMAX_CODER_BACKEND=claude` to switch. See [login commands, checks and billing](docs/gateway.md#coding-agents). For a single check, try `./worldmax "Test" --coder-backend codex --coder-auth subscription --dry-run`. Command-line selections are temporary, so save them in `.env` to apply them on resume.
 
+See [both configuration examples](docs/gateway.md#configuration-examples). Run `./worldmax doctor` for a local checklist. Use `--dry-run` to inspect a particular job. Neither checks remote access or starts generation.
+
 ```bash
+./worldmax doctor
+
 # Check the environment without contacting the gateway.
 ./worldmax "A gardener revives a wilting seedling" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
 

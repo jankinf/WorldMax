@@ -73,7 +73,11 @@ chmod 600 .env
 
 可用 `WORLDMAX_CODER_BACKEND=copilot` 或 `WORLDMAX_CODER_BACKEND=claude` 切换后端。各后端的登录命令、检查范围和计费说明见[编程智能体配置](docs/gateway.md#coding-agents)。临时测试可运行 `./worldmax "自检" --coder-auth subscription --dry-run`。续跑时会重新读取本地配置。
 
+可参考[两种完整配置示例](docs/gateway.md#configuration-examples)。`./worldmax doctor` 逐项检查本机环境和配置，`--dry-run` 还会显示本次任务参数。两者均不调用生成服务，也不验证远端权限。
+
 ```bash
+./worldmax doctor
+
 # 先做环境自检，不创建任务
 ./worldmax "一把旧钥匙打开了书店老板隐藏二十年的秘密" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
 
