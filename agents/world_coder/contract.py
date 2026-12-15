@@ -316,7 +316,7 @@ def check_sources(root: Path, entries: list[dict]) -> list[str]:
             continue                                   # check_files already reported it
         rel = path.relative_to(root / "case")
         text = path.read_text(encoding="utf-8", errors="replace")
-        if 'from "../figure.js"' not in text:
+        if not re.search(r"""\bfrom\s*(["'])\.\./figure\.js\1""", text):
             problems.append(f"case/{rel}: import figure from \"../figure.js\" and call it; "
                             "it is the only character builder the pipeline accepts")
         for token in ("CylinderGeometry", "SphereGeometry", "BoxGeometry", "new THREE.Mesh",
