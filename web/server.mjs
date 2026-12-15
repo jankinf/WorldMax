@@ -342,7 +342,10 @@ function httpError(status, message) {
 
 async function readConfig(changes) {
   const settings = await execJson(['-m', 'core.settings_io', changes ? 'save' : 'read'], changes);
-  return {...settings, catalog, python, repo_root: repoRoot, checkpoint: settings.config.model_root || ''};
+  const {workflow} = settings;
+  const stages = workflow.stages.map(key => catalog.stages.find(row => row.key === key));
+  return {...settings, catalog: {...catalog, stages, workflow}, python, repo_root: repoRoot,
+    checkpoint: settings.config.model_root || ''};
 }
 
 // ----------------------------------------------------------------------------- artifacts

@@ -31,7 +31,7 @@ from filelock import FileLock, Timeout
 from .config import ROOT
 from .jsonutil import read_json, slug, write_json
 
-STAGES = ("script", "storyboard", "world", "assets", "shots", "references", "video", "final")
+from .workflow import STAGES
 
 # Per-shot artifacts moved when only the rendered media (not the proxy) is redone.
 REFERENCE_FILES = (

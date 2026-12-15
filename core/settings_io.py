@@ -14,6 +14,8 @@ from filelock import FileLock
 
 from .config import CODER_AUTH_MODES, CODER_BACKENDS, DEFAULT_CODER_AUTH, DEFAULT_CODER_BACKEND, ROOT, Settings
 
+from .workflow import web_contract
+
 KEYS = {item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings)}
 SECRETS = {"api_key", "video_api_key", "coder_api_key"}
 
@@ -30,6 +32,7 @@ def public_settings(root: Path) -> dict:
             config[field] = value
     return {
         "config": config,
+        "workflow": web_contract(),
         "default_coder_backend": DEFAULT_CODER_BACKEND,
         "default_coder_auth": DEFAULT_CODER_AUTH,
         "overridden": overridden,

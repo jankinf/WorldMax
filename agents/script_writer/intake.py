@@ -4,8 +4,7 @@ Text mode is an extraction job: one pass derives the plot chain (the world's
 identity tables and beats) from the script, a second aligns the script's own
 scenes and dialogue to those beats. JSON mode validates a structured bundle and
 writes it directly — no model call. Either way the normal pipeline continues at
-`world`, because a storyboard must be planned against the world's cameras and
-marks.
+`storyboard`, before building the shared world.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ from __future__ import annotations
 import time
 from typing import Callable
 
+from core.workflow import shot_target
 from core.config import Settings
 from core.jsonutil import read_json, write_json, write_text
 from core.llm import chat_json
@@ -37,7 +37,7 @@ def _update_params(job, count: int) -> None:
     params = dict(job.params)
     params["plots"] = max(1, int(count))
     target = int(params.get("shots") or max(16, count))
-    params["shots"] = max(count, min(target, count * 4))
+    params["shots"] = shot_target(count, target)
     job.update_params(params)
 
 

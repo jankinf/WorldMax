@@ -3,18 +3,23 @@
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 WEB = Path(__file__).resolve().parents[1] / "web"
+sys.path.insert(0, str(WEB.parent))
+from core.workflow import web_contract  # noqa: E402
+
 URL = "http://worldmax.test/"
 CONFIG = {
     "catalog": json.loads((WEB / "src/catalog.json").read_text(encoding="utf-8")),
     "config": {}, "overridden": [], "default_coder_backend": "codex", "default_coder_auth": "api",
     "repo_root": "/demo", "python": "python", "video_backend": "api",
 }
+CONFIG["catalog"]["workflow"] = web_contract()
 JOB = {
     "id": "demo", "title": "世界", "idea": "Demo", "params": {"shots": 3, "shots_limit": 1},
     "stages": {"script": {"finished": "yes", "beats": 3, "characters": 1},
@@ -88,6 +93,9 @@ def check_new_project(browser):
     dialog = page.get_by_role("dialog")
     dialog.locator("summary").click()
     expect(dialog.locator("details select")).to_have_value("api")
+    expect(dialog.locator('input[type=range]').last).to_have_attribute("max", "32")
+    dialog.locator('input[type=number]').fill("1")
+    expect(dialog.locator(".estimate")).to_contain_text("0:10")
     keyword = dialog.locator('input[placeholder*="逗号"]')
     keyword.press_sequentially("abc,def")
     expect(keyword).to_have_value("abc,def")

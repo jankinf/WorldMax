@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 
 from core.config import DEFAULT_SHOT_SECONDS, shot_timing
 from core.jsonutil import require_int, require_list, require_text
+from core.workflow import MAX_SHOTS_PER_PLOT
 
-MAX_SHOTS_PER_PLOT = 4
 MAX_LINES_PER_SHOT = 5
 MAX_LINE_LENGTH = 30
 MIN_BEAT_SECONDS = 1.2

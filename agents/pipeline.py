@@ -42,6 +42,7 @@ from agents.reference_assets import asset_edit
 from core.config import CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings, shot_timing
 from core.job import STAGES, Job
 from core.jsonutil import read_json
+from core.workflow import DEFAULTS, shot_target
 
 RESUME_HINT = "resume with: ./worldmax resume {job}"
 REGENERATE_REQUEST = "assets/regenerate_request.json"
@@ -102,13 +103,6 @@ def _stage(job: Job, name: str, report, work):
     elapsed = time.monotonic() - started
     report(f"[pipeline] {name} finished in {elapsed / 60:.1f} min")
     return result
-
-
-DEFAULTS = {
-    "plots": 8, "shots": 16, "shots_limit": None, "genre": "modern_urban",
-    "style": "cinematic_realism", "extra": "", "keywords": [], "protagonist": "",
-    "video_backend": None, "shot_seconds": 10,
-}
 
 
 def resolve_params(stored: dict | None, given: dict | None) -> dict:
@@ -274,8 +268,7 @@ def _stages(job: Job, settings: Settings, report) -> Path:
     chain, screenplay = _stage(job, "script", report, script_stage)
     # Intake / chain edits can change the beat count; keep the storyboard target legal.
     p = job.params
-    target_shots = max(int(p["shots"]), len(chain.plots))
-    target_shots = min(target_shots, 4 * len(chain.plots))
+    target_shots = shot_target(len(chain.plots), int(p["shots"]))
     if target_shots != int(p["shots"]):
         report(f"[pipeline] storyboard target adjusted to {target_shots} shots for {len(chain.plots)} beats")
         job.update_params({**p, "shots": target_shots})

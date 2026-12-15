@@ -2,6 +2,7 @@
 export const english = {
 
   // App
+  "本次试跑约": "Trial duration",
   "尚未生成": "Not generated yet",
   "外部任务，请在启动它的终端停止。": "External run. Stop it in its terminal.",
   "上一版成片，尚未包含本次修改。": "Previous film. Pending changes are not included.",

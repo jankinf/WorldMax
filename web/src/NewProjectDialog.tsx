@@ -2,7 +2,7 @@ import {LanguageSelect, useI18n} from './i18n';
 import {useEffect, useMemo, useState} from 'react';
 import {Boxes, Clapperboard, FileJson, FileText, Film, Info, Loader2, Sparkles, Wand2, X} from 'lucide-react';
 import {readFileAsText} from './api';
-import {estimatedSeconds, loadDraft, saveDraft} from './params';
+import {formatDuration, loadDraft, saveDraft} from './params';
 import type {Catalog, Params} from './types';
 
 const LABELS = {
@@ -29,14 +29,14 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
   const [scriptText, setScriptText] = useState('');
   const [bundleText, setBundleText] = useState('');
   const [fileError, setFileError] = useState('');
-  const [params, setParams] = useState<Params>(() => loadDraft(videoBackend));
+  const [params, setParams] = useState<Params>(() => loadDraft(videoBackend, catalog));
   const [keywordText, setKeywordText] = useState(() => params.keywords.join(', '));
   const [advanced, setAdvanced] = useState(false);
 
   useEffect(() => {
     if (open) {
       setMode('idea');
-      const draft = loadDraft(videoBackend);
+      const draft = loadDraft(videoBackend, catalog);
       setParams(draft);
       setKeywordText(draft.keywords.join(', '));
       setFileError('');
@@ -59,7 +59,21 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
   };
 
   const selectedStyle = catalog.styles.find((style) => style.key === params.style);
-  const seconds = estimatedSeconds(params);
+  const importedBeats = useMemo(() => {
+    if (mode !== 'json') return 0;
+    try {
+      const plots = JSON.parse(bundleText).plotChain?.plots;
+      return Array.isArray(plots) ? plots.length : 0;
+    } catch { return 0; }
+  }, [mode, bundleText]);
+  const beats = mode === 'idea' ? params.plots : importedBeats;
+  const minShots = Math.max(catalog.limits.shots[0], beats);
+  const maxShots = beats ? Math.max(minShots, Math.min(catalog.limits.shots[1], beats * catalog.workflow.shotsPerPlot))
+    : catalog.limits.shots[1];
+  const shots = Math.max(minShots, Math.min(maxShots, params.shots));
+  const trial = params.shots_limit === null ? null : Math.min(shots, params.shots_limit);
+  const perShot = catalog.workflow.durations[params.shot_seconds];
+  const seconds = shots * perShot;
   const tooLong = useMemo(() => seconds > 600, [seconds]);
   const jsonError = useMemo(() => {
     if (mode !== 'json' || !bundleText.trim()) return '';
@@ -83,7 +97,8 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
     if (!ready || busy) return;
     // In script modes the real beat count comes from the script, not the hidden
     // plots slider; keep the create-time parameters mutually legal.
-    const effective = mode === 'idea' ? params : {...params, plots: catalog.limits.plots[0]};
+    const effective = {...params, shots, shots_limit: trial,
+      plots: mode === 'idea' ? params.plots : catalog.limits.plots[0]};
     if (mode === 'idea') {
       onCreate({mode, idea: idea.trim(), title: title.trim(), params: effective});
       return;
@@ -219,12 +234,11 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
                 saveDraft(next);
               }} disabled={busy} />
           )}
-          <Slider label={t('镜头数')} value={params.shots} min={Math.max(catalog.limits.shots[0], mode === 'idea' ? params.plots : catalog.limits.plots[0])}
-            max={catalog.limits.shots[1]}
+          <Slider label={t('镜头数')} value={shots} min={minShots} max={maxShots}
             hint={mode === 'idea'
               ? t('每个镜头 {duration} 秒（实际 {actual} 秒），决定片长。', {
                 duration: params.shot_seconds,
-                actual: (params.shot_seconds === 5 ? 5.04 : params.shot_seconds === 15 ? 15.13 : 10.08).toFixed(2),
+                actual: perShot.toFixed(2),
               })
               : t('导入后如果节拍数超过镜头数，会自动抬高到每个情节至少一镜。')}
             onChange={(value) => set('shots', value)} disabled={busy} />
@@ -241,7 +255,8 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
 
         <div className="estimate">
           <Clapperboard size={16} />
-          <span>{t('预计片长约')} <b>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</b></span>
+          <span>{t('预计片长约')} <b>{formatDuration(seconds)}</b></span>
+          {trial && <span>{t('本次试跑约')} <b>{formatDuration(trial * perShot)}</b></span>}
           {tooLong && <em>{t('超过 10 分钟的片子建议先切成几段分别生成')}</em>}
         </div>
 
@@ -277,9 +292,9 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
           </label>
           <label className="field">
             <span>{t('只做前 N 个镜头（试跑）')}</span>
-            <input type="number" min={1} max={params.shots} placeholder={t('留空 = 全部')}
-              value={params.shots_limit ?? ''}
-              onChange={(event) => set('shots_limit', event.target.value ? Math.max(1, Math.min(params.shots, Number(event.target.value))) : null)}
+            <input type="number" min={1} max={shots} placeholder={t('留空 = 全部')}
+              value={trial ?? ''}
+              onChange={(event) => set('shots_limit', event.target.value ? Math.max(1, Math.min(shots, Number(event.target.value))) : null)}
               disabled={busy} />
             <small>{t('先花很少的钱确认世界和画面方向对不对，之后再补全。')}</small>
           </label>

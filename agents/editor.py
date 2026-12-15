@@ -23,6 +23,7 @@ from agents.script_writer.plot_models import PlotChain
 from agents.script_writer.screenplay_models import Screenplay, validate_scenes
 from agents.storyboard.models import validate as validate_storyboard
 from agents.world_coder import contract, session
+from core.workflow import shot_target
 from core.config import CODER_BACKENDS, Settings
 from core.job import Job, JobBusyError
 from core.jsonutil import read_json, write_json, write_text
@@ -56,7 +57,7 @@ def _update_params(job: Job, plots: int | None = None, shots: int | None = None)
         params["plots"] = max(1, int(plots))
     count = max(1, int(params.get("plots") or 1))
     target = int(shots if shots is not None else (params.get("shots") or max(16, count)))
-    params["shots"] = max(count, min(target, count * 4))
+    params["shots"] = shot_target(count, target)
     job.update_params(params)
 
 

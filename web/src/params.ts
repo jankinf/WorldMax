@@ -2,21 +2,8 @@ import type {Catalog, Genre, Params, Style} from './types';
 
 const STORAGE = 'worldmax-new-project';
 
-export const DEFAULT_PARAMS: Params = {
-  plots: 8,
-  shots: 16,
-  shots_limit: null,
-  shot_seconds: 10,
-  genre: 'modern_urban',
-  style: 'cinematic_realism',
-  keywords: [],
-  protagonist: '',
-  extra: '',
-  video_backend: 'api',
-};
-
-export function loadDraft(videoBackend: Params['video_backend']): Params {
-  const defaults = {...DEFAULT_PARAMS, video_backend: videoBackend};
+export function loadDraft(videoBackend: Params['video_backend'], catalog: Catalog): Params {
+  const defaults = {...catalog.workflow.defaults, video_backend: videoBackend};
   try {
     const raw = window.localStorage.getItem(STORAGE);
     if (raw) return {...defaults, ...JSON.parse(raw), video_backend: videoBackend};
@@ -34,9 +21,9 @@ export function saveDraft(params: Params) {
   }
 }
 
-export function estimatedSeconds(params: Params): number {
-  const per = params.shot_seconds === 5 ? 5.0417 : params.shot_seconds === 15 ? 15.125 : 10.0833;
-  return Math.round(params.shots * per);
+export function formatDuration(seconds: number): string {
+  const rounded = Math.round(seconds);
+  return Math.floor(rounded / 60) + ':' + String(rounded % 60).padStart(2, '0');
 }
 
 export function genreLabel(catalog: Catalog | undefined, key: string): string {

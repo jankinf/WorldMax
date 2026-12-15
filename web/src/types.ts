@@ -12,6 +12,7 @@ export type Catalog = {
   genres: Genre[];
   styles: Style[];
   stages: Stage[];
+  workflow: {defaults: Params; shotsPerPlot: number; durations: Record<number, number>};
   limits: {plots: [number, number]; shots: [number, number]; shotSeconds: number; idea: number};
   plotStages: Record<string, string>;
   atmospheres: Record<string, string>;
