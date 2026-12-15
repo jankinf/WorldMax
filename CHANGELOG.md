@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verified one local MiniMax-H3 Ref2VA window with the GPU extra and shared uv lock on two 80 GB A800 cards. The decoded clip contains 121 frames and stereo audio.
+
 - Install the local project with uv and run `uv run worldmax` or `./worldmax`. The Python code lives under `src/worldmax/`, with separate application, agent, backend and core packages.
 - Added [English](docs/en/README.md) and [Chinese](docs/zh-CN/README.md) guides and per-operation diagnostics. The workspace reads a bounded tail of the job log after a CLI run.
 - Preserve input fingerprints during manual gateway task recovery. Align short-story prompts and character dimensions with validation.
