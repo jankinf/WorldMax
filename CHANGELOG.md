@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Install the local project with uv and run `uv run worldmax` or `./worldmax`. The Python code lives under `src/worldmax/`, with separate application, agent, backend and core packages.
+- Added [English](docs/en/README.md) and [Chinese](docs/zh-CN/README.md) guides and per-operation diagnostics. The workspace reads a bounded tail of the job log after a CLI run.
+- Preserve input fingerprints during manual gateway task recovery. Align short-story prompts and character dimensions with validation.
+
 - Preserve edited imports and rebuild the exact stages and shots shown in the preview, including dependent cuts. The previous film stays available during regeneration.
 - Resume short imported scripts and incomplete keyframe pairs. Check input fingerprints before reusing new cached media or gateway tasks.
 - Fixed missing dialogue, repeated rebuild dialogs, keyword entry, upload previews, shot numbering and trial length estimates. External runs now show where to stop them.
