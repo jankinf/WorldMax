@@ -37,7 +37,7 @@ import agents.storyboard as storyboard
 import agents.video_producer as video_producer
 import agents.world_coder as world_coder
 from agents.reference_assets import asset_edit
-from core.config import CHROMIUM, CODER_BACKENDS, ROOT, Settings, shot_timing
+from core.config import CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings, shot_timing
 from core.job import STAGES, Job
 from core.jsonutil import read_json
 
@@ -78,8 +78,8 @@ def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
             detail = next(iter(str(exc).splitlines()), type(exc).__name__)
             problems.append(f"Playwright Chromium could not start ({detail}). "
                             "Install it with python -m playwright install chromium")
-    if not session.available(settings.coder_backend):
-        problems.append(f"Missing coding CLI: {settings.coder_backend}. Check PATH and WORLDMAX_CODER_BACKEND.")
+    if problem := session.readiness_problem(settings):
+        problems.append(problem)
     if mode == "full" and settings.video_backend == "local":
         if not settings.model_root.is_dir():
             problems.append(f"video_backend is local but the MiniMax-H3 checkpoint is missing: "
@@ -358,6 +358,8 @@ def main(argv=None) -> None:
     parser.add_argument("--extra", help="extra requirements for the script writer")
     parser.add_argument("--coder-backend", choices=CODER_BACKENDS,
                         help="override WORLDMAX_CODER_BACKEND for this invocation")
+    parser.add_argument("--coder-auth", choices=CODER_AUTH_MODES,
+                        help="use gateway API credentials or the coding CLI's local account for this invocation")
     parser.add_argument("--video-backend", choices=("api", "local"),
                         help="video rendering backend. API is the default. Local requires a GPU and checkpoint.")
     parser.add_argument("--revise-world", type=Path, metavar="FILE",
@@ -392,15 +394,22 @@ def main(argv=None) -> None:
         settings = Settings.load()
         if args.coder_backend:
             settings.coder_backend = args.coder_backend
+        if args.coder_auth:
+            settings.coder_auth = args.coder_auth
         if args.dry_run or args.create_only:
             if args.create_only and not args.dry_run and job is not None:
                 parser.error("--create-only needs an idea, not --job")
             settings, resolved = _resolve_run(settings, job.params if job else None, given)
-            problems = preflight(settings)
+            mode = "world" if args.revise_world else "image" if args.regenerate_asset else "full"
+            problems = preflight(settings, mode=mode)
             if args.dry_run:
                 print(json.dumps({"params": resolved,
                                   "video_backend": settings.video_backend,
                                   "coder_backend": settings.coder_backend,
+                                  "coder_auth": settings.coder_auth,
+                                  "notes": ["Copilot checks access at runtime. Run 'copilot login' first."]
+                                  if mode != "image" and settings.coder_backend == "copilot"
+                                  and settings.coder_auth == "subscription" else [],
                                   "problems": problems}, ensure_ascii=False, indent=2))
                 return
             if problems:

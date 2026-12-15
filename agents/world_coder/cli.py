@@ -16,7 +16,6 @@ class SessionError(RuntimeError):
 
 def _codex(settings: Settings, env: dict, home: Path, prompt: str, images: list[Path],
            editing: bool) -> tuple[list[str], str]:
-    url, key = settings.coder_endpoint
     if editing:
         prompt += (
             "\n\nManaged rendering is enabled. The host pipeline runs Chromium and validates "
@@ -25,23 +24,29 @@ def _codex(settings: Settings, env: dict, home: Path, prompt: str, images: list[
             "and beats. Record browser checks as deferred to the pipeline. Fix issues reported "
             "in REPAIR.md when supplied."
         )
-    env.update(CODEX_HOME=str(home), WORLDMAX_CODEX_KEY=key)
-    # A temporary profile keeps this run independent of the user's login, MCP
-    # servers and provider defaults. The key itself never enters the TOML file.
-    (home / "config.toml").write_text(
-        'model_provider = "worldmax"\n'
-        'approval_policy = "never"\n'
-        '[model_providers.worldmax]\n'
-        'name = "WorldMax"\n'
-        f'base_url = {json.dumps(url)}\n'
-        'wire_api = "responses"\n'
-        'env_key = "WORLDMAX_CODEX_KEY"\n'
-        '[shell_environment_policy]\n'
-        'inherit = "all"\n'
-        'exclude = ["WORLDMAX_CODEX_KEY"]\n', encoding="utf-8")
     command = ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "--color", "never",
-               "--model", settings.coder_model, "--sandbox", "workspace-write" if editing else "read-only",
+               "--sandbox", "workspace-write" if editing else "read-only",
                "--output-last-message", str(home / "answer.txt")]
+    if settings.coder_auth == "subscription":
+        # Use stored ChatGPT auth without adopting a custom API provider or MCP servers.
+        command.append("--ignore-user-config")
+    else:
+        url, key = settings.coder_endpoint
+        command.extend(["--model", settings.coder_model])
+        env.update(CODEX_HOME=str(home), WORLDMAX_CODEX_KEY=key)
+        # A temporary profile keeps this run independent of the user's login, MCP
+        # servers and provider defaults. The key itself never enters the TOML file.
+        (home / "config.toml").write_text(
+            'model_provider = "worldmax"\n'
+            'approval_policy = "never"\n'
+            '[model_providers.worldmax]\n'
+            'name = "WorldMax"\n'
+            f'base_url = {json.dumps(url)}\n'
+            'wire_api = "responses"\n'
+            'env_key = "WORLDMAX_CODEX_KEY"\n'
+            '[shell_environment_policy]\n'
+            'inherit = "all"\n'
+            'exclude = ["WORLDMAX_CODEX_KEY"]\n', encoding="utf-8")
     for path in images:
         command.extend(["--image", str(path.resolve())])
     return [*command, "-"], prompt
@@ -49,18 +54,22 @@ def _codex(settings: Settings, env: dict, home: Path, prompt: str, images: list[
 
 def _claude(settings: Settings, env: dict, home: Path, prompt: str, images: list[Path],
             editing: bool) -> tuple[list[str], str]:
-    url, key = settings.coder_endpoint
-    # Claude Code appends /v1/messages to its base URL.
-    env.update(ANTHROPIC_BASE_URL=url.removesuffix("/v1"), ANTHROPIC_API_KEY=key,
-               CLAUDE_CONFIG_DIR=str(home), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+    env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+    command = ["claude", "--print", "--no-session-persistence", "--strict-mcp-config",
+               "--setting-sources", "", "--permission-mode", "dontAsk"]
+    if settings.coder_auth == "api":
+        url, key = settings.coder_endpoint
+        # Claude Code appends /v1/messages. Bare mode disables native login.
+        env.update(ANTHROPIC_BASE_URL=url.removesuffix("/v1"), ANTHROPIC_API_KEY=key,
+                   CLAUDE_CONFIG_DIR=str(home))
+        command.extend(["--bare", "--model", settings.coder_model])
     tools = ["Read", "Glob", "Grep"] if not images or editing else []
     allowed = tools.copy()
     if editing:
         tools.extend(["Edit", "Write", "Bash"])
         allowed.extend(["Edit", "Write", "Bash(python render.py *)", "Bash(python tools/probe.py *)"])
-    command = ["claude", "--print", "--bare", "--no-session-persistence", "--strict-mcp-config",
-               "--setting-sources", "", "--model", settings.coder_model, "--permission-mode", "dontAsk",
-               "--tools", ",".join(tools), "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+    command.extend(["--tools", ",".join(tools), "--input-format", "stream-json",
+                    "--output-format", "stream-json", "--verbose"])
     if allowed:
         command.extend(["--allowedTools", *allowed])
     content = [{"type": "text", "text": prompt}]

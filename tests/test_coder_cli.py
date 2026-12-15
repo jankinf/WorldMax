@@ -1,8 +1,10 @@
 """Check the CLI adapters without installing agents or contacting a gateway."""
 import base64
+import io
 import json
 import os
 import subprocess
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -10,6 +12,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from agents import pipeline
 from agents.world_coder import session
 from core.config import ConfigError, Settings
 
@@ -32,6 +35,20 @@ class CoderTests(TestCase):
             self.assertEqual(session.verdict(text), "ok")
         for log in (self.work / "logs").glob("*.log"):
             self.assertNotIn("coder-secret", log.read_text())
+
+    def test_cli_override_is_temporary_and_dry_run_reports_auth(self):
+        with patch.dict(os.environ, {}, clear=True):
+            (self.work / ".env").write_text("WORLDMAX_CODER_AUTH=api\n")
+            with patch.object(Settings, "load", return_value=Settings.load(self.work)), \
+                    patch.object(pipeline, "preflight", return_value=[]) as check, \
+                    redirect_stdout(io.StringIO()) as out:
+                pipeline.main(["offline", "--coder-backend", "copilot", "--coder-auth", "subscription", "--dry-run"])
+            self.assertEqual(check.call_args.args[0].coder_auth, "subscription")
+            data = json.loads(out.getvalue())
+            self.assertEqual(data["coder_auth"], "subscription")
+            self.assertIn("copilot login", data["notes"][0])
+            self.assertNotIn("coder_auth", data["params"])
+            self.assertEqual(Settings.load(self.work).coder_auth, "api")
 
     def test_codex_roles_and_credentials(self):
         roles = []
@@ -80,6 +97,73 @@ class CoderTests(TestCase):
 
         self.exercise(launch)
         self.assertEqual(roles, ["Read,Glob,Grep,Edit,Write,Bash", "Read,Glob,Grep", ""])
+
+    def test_native_login_for_all_roles_ignores_gateway_and_ambient_keys(self):
+        self.settings.coder_auth = "subscription"
+        profiles = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR", "copilot": "COPILOT_HOME"}
+        ambient = dict.fromkeys(("GH_TOKEN", "GITHUB_TOKEN", "COPILOT_GITHUB_TOKEN", "OPENAI_API_KEY",
+                                 "CODEX_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+                                 "COPILOT_PROVIDER_BASE_URL", "ANTHROPIC_BASE_URL"), "ambient-secret")
+        ambient.update({key: str(self.work / key) for key in profiles.values()})
+        calls = []
+
+        def launch(argv, **opts):
+            env = opts["env"]
+            self.assertNotIn("secret", str(env))
+            self.assertNotIn("test-model", argv)
+            self.assertNotIn("coding.invalid", str(env))
+            self.assertEqual(env[profiles[argv[0]]], ambient[profiles[argv[0]]])
+            self.assertEqual(set(profiles.values()) & set(env), {profiles[argv[0]]})
+            if argv[:3] == ["codex", "login", "status"]:
+                return subprocess.CompletedProcess(argv, 0, "", "Logged in using ChatGPT\n")
+            if argv[-3:] == ["auth", "status", "--json"]:
+                result = '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}'
+                return subprocess.CompletedProcess(argv, 0, result, "")
+            calls.append(argv[0])
+            output = "verdict: OK"
+            if argv[0] == "codex":
+                self.assertIn("--ignore-user-config", argv)
+                self.assertNotIn("--model", argv)
+                Path(argv[argv.index("--output-last-message") + 1]).write_text(output)
+            elif argv[0] == "claude":
+                self.assertNotIn("--bare", argv)
+                self.assertNotIn("--model", argv)
+                output = json.dumps({"type": "result", "result": output})
+            else:
+                self.assertEqual(argv[argv.index("--model") + 1], "auto")
+                self.assertFalse(any(key.startswith("COPILOT_PROVIDER_") for key in env))
+            return subprocess.CompletedProcess(argv, 0, output, "")
+
+        with patch.dict(os.environ, ambient, clear=True):
+            for backend in profiles:
+                self.settings.coder_backend = backend
+                self.exercise(launch)
+        self.assertEqual(calls, [backend for backend in profiles for _ in range(3)])
+
+    def test_unconfirmed_login_stops_before_generation_and_keeps_status_private(self):
+        self.settings.coder_auth = "subscription"
+        for backend, status, hint in (
+            ("codex", "Logged in using an API key private", "codex login"),
+            ("claude", '{"loggedIn":true,"authMethod":"api_key","email":"private"}', "claude auth login"),
+            ("claude", "private", "claude auth login"),
+        ):
+            self.settings.coder_backend = backend
+            proc = subprocess.CompletedProcess(["status"], 0, status, "")
+            with patch.object(session, "available", return_value=True), patch("subprocess.run", return_value=proc) as run:
+                with self.assertRaisesRegex(session.SessionError, hint) as caught:
+                    session.run(self.work, "repair", self.settings)
+                self.assertNotIn("private", str(caught.exception))
+                run.assert_called_once()
+        self.assertFalse((self.work / "logs").exists())
+
+    def test_copilot_login_failure_never_retries_with_the_api(self):
+        self.settings.coder_auth = "subscription"
+        self.settings.coder_backend = "copilot"
+        with patch.object(session, "available", return_value=True), patch("subprocess.run") as run:
+            run.return_value = subprocess.CompletedProcess(["copilot"], 1, "", "private")
+            with self.assertRaisesRegex(session.SessionError, "copilot login"):
+                session.run(self.work, "repair", self.settings)
+            run.assert_called_once()
 
     def test_claude_rejects_incomplete_or_error_events(self):
         self.settings.coder_backend = "claude"

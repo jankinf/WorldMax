@@ -82,6 +82,8 @@ def shot_timing(seconds: int | None = None) -> Timing:
 
 DEFAULT_CODER_BACKEND = "codex"
 CODER_BACKENDS = (DEFAULT_CODER_BACKEND, "copilot", "claude")
+DEFAULT_CODER_AUTH = "api"
+CODER_AUTH_MODES = (DEFAULT_CODER_AUTH, "subscription")
 
 
 class ConfigError(RuntimeError):
@@ -97,6 +99,7 @@ class Settings:
     video_model: str = ""
     coder_model: str = ""
     coder_backend: str = DEFAULT_CODER_BACKEND
+    coder_auth: str = DEFAULT_CODER_AUTH
     api_key: str = field(default="", repr=False)
 
     # The gateway is the default; local video inference is opt-in.
@@ -159,14 +162,18 @@ class Settings:
                               f"got {settings.video_reference!r}")
         if settings.coder_backend not in CODER_BACKENDS:
             raise ConfigError("WORLDMAX_CODER_BACKEND must be one of " + ", ".join(CODER_BACKENDS))
+        if settings.coder_auth not in CODER_AUTH_MODES:
+            raise ConfigError("WORLDMAX_CODER_AUTH must be one of " + ", ".join(CODER_AUTH_MODES))
         if settings.video_backend not in ("local", "api"):
             raise ConfigError(f"video_backend must be 'local' or 'api', got {settings.video_backend!r}")
         return settings
 
     def gateway_problems(self, mode: str = "full") -> list[str]:
         """Require only the services the requested operation will use."""
+        if mode == "world" and self.coder_auth == "subscription":
+            return []
         fields = ["base_url", "api_key"]
-        if mode != "image":
+        if mode != "image" and self.coder_auth == "api":
             fields.append("coder_model")
             if self.coder_base_url and self.coder_base_url.rstrip("/") != self.base_url.rstrip("/"):
                 fields.append("coder_api_key")
@@ -184,7 +191,14 @@ class Settings:
         return problems
 
     @property
+    def coder_label(self) -> str:
+        model = "local CLI login" if self.coder_auth == "subscription" else self.coder_model
+        return f"{self.coder_backend} ({model})"
+
+    @property
     def coder_endpoint(self) -> tuple[str, str]:
+        if self.coder_auth != "api":
+            raise ConfigError("Coding gateway disabled for local CLI login.")
         url = (self.coder_base_url or self.base_url).rstrip("/")
         if url != self.base_url.rstrip("/") and not self.coder_api_key:
             raise ConfigError("Set WORLDMAX_CODER_API_KEY for the separate coding gateway.")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -23,9 +24,44 @@ def available(backend: str = DEFAULT_CODER_BACKEND) -> bool:
     return backend in CODER_BACKENDS and shutil.which(backend) is not None
 
 
+def readiness_problem(settings: Settings) -> str | None:
+    """Check local login without reading credential files or making a model request."""
+    backend = settings.coder_backend
+    if not available(backend):
+        return f"Missing coding CLI: {backend}. Check PATH and WORLDMAX_CODER_BACKEND."
+    # Copilot CLI has no non-interactive login status command.
+    if settings.coder_auth == "api" or backend == "copilot":
+        return None
+    if backend == "codex":
+        command = ["codex", "login", "status"]
+        hint = "Run 'codex login' and sign in with ChatGPT."
+    else:
+        command = ["claude", "--setting-sources", "", "auth", "status", "--json"]
+        hint = "Run 'claude auth login' and sign in with your Claude account."
+    try:
+        # Status output can include account identifiers or parts of an API key.
+        proc = subprocess.run(command, env=environment(settings), stdin=subprocess.DEVNULL,
+                              text=True, errors="replace", capture_output=True, timeout=15)
+        if proc.returncode == 0:
+            if backend == "codex":
+                if "logged in using chatgpt" in (proc.stdout + proc.stderr).lower():
+                    return None
+            else:
+                status = json.loads(proc.stdout)
+                if (isinstance(status, dict) and status.get("loggedIn") is True
+                        and status.get("authMethod") == "claude.ai"
+                        and status.get("apiProvider", "firstParty") == "firstParty"):
+                    return None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        pass
+    return f"Cannot confirm {backend} account login. {hint} No coding API fallback."
+
+
 def _prepare(work: Path, settings: Settings) -> None:
-    if not available(settings.coder_backend):
-        raise SessionError(f"Missing coding CLI: {settings.coder_backend}. Check PATH and WORLDMAX_CODER_BACKEND.")
+    # A long job may outlive the login checked at pipeline startup.
+    problem = readiness_problem(settings)
+    if problem:
+        raise SessionError(problem)
     install_agent(work, settings)
 
 
@@ -38,11 +74,22 @@ def environment(settings: Settings) -> dict:
         "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
         "PLAYWRIGHT_BROWSERS_PATH", "WORLDMAX_FFMPEG", "WORLDMAX_FFPROBE",
     }
+    if settings.coder_auth == "subscription":
+        # Preserve the selected CLI's profile and access to the OS credential store.
+        allowed.update({"DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"})
+        allowed.update({
+            "codex": {"CODEX_HOME"},
+            "claude": {"CLAUDE_CONFIG_DIR"},
+            "copilot": {"COPILOT_HOME", "COPILOT_GH_HOST", "GH_HOST"},
+        }[settings.coder_backend])
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     if CHROMIUM:
         env["WORLDMAX_CHROMIUM"] = CHROMIUM
     env.update(WORLDMAX_FFMPEG=FFMPEG, WORLDMAX_FFPROBE=FFPROBE)
     if settings.coder_backend != "copilot":
+        return env
+    if settings.coder_auth == "subscription":
+        env["COPILOT_DISABLE_LOGIN_SHELL_ENV"] = "1"
         return env
     url, key = settings.coder_endpoint
     env.update({
@@ -54,6 +101,20 @@ def environment(settings: Settings) -> dict:
         "COPILOT_PROVIDER_WIRE_MODEL": settings.coder_model,
     })
     return env
+
+
+def _copilot_failure(settings: Settings, code: int, detail: str) -> SessionError:
+    if settings.coder_auth == "subscription":
+        return SessionError(f"Copilot exited {code}. Check 'copilot login' and your Copilot access. "
+                            "No coding API fallback.")
+    return SessionError(f"Copilot exited {code}: {detail}")
+
+
+def _copilot_model(settings: Settings, effort: str) -> list[str]:
+    if settings.coder_auth == "subscription":
+        # Override saved BYOK model selections and let Copilot choose the effort.
+        return ["--model", "auto"]
+    return ["--model", settings.coder_model, "--reasoning-effort", effort]
 
 
 def install_agent(work: Path, settings: Settings) -> Path:
@@ -91,9 +152,8 @@ def run(work: Path, prompt: str, settings: Settings, *, log_name: str = "coder.l
                       attachments or [], log_name, editing=True)
     command = [
         "copilot", "-C", str(work),
-        "--model", settings.coder_model,
+        *_copilot_model(settings, "xhigh"),
         "--agent", AGENT_NAME,
-        "--reasoning-effort", "xhigh",
         "--allow-all-tools", "--no-ask-user", "--autopilot",
     ]
     for path in attachments or []:
@@ -115,7 +175,7 @@ def run(work: Path, prompt: str, settings: Settings, *, log_name: str = "coder.l
     transcript = log.read_text(encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         tail = "\n".join(transcript.splitlines()[-25:])
-        raise SessionError(f"the coding session in {work} exited {proc.returncode}:\n{tail}")
+        raise _copilot_failure(settings, proc.returncode, tail)
     return transcript
 
 
@@ -185,9 +245,8 @@ def review(work: Path, images: list[Path], brief: str, settings: Settings, *,
                           attachments, log_name, editing=False)
         command = [
             "copilot", "-C", str(work),
-            "--model", settings.coder_model,
+            *_copilot_model(settings, "high"),
             "--agent", REVIEWER_NAME,
-            "--reasoning-effort", "high",
             "--no-ask-user", "--silent",
         ]
         for path in attachments:
@@ -203,8 +262,7 @@ def review(work: Path, images: list[Path], brief: str, settings: Settings, *,
         log.write_text(f"$ review {len(images)} image(s)\n\n{text}\n\n"
                        f"stderr:\n{proc.stderr or ''}", encoding="utf-8")
         if proc.returncode != 0:
-            raise SessionError(f"the review session in {work} exited {proc.returncode}: "
-                               f"{(proc.stderr or text)[-400:]}")
+            raise _copilot_failure(settings, proc.returncode, (proc.stderr or text)[-400:])
         return text
     finally:
         for leftover in scratch.glob("*"):
@@ -239,9 +297,8 @@ def review_code(work: Path, brief: str, settings: Settings, *,
                       [], log_name, editing=False)
     command = [
         "copilot", "-C", str(work),
-        "--model", settings.coder_model,
+        *_copilot_model(settings, "high"),
         "--agent", CODE_REVIEWER_NAME,
-        "--reasoning-effort", "high",
         "--allow-all-tools", "--no-ask-user", "--silent",
     ]
     command += ["--prompt", CODE_REVIEW_PROMPT + brief]
@@ -256,8 +313,7 @@ def review_code(work: Path, brief: str, settings: Settings, *,
     text = (proc.stdout or "").strip()
     log.write_text(f"$ code review\n\n{text}\n\nstderr:\n{proc.stderr or ''}", encoding="utf-8")
     if proc.returncode != 0:
-        raise SessionError(f"the code review session in {work} exited {proc.returncode}: "
-                           f"{(proc.stderr or text)[-400:]}")
+        raise _copilot_failure(settings, proc.returncode, (proc.stderr or text)[-400:])
     return text
 
 
@@ -284,5 +340,5 @@ def defects(verdict: str) -> str:
 
 
 __all__ = ["AGENT_FILE", "AGENT_NAME", "CODE_REVIEWER_NAME", "REVIEWER_NAME", "SessionError",
-           "available", "defects", "environment", "install_agent", "review", "review_code",
+           "available", "defects", "environment", "install_agent", "readiness_problem", "review", "review_code",
            "run", "verdict"]

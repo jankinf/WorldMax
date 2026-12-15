@@ -179,7 +179,7 @@ def install_stubs() -> None:
     world_coder.code_shots = stub_code_shots
     reference_assets.run = stub_references
     video_producer.run = stub_video
-    pipeline.preflight = lambda settings: []
+    pipeline.preflight = lambda settings, mode="full": []
 
 
 # ----------------------------------------------------------------------------- tests

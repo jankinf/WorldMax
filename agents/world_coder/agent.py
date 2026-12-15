@@ -311,7 +311,7 @@ def build_world(job, chain, settings: Settings, shot_list=None,
             write_text(world / "REPAIR.md", repair_brief(problems, attempt))
             report(f"[world] repair round {attempt}: {len(problems)} problems")
         else:
-            report(f"[world] building {len(entries)} modules with {settings.coder_model}")
+            report(f"[world] building {len(entries)} modules with {settings.coder_label}")
         session.run(world, _prompt("build the world", repair=attempt > 0), settings,
                     log_name=f"world_{attempt}.log")
         contract.write_generated(world / "case", entries, [], settings.shot_seconds)  # never trust an edited copy
@@ -396,7 +396,7 @@ def revise_world(job, chain, instruction: str, settings: Settings,
                 write_text(world / "REPAIR.md", repair_brief(problems, attempt))
                 report(f"[world] revision repair round {attempt}: {len(problems)} problems")
             else:
-                report(f"[world] revising the world with {settings.coder_model}")
+                report(f"[world] revising the world with {settings.coder_label}")
             session.run(world, prompt if not attempt else
                         "Read AGENTS.md, TASK.md, REVISE.md and REPAIR.md. Fix every problem "
                         "REPAIR.md lists, re-render, verify with tools/probe.py, and deliver.",
