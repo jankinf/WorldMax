@@ -28,7 +28,7 @@ DETAIL = {
     "screenplay": {"title": "世界", "scenes": [{"plotId": 1, "sceneHeading": "场景", "dialogues": [],
                                              "actionBlock": "动作", "synopsis": "梗概"}]},
     "shots": [{"idx": i, "plotId": 1, "location": "Studio", "shotSize": "wide", "cameraMove": "static",
-               "cast": [], "props": [], "dialogue": [], "ffDesc": "参考帧", "files": {}} for i in range(2)],
+               "ffDesc": "参考帧", "files": {}} for i in range(2)],
     "assets": {"locations": [], "props": [], "characters": [
         {"name": "编辑", "front": "front.png", "closeup": "close.png", "description": "角色"}]},
 }

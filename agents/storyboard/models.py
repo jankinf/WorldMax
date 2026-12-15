@@ -177,6 +177,7 @@ def validate(payload: dict, chain, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> 
 
         prop_states = {name: plot.get("propStates", {}).get(name, "") for name in props}
         shot.update({
+            "cast": cast, "props": props, "dialogue": dialogue,
             "startTime": round(index * timing.duration, 6), "shotFrames": timing.frames,
             "timeOfDay": plot.get("timeOfDay", ""),
             "atmosphere": plot["atmosphere"],

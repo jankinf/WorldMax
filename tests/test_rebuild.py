@@ -32,6 +32,15 @@ class RebuildTests(TestCase):
         self.assertEqual(read_json(job.plot_chain_path), saved)
         self.assertEqual(job.meta["scriptMode"], "edited")
 
+    def test_optional_shot_fields_are_persisted(self):
+        board = read_json(self.job.shots_path)
+        for field in ("cast", "props", "dialogue"):
+            del board["shots"][0][field]
+        editor.save_storyboard(self.job, board)
+        shot = read_json(self.job.shots_path)["shots"][0]
+        for field in ("cast", "props", "dialogue"):
+            self.assertEqual(shot[field], [])
+
     def test_world_rebuild_respects_storyboard_validity(self):
         job = self.job
         self.assertNotIn("storyboard", [s["stage"] for s in rebuild.plan(job, from_stage="world")["stages"]])

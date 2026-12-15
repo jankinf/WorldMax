@@ -88,6 +88,10 @@ export default function App() {
     }
     const payload = (await response.json()) as JobDetail;
     if (request !== latestDetail.current) return;
+    // Older validated storyboards can omit empty arrays.
+    payload.shots = payload.shots?.map(shot => ({
+      ...shot, cast: shot.cast ?? [], props: shot.props ?? [], dialogue: shot.dialogue ?? [],
+    })) ?? null;
     setDetail(payload);
     setLogLines(payload.log || []);
   }, []);
