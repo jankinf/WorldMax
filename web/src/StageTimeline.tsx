@@ -11,7 +11,9 @@ type Props = {
 
 export function StageTimeline({catalog, job, lastStage, lastDetail, onPick}: Props) {
   const done = job?.stages || {};
-  let activeIndex = catalog.stages.findIndex(({key}) => !done[key]?.finished || done[key]?.error);
+  const activeStage = job?.status?.state === 'running' ? job.status.stage : undefined;
+  let activeIndex = catalog.stages.findIndex(({key}) => key === activeStage && !done[key]?.finished);
+  if (activeIndex < 0) activeIndex = catalog.stages.findIndex(({key}) => !done[key]?.finished || done[key]?.error);
   if (activeIndex < 0) activeIndex = catalog.stages.length;
 
   return (
@@ -19,7 +21,7 @@ export function StageTimeline({catalog, job, lastStage, lastDetail, onPick}: Pro
       {catalog.stages.map((meta, index) => {
         const {key} = meta;
         const entry = done[key];
-        const status = entry?.finished ? 'done' : entry?.error ? 'failed'
+        const status = entry?.error ? 'failed' : entry?.finished ? 'done'
           : job?.running && index === activeIndex ? 'running' : index < activeIndex ? 'pending' : 'waiting';
         const isCurrent = lastStage === key;
         return (
@@ -32,7 +34,8 @@ export function StageTimeline({catalog, job, lastStage, lastDetail, onPick}: Pro
               </span>
               <span className="step-label">{meta.label}</span>
               {status === 'running' && <span className="step-detail">{
-                (lastDetail || done[key]?.progress?.detail) || '运行中'}</span>}
+                entry?.progress?.total ? `${entry.progress.done}/${entry.progress.total}` :
+                (isCurrent && lastDetail) || entry?.progress?.detail || '运行中'}</span>}
               {status === 'done' && <span className="step-detail">{summarize(key, done[key])}</span>}
               {status === 'failed' && <span className="step-detail">失败 · 可续跑</span>}
             </button>

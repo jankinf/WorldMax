@@ -67,3 +67,28 @@ class RecoveryTests(TestCase):
                     worker.render(self.job, {"idx": 0})
                 self.assertEqual(clip.read_bytes(), content)
             generate.assert_not_called()
+
+    def test_expanding_a_trial_resets_only_range_dependent_stages(self):
+        job = self.job
+        job.update_params({"shots_limit": 1})
+        downstream = ("shots", "references", "video", "final")
+        for stage in ("world", "assets", *downstream):
+            job.mark(stage)
+        job.update_params({"shots_limit": None})
+        self.assertTrue(job.done("world") and job.done("assets"))
+        self.assertTrue((self.first / "video.mp4").exists())
+        self.assertFalse(any(job.done(stage) for stage in downstream))
+        for stage in downstream:
+            job.stage_begin(stage)
+            job.progress(stage, 1, 3)
+            self.assertFalse(job.done(stage))
+            self.assertEqual(job.status["stage"], stage)
+            job.stage_failed(stage, "interrupted")
+            self.assertFalse(job.done(stage))
+            job.stage_begin(stage)
+            self.assertNotIn("progress", job.meta["stages"][stage])
+            job.progress(stage, 2, 3)
+            job.mark(stage, done=3, total=3)
+        self.assertTrue(all(job.done(stage) for stage in downstream))
+        job.progress("video", 1, 3)
+        self.assertFalse(job.done("video"))

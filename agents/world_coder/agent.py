@@ -633,7 +633,7 @@ def code_shots(job, chain, shot_list, settings: Settings, *, limit: int | None =
         apply_patch(job, manifest, report, settings)
         manifests.append(manifest)
     job.progress(SHOT_STAGE, count, count)
-    job.mark(SHOT_STAGE, coded=len(manifests), total=len(shots))
+    job.mark(SHOT_STAGE, coded=len(manifests), total=count)
     return manifests
 
 

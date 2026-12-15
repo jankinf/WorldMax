@@ -88,6 +88,11 @@ class Job:
 
     def update_params(self, params: dict) -> None:
         meta = self.meta
+        if meta.get("params", {}).get("shots_limit") != params.get("shots_limit"):
+            # A previous trial's completion only covered its own range. Retain
+            # the files and upstream ledger, then let each consumer reuse them.
+            for stage in STAGES[STAGES.index("shots"):]:
+                meta.get("stages", {}).pop(stage, None)
         meta["params"] = params
         write_json(self.root / "job.json", meta)
 
@@ -236,6 +241,7 @@ class Job:
         entry = meta.setdefault("stages", {}).setdefault(stage, {})
         entry.pop("finished", None)
         entry.pop("error", None)
+        entry.pop("progress", None)
         entry["started"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         meta["status"] = {"state": "running", "stage": stage, "detail": "",
                           "updated": entry["started"]}
@@ -254,6 +260,8 @@ class Job:
         """Per-work-item progress inside a stage, for the web's progress bar."""
         meta = self.meta
         entry = meta.setdefault("stages", {}).setdefault(stage, {})
+        entry.pop("finished", None)
+        entry.pop("error", None)
         entry["progress"] = {"done": done, "total": total, "detail": detail}
         meta["status"] = {"state": "running", "stage": stage,
                           "detail": detail or (f"{done}/{total}" if total else ""),
