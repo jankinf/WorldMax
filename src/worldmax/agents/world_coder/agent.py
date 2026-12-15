@@ -139,10 +139,12 @@ def _code_review(work: Path, task: Path, settings: Settings,
                 work, brief, settings,
                 log_name=log_name if attempt == 0 else log_name.replace(".log", "_retry.log"))
         except (session.SessionError, OSError) as exc:
+            runlog.event("review.skipped", kind="code", error=type(exc).__name__)
             report(f"[code review] skipped: {exc}")
             return []
         if session.verdict(verdict_text) != "unknown":
             break
+    runlog.event("review.result", kind="code", verdict=session.verdict(verdict_text))
     notes = session.defects(verdict_text)
     if notes:
         report("[code review] the source breaks the skill")
@@ -180,10 +182,12 @@ def _visual_review(work: Path, images: list[Path], task: Path, settings: Setting
                 work, images, brief, settings,
                 log_name=log_name if attempt == 0 else log_name.replace(".log", "_retry.log"))
         except (session.SessionError, OSError) as exc:
+            runlog.event("review.skipped", kind="frames", error=type(exc).__name__)
             report(f"[review] skipped: {exc}")
             return []
         if session.verdict(verdict_text) != "unknown":
             break
+    runlog.event("review.result", kind="frames", verdict=session.verdict(verdict_text))
     notes = session.defects(verdict_text)
     if notes:
         report(f"[review] {len(images)} frame(s) reviewed, defects found")
@@ -308,6 +312,7 @@ def build_world(job, chain, settings: Settings, shot_list=None,
                              + "\n  ".join(problems))
         if attempt:
             write_text(world / "REPAIR.md", repair_brief(problems, attempt))
+            runlog.event("coder.repair", attempt=attempt, problems=len(problems))
             report(f"[world] repair round {attempt}: {len(problems)} problems")
         else:
             report(f"[world] building {len(entries)} modules with {settings.coder_label}")
@@ -552,6 +557,7 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
             raise WorldError(f"shot {idx} still fails after {attempt} sessions:\n  " + "\n  ".join(problems))
         if attempt:
             write_text(out / "REPAIR.md", repair_brief(problems, attempt))
+            runlog.event("coder.repair", attempt=attempt, problems=len(problems))
             report(f"[shot {idx:03d}] repair round {attempt}: {len(problems)} problems")
         else:
             report(f"[shot {idx:03d}] staging beat {shot['plotId']} at {shot['location']} "

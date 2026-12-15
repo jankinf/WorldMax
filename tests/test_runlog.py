@@ -63,3 +63,18 @@ def test_parallel_events_and_interrupt(tmp_path):
     events, = records(tmp_path)
     assert events[-1]["event"] == "run.interrupted"
     assert sorted(e["shot"] for e in events if e["event"] == "task.resumed" and e["stage"] == "video") == list(range(20))
+
+
+def test_asset_failures_can_be_located_without_logging_labels(tmp_path):
+    from worldmax.agents.reference_assets.library import AssetError, _parallel
+
+    def fail():
+        raise ValueError("private-image")
+
+    with pytest.raises(AssetError), runlog.recording(tmp_path, "resume"):
+        _parallel([("private-name", fail), ("another", lambda: None)], 2, lambda _: None)
+    events, = records(tmp_path)
+    failure, = [row for row in events if row["event"] == "asset.failed"]
+    assert failure["item"] == 0 and failure["error"] == "ValueError"
+    assert "private-" not in str(events)
+    assert any(f["file"] == "agents/reference_assets/library.py" for f in failure["frames"])

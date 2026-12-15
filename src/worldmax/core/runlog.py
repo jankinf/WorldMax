@@ -23,6 +23,12 @@ def event(name, **fields):
         sink(name, **{**_context.get(), **fields})
 
 
+def _source(filename):
+    path = Path(filename)
+    package = Path(__file__).resolve().parents[1]
+    return path.relative_to(package).as_posix() if path.is_relative_to(package) else path.name
+
+
 @contextmanager
 def span(name, **fields):
     """Capture errors at their source, before a worker aggregates or wraps them."""
@@ -32,7 +38,7 @@ def span(name, **fields):
         event(name + ".start")
         yield
     except BaseException as exc:
-        frames = [{"file": Path(frame.f_code.co_filename).name, "line": line,
+        frames = [{"file": _source(frame.f_code.co_filename), "line": line,
                    "function": frame.f_code.co_name} for frame, line in walk_tb(exc.__traceback__)]
         status = "interrupted" if isinstance(exc, KeyboardInterrupt) else "failed"
         event(name + "." + status, error=type(exc).__name__, frames=frames[-6:],

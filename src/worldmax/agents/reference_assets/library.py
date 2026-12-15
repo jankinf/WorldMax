@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Callable
 
 from worldmax.backends import image
+from worldmax.core.runlog import event, span
 from worldmax.core.config import REFERENCE_SIZE, Settings
 from worldmax.core.jsonutil import read_json, slug, write_json
 from worldmax.core.render import render_stills
@@ -148,8 +149,14 @@ def _parallel(tasks: list[tuple[str, Callable[[], object]]], workers: int, repor
     if not tasks:
         return
     errors = []
+
+    def draw_one(index, task):
+        with span("asset", item=index):
+            return task()
+
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = {pool.submit(copy_context().run, task): label for label, task in tasks}
+        futures = {pool.submit(copy_context().run, draw_one, i, task): label
+                   for i, (label, task) in enumerate(tasks)}
         for future in as_completed(futures):
             label = futures[future]
             try:
@@ -174,6 +181,7 @@ def build(settings: Settings, job, chain, world: dict, report: Callable[[str], N
     def draw(prompt: str, output: Path, references: list[Path], size) -> Callable | None:
         """A drawing task, or ``None`` when the image is already on disk (never redraw)."""
         if output.is_file():
+            event("asset.reused")
             return None
         return lambda: image.generate(settings, prompt, output, references=references, size=size)
 

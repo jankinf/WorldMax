@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from worldmax.core.runlog import event
 from worldmax.core.config import Settings
 from worldmax.core.jsonutil import read_json, write_json
 from worldmax.backends.llm import chat_json
@@ -47,6 +48,7 @@ def run(job, chain, screenplay, *, target_shots: int = 16, settings: Settings | 
         # Reuse the plan, but mark the stage: a crash between writing the file and
         # marking it must not leave the stage looking unfinished forever.
         shots = ShotList.from_dict(read_json(job.shots_path))
+        event("storyboard.reused")
         report(f"[storyboard] kept: {job.shots_path}")
         job.mark(STAGE, shots=shots.count, seconds=round(shots.seconds, 3),
                  target=target_shots, kept=True)

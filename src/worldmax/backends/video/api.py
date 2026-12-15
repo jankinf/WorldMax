@@ -111,6 +111,7 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
                 raise _uncertain(task_file) from exc
             if response.status_code in {400, 401, 403, 404, 405, 413, 415, 422, 429}:
                 task_file.unlink()
+                event("task.rejected", http_status=response.status_code)
                 hint = "Check model permissions and request options."
                 if "first_frame cannot be combined" in response.text:
                     hint = "Choose a video-reference model or set WORLDMAX_VIDEO_REFERENCE=keyframes."

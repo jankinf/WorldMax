@@ -62,11 +62,11 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
     if settings.video_backend == "local":
         from . import local
         return local.render(settings, proxy, reference, prompt, output, seed, keep_steps, runner, timing,
-                      window_prompts=window_prompts, identity=list(identity or []), anchor=anchor)
+                            window_prompts=window_prompts, identity=list(identity or []), anchor=anchor)
     if runner is not None:
         raise ValueError("a loaded runner only makes sense with the local backend")
     return api.render(settings, proxy, reference, prompt, output, timing,
-                identity=list(identity or []), anchor=anchor)
+                      identity=list(identity or []), anchor=anchor)
 
 
 __all__ = ["ClipResult", "RetryableError", "SubmissionError", "TaskFailedError", "generate"]

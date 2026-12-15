@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from worldmax.core.runlog import event
 from worldmax.core.config import ConfigError, Settings
 from worldmax.core.jsonutil import read_json, write_json, write_text
 from worldmax.backends.llm import LLMError, chat_json
@@ -105,6 +106,7 @@ def run(job, *, plot_count: int = 8, keywords: list[str] | None = None,
 
     if job.plot_chain_path.is_file():
         chain = load_chain(job)
+        event("plot_chain.reused")
         report(f"[script] plot chain kept: {job.plot_chain_path}")
     else:
         request = PlotRequest(
@@ -120,6 +122,7 @@ def run(job, *, plot_count: int = 8, keywords: list[str] | None = None,
 
     if job.screenplay_path.is_file():
         screenplay = Screenplay.from_dict(read_json(job.screenplay_path))
+        event("screenplay.reused")
         report(f"[script] screenplay kept: {job.screenplay_path}")
     else:
         screenplay = write_screenplay(settings, chain, report)
