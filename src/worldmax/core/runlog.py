@@ -44,15 +44,14 @@ def span(name, **fields):
         _context.reset(token)
 
 
-def redact(text):
-    settings = _settings.get()
-    if settings is None:
-        return text
-    for key in (settings.api_key, settings.video_api_key, settings.coder_api_key):
-        if key:
-            text = text.replace(key, "[redacted]")
+def redact(text, settings=None):
+    settings = settings or _settings.get()
+    if settings:
+        for key in (settings.api_key, settings.video_api_key, settings.coder_api_key):
+            if key:
+                text = text.replace(key, "[redacted]")
     text = re.sub(r"(?i)Bearer\s+[^\s,]+", "Bearer [redacted]", text)
-    return re.sub(r"https?://[^\s]+", "[url]", text)
+    return re.sub(r"(?i)https?://[^\s]+", "[url]", text)
 
 
 @contextmanager

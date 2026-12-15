@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from . import RESOURCES
 from worldmax.core.config import Settings
+from worldmax.core.runlog import redact
 
 
 class SessionError(RuntimeError):
@@ -121,9 +122,7 @@ def invoke(work: Path, settings: Settings, env: dict, role: str, prompt: str, im
             failed = failed or error
         # Avoid persisting tool transcripts, embedded images, or an echoed key.
         detail = (proc.stderr or text)[-1200:] if failed else text
-        for secret in (settings.api_key, settings.coder_api_key, settings.video_api_key):
-            if secret:
-                detail = detail.replace(secret, "[redacted]")
+        detail = redact(detail.replace(prompt, "[prompt]"), settings)
         log.write_text(f"{backend} {role} (exit {proc.returncode})\n{detail}\n", encoding="utf-8")
         if failed or (not text and not editing):
             raise SessionError(f"{backend} failed to return a result (exit {proc.returncode}). See {log}")

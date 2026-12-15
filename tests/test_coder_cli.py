@@ -36,6 +36,19 @@ class CoderTests(TestCase):
         for log in (self.work / "logs").glob("*.log"):
             self.assertNotIn("coder-secret", log.read_text())
 
+    def test_copilot_session_logs_filter_credentials_and_download_urls(self):
+        self.settings.coder_backend = "copilot"
+        self.settings.video_api_key = "video-secret"
+
+        def launch(argv, **_):
+            output = "verdict: OK\ncoder-secret shared-secret video-secret Bearer ambient-secret"
+            return subprocess.CompletedProcess(argv, 0, output, "https://example.test/?sign=private")
+
+        self.exercise(launch)
+        for log in (self.work / "logs").glob("*.log"):
+            self.assertNotIn("secret", log.read_text())
+            self.assertNotIn("private", log.read_text())
+
     def test_web_login_check_exposes_only_status_and_rejects_unknown_tools(self):
         with patch.object(session, "available", return_value=False):
             self.assertEqual(editor.coder_login_check({"backend": "copilot"}), {"status": "missing"})

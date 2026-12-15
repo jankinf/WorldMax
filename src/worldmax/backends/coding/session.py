@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from worldmax.core.runlog import event
+from worldmax.core.runlog import event, redact
 from . import RESOURCES
 from worldmax.core.config import CHROMIUM, CODER_BACKENDS, DEFAULT_CODER_BACKEND, FFMPEG, FFPROBE, Settings
 
@@ -114,7 +114,7 @@ def _copilot_failure(settings: Settings, code: int, detail: str) -> SessionError
     if settings.coder_auth == "subscription":
         return SessionError(f"Copilot exited {code}. Check 'copilot login' and your Copilot access. "
                             "No coding API fallback.")
-    return SessionError(f"Copilot exited {code}: {detail}")
+    return SessionError(f"Copilot exited {code}: {redact(detail, settings)}")
 
 
 def _copilot_model(settings: Settings, effort: str) -> list[str]:
@@ -169,18 +169,15 @@ def run(work: Path, prompt: str, settings: Settings, *, log_name: str = "coder.l
     command += ["--prompt", prompt]
     log = work / "logs" / log_name
     log.parent.mkdir(parents=True, exist_ok=True)
-    with log.open("w", encoding="utf-8") as stream:
-        stream.write("$ " + " ".join(command[:-1]) + " <prompt>\n\n")
-        stream.flush()
-        try:
-            proc = subprocess.run(command, cwd=work, env=environment(settings),
-                                  stdout=stream, stderr=subprocess.STDOUT,
-                                  timeout=settings.coding_timeout, text=True)
-        except subprocess.TimeoutExpired as exc:
-            raise SessionError(
-                f"the coding session in {work} ran past {settings.coding_timeout}s; "
-                f"see {log}") from exc
-    transcript = log.read_text(encoding="utf-8", errors="replace")
+    try:
+        proc = subprocess.run(command, cwd=work, env=environment(settings),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=settings.coding_timeout, text=True, errors="replace")
+    except subprocess.TimeoutExpired as exc:
+        raise SessionError(f"the coding session ran past {settings.coding_timeout}s") from exc
+    transcript = redact((proc.stdout or "").replace(prompt, "[prompt]") if prompt else
+                        (proc.stdout or ""), settings)
+    log.write_text(f"copilot edit (exit {proc.returncode})\n{transcript}", encoding="utf-8")
     if proc.returncode != 0:
         tail = "\n".join(transcript.splitlines()[-25:])
         raise _copilot_failure(settings, proc.returncode, tail)
@@ -265,8 +262,8 @@ def review(work: Path, images: list[Path], brief: str, settings: Settings, *,
             raise SessionError(f"the review session in {work} ran past "
                                f"{settings.coding_timeout}s") from exc
         text = (proc.stdout or "").strip()
-        log.write_text(f"$ review {len(images)} image(s)\n\n{text}\n\n"
-                       f"stderr:\n{proc.stderr or ''}", encoding="utf-8")
+        detail = f"copilot review {len(images)} image(s)\n{text}\n{proc.stderr or ''}"
+        log.write_text(redact(detail, settings), encoding="utf-8")
         if proc.returncode != 0:
             raise _copilot_failure(settings, proc.returncode, (proc.stderr or text)[-400:])
         return text
@@ -318,7 +315,8 @@ def review_code(work: Path, brief: str, settings: Settings, *,
         raise SessionError(f"the code review session in {work} ran past "
                            f"{settings.coding_timeout}s") from exc
     text = (proc.stdout or "").strip()
-    log.write_text(f"$ code review\n\n{text}\n\nstderr:\n{proc.stderr or ''}", encoding="utf-8")
+    detail = f"copilot code review\n{text}\n{proc.stderr or ''}"
+    log.write_text(redact(detail, settings), encoding="utf-8")
     if proc.returncode != 0:
         raise _copilot_failure(settings, proc.returncode, (proc.stderr or text)[-400:])
     return text

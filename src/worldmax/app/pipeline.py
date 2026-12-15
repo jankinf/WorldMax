@@ -362,6 +362,7 @@ def main(argv=None) -> None:
         "keywords": [k.strip() for k in args.keywords.replace("，", ",").split(",") if k.strip()]
         if args.keywords else None,
     }
+    settings = None
     try:
         job = Job.open(args.job) if args.job else None
         settings = Settings.load()
@@ -392,12 +393,12 @@ def main(argv=None) -> None:
             outputs=args.outputs, revise_world=args.revise_world,
             regenerate_asset=args.regenerate_asset, allow_stale=args.allow_stale)
     except ValueError as exc:
-        parser.error(str(exc))
+        parser.error(runlog.redact(str(exc), settings))
     except KeyboardInterrupt:
         print("\ninterrupted; continue with ./worldmax resume DIR", file=sys.stderr)
         sys.exit(130)
     except Exception as exc:  # the job already recorded which stage failed
-        print(f"\nWorldMax stopped: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"\nWorldMax stopped: {type(exc).__name__}: {runlog.redact(str(exc), settings)}", file=sys.stderr)
         print("finished work is kept; resume with: ./worldmax resume DIR",
               file=sys.stderr)
         sys.exit(1)
