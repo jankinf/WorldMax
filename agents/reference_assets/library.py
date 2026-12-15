@@ -17,6 +17,7 @@ at night, ransacked" is the same room. Nothing on disk is redrawn.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from pathlib import Path
 from typing import Callable
 
@@ -148,7 +149,7 @@ def _parallel(tasks: list[tuple[str, Callable[[], object]]], workers: int, repor
         return
     errors = []
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = {pool.submit(task): label for label, task in tasks}
+        futures = {pool.submit(copy_context().run, task): label for label, task in tasks}
         for future in as_completed(futures):
             label = futures[future]
             try:

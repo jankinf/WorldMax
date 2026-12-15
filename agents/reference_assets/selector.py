@@ -9,12 +9,14 @@ state. The image model copies identity from those and nothing else.
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
+
 from pathlib import Path
 from typing import Callable
 
 from PIL import Image
 
-from core import ffmpeg, image
+from core import ffmpeg, image, runlog
 from core.fingerprint import fingerprint, shot_inputs
 from core.config import REFERENCE_SIZE, Settings
 from core.jsonutil import read_json, write_json, write_text
@@ -243,6 +245,7 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
             record["dropped"] = dropped
             write_json(record_path, record)
             report(f"[shot {idx:03d}] appearance sheets composed from the existing reference")
+        runlog.event("reference.reused")
         return record
     if dropped:
         report(f"[shot {idx:03d}] reference limit reached; not sent: {dropped}")
@@ -296,8 +299,13 @@ def run(settings: Settings, job, chain, shot_list, lib: dict, *,
     records: dict[int, dict] = {}
     errors = []
     done = 0
+
+    def prepare(shot):
+        with runlog.span("reference", shot=shot["idx"]):
+            return prepare_shot(settings, job, chain, shot, lib, report, world)
+
     with ThreadPoolExecutor(max_workers=max(1, settings.image_workers)) as pool:
-        futures = {pool.submit(prepare_shot, settings, job, chain, shot, lib, report, world): shot["idx"]
+        futures = {pool.submit(copy_context().run, prepare, shot): shot["idx"]
                    for shot in ready}
         for future in as_completed(futures):
             idx = futures[future]

@@ -1,0 +1,65 @@
+"""An interrupted run can be diagnosed without copying prompts or credentials."""
+import json
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from unittest.mock import patch
+
+import pytest
+
+from agents import pipeline
+from core import runlog
+from core.config import Settings
+
+
+def records(root):
+    return [[json.loads(line) for line in file.read_text().splitlines()]
+            for file in sorted((root / "logs").glob("*.jsonl"))]
+
+
+def test_failure_resume_and_preflight(tmp_path):
+    settings = Settings(api_key="private-key", video_api_key="video-secret", coder_api_key="coder-secret")
+    job = pipeline.create("private-idea", outputs=tmp_path, params={"extra": "private-input"})
+    private = "private-key video-secret coder-secret https://example.org/?token=hidden Bearer token-hidden"
+    lines = []
+
+    def fail(job, settings, report):
+        report(private)
+        def stop():
+            raise RuntimeError(private)
+        pipeline._stage(job, "video", report, stop)
+
+    with patch.object(pipeline, "preflight", return_value=["missing"]):
+        with pytest.raises(RuntimeError):
+            pipeline.run(job=job, settings=settings, report=lines.append)
+    with patch.object(pipeline, "preflight", return_value=[]):
+        with patch.object(pipeline, "_stages", side_effect=fail), pytest.raises(RuntimeError):
+            pipeline.run(job=job, settings=settings, report=lines.append)
+        with patch.object(pipeline, "_stages", return_value=job.final_video_path):
+            pipeline.run(job=job, settings=settings, report=lines.append)
+    runs = records(job.root)
+    assert [r[-1]["event"] for r in runs] == ["run.failed", "run.failed", "run.done"]
+    assert len({r[0]["run_id"] for r in runs}) == 3
+    assert runs[0][-2]["event"] == "preflight.failed"
+    failure = runs[1][-2]
+    assert failure["event"] == "stage.failed" and failure["stage"] == "video"
+    assert failure["error"] == "RuntimeError" and failure["frames"][-1]["function"] == "stop"
+    assert "private-" not in str(runs)
+    for value in ("private-key", "video-secret", "coder-secret", "hidden"):
+        assert value not in str(runs) + (job.root / "run.log").read_text() + str(lines) + str(job.meta)
+
+
+def test_parallel_events_and_interrupt(tmp_path):
+    def task(idx):
+        with runlog.span("clip", shot=idx):
+            runlog.event("task.resumed")
+
+    with pytest.raises(KeyboardInterrupt), runlog.recording(tmp_path, "resume"):
+        with runlog.span("stage", stage="video"), ThreadPoolExecutor(4) as pool:
+            futures = [pool.submit(copy_context().run, task, i) for i in range(20)]
+            for f in futures:
+                f.result()
+            raise KeyboardInterrupt()
+    runlog.event("outside")
+    events, = records(tmp_path)
+    assert events[-1]["event"] == "run.interrupted"
+    assert sorted(e["shot"] for e in events if e["event"] == "task.resumed" and e["stage"] == "video") == list(range(20))

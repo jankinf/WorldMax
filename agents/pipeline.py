@@ -40,6 +40,7 @@ import agents.video_producer as video_producer
 import agents.world_coder as world_coder
 from agents.reference_assets import asset_edit
 from core.config import CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings, shot_timing
+from core import runlog
 from core.job import STAGES, Job
 from core.jsonutil import read_json
 from core.workflow import DEFAULTS, shot_target
@@ -96,9 +97,10 @@ def _stage(job: Job, name: str, report, work):
         job.stage_begin(name)
     started = time.monotonic()
     try:
-        result = work()
+        with runlog.span("stage", stage=name):
+            result = work()
     except BaseException as exc:
-        job.stage_failed(name, f"{type(exc).__name__}: {exc}")
+        job.stage_failed(name, runlog.redact(f"{type(exc).__name__}: {exc}"))
         raise
     elapsed = time.monotonic() - started
     report(f"[pipeline] {name} finished in {elapsed / 60:.1f} min")
@@ -168,12 +170,17 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         effective, resolved = prepare(None)
         job = create(idea, title=title, params=resolved, outputs=outputs)
         report(f"[pipeline] new job: {job}")
-    with job.exclusive():
+    operation = ("generate" if new_job else "revise_world" if revise_world else
+                 "regenerate_asset" if regenerate_asset else
+                 "rebuild" if from_stage or rebuild_request is not None else "resume")
+    with job.exclusive(), runlog.recording(job.root, operation, report=report, settings=settings) as report:
         if not new_job:
             report(f"[pipeline] resuming: {job}")
-            effective, resolved = prepare(job.params)
+            with runlog.span("preflight"):
+                effective, resolved = prepare(job.params)
             if rebuild_request is not None:
                 selected = rebuild.execute(job, rebuild_request)
+                runlog.event("rebuild", stages=selected["stages"], archived=bool(selected["archived"]))
                 if on_rebuilt:
                     on_rebuilt(selected)
             stale = set(job.stale)
@@ -188,9 +195,13 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
                     f"run a rebuild from the web, or pass --allow-stale to ignore them")
             if from_stage:
                 moved = job.archive(from_stage)
+                runlog.event("rebuild", stage=from_stage, archived=bool(moved))
                 report(f"[pipeline] redoing from {from_stage}; previous results moved to {moved}"
                        if moved else f"[pipeline] redoing from {from_stage}; nothing to move")
             job.update_params(resolved)
+        runlog.event("settings", video_backend=effective.video_backend, coder_backend=effective.coder_backend,
+                     coder_auth=effective.coder_auth, **{k: resolved[k] for k in
+                     ("plots", "shots", "shot_seconds", "shots_limit")})
         return _execute(job, effective, report, revise_world, regenerate_asset)
 
 
@@ -198,15 +209,6 @@ def _execute(job: Job, settings: Settings, report, revise_world: Path | None,
              regenerate_asset: bool) -> Path:
     job.set_status("running", stage="world" if revise_world else ("assets" if regenerate_asset
                    else job.status.get("stage", "")))
-    history = (job.root / "run.log").open("a", encoding="utf-8")
-
-    def tee(line, _report=report, _history=history):
-        # Every progress line also lands in the job directory: the web tails this
-        # file for runs it did not start itself. `_report` already prints, so do
-        # not print here as well.
-        _history.write(line + "\n")
-        _history.flush()
-        _report(line)
 
     def stop_on_signal(signum, frame):
         raise KeyboardInterrupt(f"signal {signum}")
@@ -216,7 +218,7 @@ def _execute(job: Job, settings: Settings, report, revise_world: Path | None,
         if revise_world:
             instruction = Path(revise_world).read_text(encoding="utf-8")
             chain = script_writer.load_chain(job)
-            world_coder.revise_world(job, chain, instruction, settings, tee)
+            world_coder.revise_world(job, chain, instruction, settings, report)
             job.set_status("done", stage="world", detail="world revised")
             return job.root
         if regenerate_asset:
@@ -226,11 +228,11 @@ def _execute(job: Job, settings: Settings, report, revise_world: Path | None,
             request = read_json(request_path)
             chain = script_writer.load_chain(job)
             lib = reference_assets.load_library(job)
-            asset_edit.regenerate(settings, job, chain, lib, request, tee)
+            asset_edit.regenerate(settings, job, chain, lib, request, report)
             request_path.unlink(missing_ok=True)
             job.set_status("done", stage="assets", detail="asset repainted")
             return job.root
-        final = _stages(job, settings, tee)
+        final = _stages(job, settings, report)
         job.set_status("done", stage="final", detail=str(final))
         return final
     except KeyboardInterrupt:
@@ -241,17 +243,17 @@ def _execute(job: Job, settings: Settings, report, revise_world: Path | None,
         # `_stage` recorded the failure; add the one thing the user needs next.
         stage = job.status.get("stage", "")
         job.set_status("failed", stage=stage,
-                       detail=f"{type(exc).__name__}: {exc}. " + RESUME_HINT.format(job=shlex.quote(str(job.root))))
+                       detail=runlog.redact(f"{type(exc).__name__}: {exc}. ")
+                       + RESUME_HINT.format(job=shlex.quote(str(job.root))))
         raise
     finally:
         signal.signal(signal.SIGTERM, previous_term)
-        history.close()
 
 
 def _stages(job: Job, settings: Settings, report) -> Path:
     p = job.params
     settings.shot_seconds = int(p.get("shot_seconds") or settings.shot_seconds)
-    report(f"[pipeline] params: {json.dumps(p, ensure_ascii=False)} "
+    report(f"[pipeline] video={settings.video_backend} limit={p['shots_limit']} "
            f"({p['shots']} shots x {settings.shot_seconds} s = "
            f"{round(p['shots'] * shot_timing(settings.shot_seconds).duration)} s)")
 

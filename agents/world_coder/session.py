@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from core.runlog import event
 from core.config import CHROMIUM, CODER_BACKENDS, DEFAULT_CODER_BACKEND, FFMPEG, FFPROBE, Settings
 
 from .cli import SessionError, invoke
@@ -151,6 +152,7 @@ def install_agent(work: Path, settings: Settings) -> Path:
 def run(work: Path, prompt: str, settings: Settings, *, log_name: str = "coder.log",
         attachments: list[Path] | None = None) -> str:
     """One session. Returns the agent's transcript; raises on a non-zero exit."""
+    event("coder.edit")
     _prepare(work, settings)
     if settings.coder_backend != "copilot":
         return invoke(work, settings, environment(settings), AGENT_FILE, prompt,
@@ -238,6 +240,7 @@ def review(work: Path, images: list[Path], brief: str, settings: Settings, *,
     images = [Path(path) for path in images if Path(path).is_file()]
     if not images:
         return ""
+    event("coder.review_frames")
     _prepare(work, settings)
     log = work / "logs" / log_name
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -296,6 +299,7 @@ def review_code(work: Path, brief: str, settings: Settings, *,
     loader). They cannot catch "this prop was modelled in six parts" or "the state was
     implemented as new geometry". This session reads the code and the skill together.
     """
+    event("coder.review_code")
     _prepare(work, settings)
     if settings.coder_backend != "copilot":
         return invoke(work, settings, environment(settings), CODE_REVIEWER_FILE, CODE_REVIEW_PROMPT + brief,

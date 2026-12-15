@@ -17,6 +17,7 @@ from pathlib import Path
 import httpx
 from PIL import Image
 
+from .runlog import event
 from .config import Settings
 
 MAX_ATTEMPTS = 3
@@ -83,6 +84,7 @@ def _request(settings: Settings, payload: dict) -> dict:
         trust_env=False,
     ) as client:
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            event("image.request", attempt=attempt)
             try:
                 response = client.post("/images/generations", json=payload)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
@@ -101,7 +103,8 @@ def _request(settings: Settings, payload: dict) -> dict:
                     raise last
             if attempt < MAX_ATTEMPTS:
                 delay = RETRY_BACKOFF[min(attempt - 1, len(RETRY_BACKOFF) - 1)]
-                logging.warning("image call failed (%s); retrying in %.0fs", last, delay)
+                event("image.retry", attempt=attempt, error=type(last).__name__, delay_s=delay)
+                logging.warning("image call failed (%s); retrying in %.0fs", type(last).__name__, delay)
                 time.sleep(delay)
     raise ImageError(f"image call failed after {MAX_ATTEMPTS} attempts: {last}")
 

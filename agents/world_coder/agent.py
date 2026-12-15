@@ -26,7 +26,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Callable
 
-from core import ffmpeg
+from core import ffmpeg, runlog
 from core.fingerprint import fingerprint, shot_inputs
 from core.config import ROOT, Settings, shot_timing
 from core.jsonutil import read_json, write_json, write_text
@@ -292,6 +292,7 @@ def build_world(job, chain, settings: Settings, shot_list=None,
     entries = contract.registry_entries(chain)
     states = contract.story_states(chain)
     if job.done(STAGE) and job.world_manifest_path.is_file():
+        runlog.event("world.reused")
         report(f"[world] kept: {world}")
         return read_json(job.world_manifest_path)
 
@@ -522,6 +523,7 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
         if manifest.get("inputVersion", version) != version:
             raise WorldError(f"Shot {idx + 1} changed. Rebuild this shot before resuming.")
         ffmpeg.check_video(out / "proxy.mp4", frames=shot_timing(settings.shot_seconds).frames)
+        runlog.event("proxy.reused")
         report(f"[shot {idx:03d}] kept")
         return manifest
     if out.exists():  # an interrupted attempt: keep it for inspection, start clean
@@ -638,7 +640,8 @@ def code_shots(job, chain, shot_list, settings: Settings, *, limit: int | None =
     manifests = []
     for idx in range(count):
         job.progress(SHOT_STAGE, idx, count, f"staging shot {idx:03d} ({idx + 1}/{count})")
-        manifest = code_shot(job, chain, shots, idx, settings, report)
+        with runlog.span("proxy", shot=idx):
+            manifest = code_shot(job, chain, shots, idx, settings, report)
         apply_patch(job, manifest, report, settings)
         manifests.append(manifest)
     job.progress(SHOT_STAGE, count, count)

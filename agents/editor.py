@@ -15,6 +15,7 @@ import sys
 import time
 from pathlib import Path
 
+from core.runlog import recording
 from agents import rebuild
 from agents.reference_assets import asset_edit
 from agents.reference_assets.library import AssetError
@@ -434,7 +435,7 @@ def main(argv=None) -> None:
                 result = plan_rebuild(job, payload)
             else:
                 try:
-                    with job.exclusive():
+                    with job.exclusive(), recording(job.root, args.action):
                         result = handlers[args.action](job, payload)
                 except JobBusyError as exc:
                     raise EditorError(str(exc), "conflict") from exc

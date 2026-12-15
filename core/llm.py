@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 import httpx
 
+from .runlog import event
 from .config import ConfigError, Settings
 
 MAX_ATTEMPTS = 3
@@ -51,6 +52,7 @@ def chat(settings: Settings, messages: list[dict], *, model: str | None = None,
     last: Exception | None = None
     with _client(settings) as client:
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            event("text.request", attempt=attempt)
             try:
                 response = client.post("/chat/completions", json=payload)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
@@ -63,7 +65,8 @@ def chat(settings: Settings, messages: list[dict], *, model: str | None = None,
                 last = LLMError(_describe(response, settings))
             if attempt < MAX_ATTEMPTS:
                 delay = RETRY_BACKOFF[min(attempt - 1, len(RETRY_BACKOFF) - 1)]
-                logging.warning("text call failed (%s); retrying in %.0fs", last, delay)
+                event("text.retry", attempt=attempt, error=type(last).__name__, delay_s=delay)
+                logging.warning("text call failed (%s); retrying in %.0fs", type(last).__name__, delay)
                 time.sleep(delay)
     raise LLMError(f"text call failed after {MAX_ATTEMPTS} attempts: {last}")
 

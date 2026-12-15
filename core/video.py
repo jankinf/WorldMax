@@ -18,7 +18,6 @@ Both write an H.264/yuv420p clip at the render contract and return
 from __future__ import annotations
 
 import json
-import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +26,7 @@ import httpx
 
 from .fingerprint import fingerprint
 from .jsonutil import write_json
+from .runlog import event
 
 from .config import (CLIP_FRAMES, KEEP_STEPS, STEPS, Settings, check_video,
                      shot_timing)
@@ -325,10 +325,10 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
                                settings.video_resolution, timing.frames, prompt.strip()], inputs)
         task_id, task_url = _resume_task(task_file, version)
         if task_url:
-            logging.info("video task %s already succeeded; reusing its url", task_id)
+            event("task.download_resumed")
             url = task_url
         elif task_id:
-            logging.info("resuming billed video task %s (no new create call)", task_id)
+            event("task.resumed")
             url = _poll(client, task_id, settings)
             _write_task(task_file, task_id, settings.video_model, output, version, url=url)
         else:
@@ -360,6 +360,7 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
             # leave a billed job on the gateway even if we never receive its ID.
             write_json(task_file, {"state": "unconfirmed", "model": settings.video_model,
                                    "inputVersion": version})
+            event("task.submitting")
             try:
                 response = client.post("/videos/generations", json=payload)
             except httpx.HTTPError as exc:
@@ -380,7 +381,7 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
             if not _valid_id(task_id):
                 raise _uncertain(task_file)
             _write_task(task_file, task_id, settings.video_model, output, version)
-            logging.info("video task %s created", task_id)
+            event("task.created")
             url = _poll(client, task_id, settings)
             _write_task(task_file, task_id, settings.video_model, output, version, url=url)
 
@@ -405,6 +406,7 @@ def _valid_id(value) -> bool:
 
 
 def _uncertain(task_file: Path) -> SubmissionError:
+    event("task.unconfirmed")
     return SubmissionError(
         f"Video submission unconfirmed ({task_file}). Check the gateway task history before "
         "retrying. Recover the task_id or confirm no task was created. See docs/gateway.md.")
@@ -453,9 +455,10 @@ def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: f
                 raise RetryableError(f"task {task_id}: {network_errors} consecutive poll failures "
                                      f"({type(exc).__name__}); the task is still billed and is "
                                      f"resumed from its .task.json") from exc
-            logging.info("poll for %s failed (%s); retrying", task_id, type(exc).__name__)
+            event("task.poll_retry", error=type(exc).__name__, attempt=attempt + 1)
             continue
         if response.status_code >= 500:
+            event("task.poll_retry", http_status=response.status_code, attempt=attempt + 1)
             network_errors += 1
             continue
         if response.status_code >= 400:
@@ -468,8 +471,10 @@ def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: f
             url = results[0].get("url") if results else body.get("url")
             if not url:
                 raise RuntimeError(f"task {task_id} succeeded without a video url")
+            event("task.succeeded")
             return url
         if last_status == "failed":
+            event("task.failed")
             raise TaskFailedError(f"task {task_id} failed: {str(body)[:400]}")
     raise RetryableError(f"task {task_id} did not finish within the poll window; last status "
                          f"{last_status}; it is still billed and is resumed from its .task.json")

@@ -8,10 +8,11 @@ local backend owns the GPU, so parallelism here buys nothing but memory pressure
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from pathlib import Path
 from typing import Callable
 
-from core import ffmpeg, video
+from core import ffmpeg, video, runlog
 from core.config import (CLIP_SECONDS, DEFAULT_SHOT_SECONDS, FPS, Settings, check_video,
                          shot_timing)
 from core.fingerprint import fingerprint, shot_inputs
@@ -92,6 +93,7 @@ class VideoWorker:
             last = out / "last_frame.png"
             if not last.is_file() or not last.stat().st_size or last.stat().st_mtime_ns < clip.stat().st_mtime_ns:
                 ffmpeg.last_frame(clip, last)
+            runlog.event("clip.reused")
             self.report(f"[video] shot {idx:03d} kept")
             return cached
         if self.settings.video_backend == "local" and (out / "video.task.json").exists():
@@ -141,6 +143,7 @@ class VideoWorker:
         attempts = self.settings.clip_retries + 1
         last: Exception | None = None
         for attempt in range(1, attempts + 1):
+            runlog.event("clip.attempt", attempt=attempt)
             seed = self.settings.seed + attempt - 1  # a retry must not replay the same failure
             self.report(f"[video] shot {idx:03d}: rendering ({attempt}/{attempts}) via "
                         f"{self.settings.video_backend}, seed {seed}")
@@ -523,9 +526,10 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                         report(f"[video] shot {shot['idx']:03d}: previous shot has no last frame; "
                                "rendering without the anchor")
                 try:
-                    return worker.render(job, shot, style,
-                                         getattr(shot_list, "film_prompt", ""), anchor=anchor,
-                                         anchor_role=role)
+                    with runlog.span("clip", shot=shot["idx"]):
+                        return worker.render(job, shot, style,
+                                             getattr(shot_list, "film_prompt", ""), anchor=anchor,
+                                             anchor_role=role)
                 except (video.SubmissionError, InvalidClipError):
                     # Preserve the actionable error in job.json and the web workspace.
                     raise
@@ -540,7 +544,7 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                 # called job.progress() would race the others, and every writer rewrites
                 # the same job.json.
                 with ThreadPoolExecutor(max_workers=min(len(shots), settings.video_workers)) as pool:
-                    futures = {pool.submit(render_one, shot): shot["idx"] for shot in shots}
+                    futures = {pool.submit(copy_context().run, render_one, shot): shot["idx"] for shot in shots}
                     for future in as_completed(futures):
                         idx = futures[future]
                         result = future.result()
