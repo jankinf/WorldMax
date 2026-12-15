@@ -30,6 +30,17 @@ def _indices(job: Job) -> set[int]:
     return {int(p.name[5:]) for p in job.shots_dir.glob("shot_*") if p.name[5:].isdigit()}
 
 
+def _dependent_proxies(job: Job, indices: set[int], affected: set[int]) -> None:
+    """A staged shot can use the preceding proxy even at a parallel video cut."""
+    if not affected:
+        return
+    for idx in sorted(indices - affected):
+        if idx - 1 in affected:
+            manifest = job.shot_dir(idx) / "manifest.json"
+            if manifest.is_file() and read_json(manifest).get("continuity"):
+                affected.add(idx)
+
+
 def _dependent_clips(job: Job, indices: set[int], affected: set[int]) -> None:
     """Follow actual anchor attachments, including chains across serial cuts."""
     if not affected:
@@ -81,6 +92,8 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
         if key in full:
             full.update(SCOPED[SCOPED.index(key):])
             affected.update(indices)
+        if key == "shots":
+            _dependent_proxies(job, indices, affected)
         if key == "video":
             _dependent_clips(job, indices, affected)
         scopes[key] = sorted(affected)

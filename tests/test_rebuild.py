@@ -71,6 +71,18 @@ class RebuildTests(TestCase):
         self.assertEqual(list(job.shot_dir(2).iterdir()), [job.shot_dir(2) / "proxy.mp4"])
         self.assertFalse(job.stale)
 
+    def test_proxy_continuity_is_distinct_from_video_anchors(self):
+        job = self.job
+        write_json(job.shot_dir(1) / "manifest.json", {"continuity": True})
+        write_json(job.shot_dir(2) / "manifest.json", {"continuity": False})
+        write_json(job.shot_dir(2) / "video.json", {"anchorAttached": True})
+        plan = rebuild.execute(job, {"shots": [0]})
+        self.assertEqual(plan["counts"]["shots_restaged"], 2)
+        self.assertEqual(plan["counts"]["video_clips"], 3)
+        self.assertFalse(job.shot_dir(1).exists())
+        self.assertTrue((job.shot_dir(2) / "proxy.mp4").exists())
+        self.assertFalse((job.shot_dir(2) / "video.mp4").exists())
+
     def test_only_attached_anchors_propagate_and_pending_tasks_block_every_move(self):
         job = self.job
         for idx in (1, 2):
