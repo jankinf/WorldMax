@@ -104,7 +104,7 @@ For a full job, install Chromium with `.venv-gpu/bin/python -m playwright instal
 
 ### Local video validation (issue #2)
 
-The [test](scripts/validate_local.py) calls `core.video.generate` with the first 121 Sunflower proxy frames and the first frame of the demo film, seed 42 and 5 proxy steps out of 20. Each run creates `outputs/h3-*/sunflower.mp4`. Missing gateway settings still cause doctor to exit nonzero. This test only needs its local H3 and FFmpeg checks.
+The opt-in [GPU integration test](tests/gpu/test_local_video.py) calls `core.video.generate` with the first 121 Sunflower proxy frames and the first frame of the demo film, seed 42 and 5 proxy steps out of 20. It requires the local backend, full proxy conditioning and an audio stream. Each run creates `outputs/h3-*/sunflower.mp4`. Missing gateway settings still cause doctor to exit nonzero. This test only needs its local H3 and FFmpeg checks.
 
 The run took 576.6 s including load and cleanup. Peak device usage sampled every 500 ms was 76.73 GiB for generation and 75.38 GiB for text. Peak process RSS reached 136.97 GiB during cleanup. Single-card and RTX 3090 operation remain untested. The upstream hashes matched. All 121 frames decoded at 960 × 544, 24 fps (5.042 s), H.264 with 48 kHz stereo AAC. A process-tree trace of connect calls recorded no IPv4 or IPv6 connections.
 
@@ -118,7 +118,7 @@ Linux x86-64 · 2 × NVIDIA A800-SXM4-80GB · NVIDIA 610.57.04 · Python 3.10.12
   export WORLDMAX_MODEL_ROOT="$PWD/models/MiniMax-H3-ref2va"
   export WORLDMAX_PYTHON="$PWD/.venv-gpu/bin/python"
   "$WORLDMAX_PYTHON" /path/to/CodeVideoModel/download_h3.py --verify-only --output "$WORLDMAX_MODEL_ROOT" || exit 1
-  HF_HUB_OFFLINE=1 "$WORLDMAX_PYTHON" -m scripts.validate_local
+  WORLDMAX_TEST_GPU=1 "$WORLDMAX_PYTHON" -m unittest discover -s tests/gpu -v
 )
 ```
 

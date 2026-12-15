@@ -168,7 +168,7 @@ UV_PROJECT_ENVIRONMENT=.venv-gpu uv sync --locked --extra gpu --no-dev --python 
 
 ### 本地视频验收（issue #2）
 
-[验收脚本](scripts/validate_local.py) 取《向日葵》白模视频前 121 帧和示例成片首帧，调用 `core.video.generate`。种子为 42，20 步去噪中的前 5 步使用白模视频。每次输出到新的 `outputs/h3-*/sunflower.mp4`。缺少网关配置时 doctor 仍会返回非零退出码，本测试只需本地 H3 与 FFmpeg 检查通过。
+[GPU 集成测试](tests/gpu/test_local_video.py) 取《向日葵》白模视频前 121 帧和示例成片首帧，调用 `core.video.generate`。种子为 42，20 步去噪中的前 5 步使用白模视频。默认跳过，显式启用后会验证使用本地后端、未降级且成片包含音轨。每次输出到新的 `outputs/h3-*/sunflower.mp4`。缺少网关配置时 doctor 仍会返回非零退出码，本测试只需本地 H3 与 FFmpeg 检查通过。
 
 含加载与释放模型共耗时 576.6 秒。每 500 毫秒采样一次，生成卡和文本卡显存峰值分别为 76.73 GiB 和 75.38 GiB。进程常驻内存在释放模型时达到峰值 136.97 GiB。单卡及 RTX 3090 尚未验证。上游哈希校验通过。输出完整解码通过，视频为 H.264、960 × 544、24 fps、121 帧（5.042 秒），音频为 48 kHz 双声道 AAC。跟踪推理进程及子进程的 connect 调用，未发现 IPv4 或 IPv6 连接。
 
@@ -182,7 +182,7 @@ Linux x86-64 · 2 × NVIDIA A800-SXM4-80GB · NVIDIA 610.57.04 · Python 3.10.12
   export WORLDMAX_MODEL_ROOT="$PWD/models/MiniMax-H3-ref2va"
   export WORLDMAX_PYTHON="$PWD/.venv-gpu/bin/python"
   "$WORLDMAX_PYTHON" /path/to/CodeVideoModel/download_h3.py --verify-only --output "$WORLDMAX_MODEL_ROOT" || exit 1
-  HF_HUB_OFFLINE=1 "$WORLDMAX_PYTHON" -m scripts.validate_local
+  WORLDMAX_TEST_GPU=1 "$WORLDMAX_PYTHON" -m unittest discover -s tests/gpu -v
 )
 ```
 

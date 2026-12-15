@@ -20,6 +20,8 @@ npm --prefix web run build
 uv run --locked python tests/web_i18n.py
 ```
 
+The [GPU integration test](../README.md#local-video-validation-issue-2) is skipped by default. Run it separately with local H3 weights and a GPU environment.
+
 Before opening a pull request, inspect `git diff --cached` and `git status`. Include steps to reproduce the issue and the checks you ran. Keep real settings, private media and job directories out of the diff. See [security reporting](SECURITY.md) for confidential issues.
 
 中文开发者请参考[本地检查](../README.zh-CN.md#开发检查)。每个提交只处理一个独立变更，附上对应测试。涉及用户操作时同步更新中英文文档。
