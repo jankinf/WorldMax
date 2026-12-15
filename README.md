@@ -34,7 +34,7 @@ In API reference mode, both ordered cuts attach the previous clip's last frame. 
 
 Use a Bash shell with [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, one [coding CLI](docs/gateway.md#coding-agents) (Codex, Copilot or Claude Code), and a [compatible gateway](docs/gateway.md). Node.js and npm are needed for the web workspace. API mode needs no local model weights.
 
-> **Before running** — The coding agent writes and reviews scene code. Tools run without interactive approval. The optional Copilot backend uses `--allow-all-tools` for editing and source review. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](SECURITY.md).
+> **Before running** — The coding agent writes and reviews scene code. Tools run without interactive approval. The optional Copilot backend uses `--allow-all-tools` for editing and source review. Use an isolated environment and trusted inputs. Prompts, reference images and proxy videos may leave your machine. Read the [security notes](.github/SECURITY.md).
 
 ```bash
 uv sync --locked --no-dev
@@ -137,4 +137,4 @@ Linux x86-64 · 2 × NVIDIA A800-SXM4-80GB · NVIDIA 610.57.04 · Python 3.10.12
 
 ## Development and licensing
 
-See [contributing](CONTRIBUTING.md) for offline checks and [the release checklist](docs/release-checklist.md) for planned work. WorldMax's original code uses [Apache-2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for CodeVideoModel, ViMax, Three.js and model weights.
+See [contributing](.github/CONTRIBUTING.md) for offline checks and [the release checklist](docs/release-checklist.md) for planned work. WorldMax's original code uses [Apache-2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for CodeVideoModel, ViMax, Three.js and model weights.

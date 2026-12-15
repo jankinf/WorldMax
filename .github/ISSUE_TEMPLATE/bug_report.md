@@ -4,7 +4,7 @@ about: Reproduce a problem in the CLI, workspace or rendering pipeline
 title: "[Bug] "
 ---
 
-For security issues follow [SECURITY.md](https://github.com/jankinf/WorldMax/blob/main/SECURITY.md). Remove credentials, absolute paths, private prompts, signed URLs and identifying images. Do not attach your .env or outputs folder.
+For security issues follow [SECURITY.md](https://github.com/jankinf/WorldMax/blob/main/.github/SECURITY.md). Remove credentials, absolute paths, private prompts, signed URLs and identifying images. Do not attach your .env or outputs folder.
 
 ## Steps to reproduce
 

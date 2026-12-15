@@ -87,7 +87,7 @@ Codex 和 Claude Code 使用 CLI 默认模型，Copilot 使用 `--model auto`。
 
 ### Gateway API · 编程网关
 
-`WORLDMAX_CODER_AUTH=api` is the default, including for existing installations. Set `WORLDMAX_CODER_MODEL` to a model with tool use and image input. Use the shared gateway or set **both** `WORLDMAX_CODER_BASE_URL` and `WORLDMAX_CODER_API_KEY` for a separate service. Codex and Claude Code use temporary CLI configurations. Include the API version prefix for Codex. Claude Code appends `/v1/messages`, so WorldMax strips a trailing `/v1`. See [execution permissions](../SECURITY.md).
+`WORLDMAX_CODER_AUTH=api` is the default, including for existing installations. Set `WORLDMAX_CODER_MODEL` to a model with tool use and image input. Use the shared gateway or set **both** `WORLDMAX_CODER_BASE_URL` and `WORLDMAX_CODER_API_KEY` for a separate service. Codex and Claude Code use temporary CLI configurations. Include the API version prefix for Codex. Claude Code appends `/v1/messages`, so WorldMax strips a trailing `/v1`. See [execution permissions](../.github/SECURITY.md).
 
 默认值为 `api`，已有配置无需修改。请将 `WORLDMAX_CODER_MODEL` 设为支持工具调用和图片输入的模型 ID。默认沿用公共网关，使用独立服务时请同时填写编程网关地址和专用密钥。Codex 和 Claude Code 使用临时配置。Codex 地址包含版本前缀，通常为 `/v1`。Claude Code 会追加 `/v1/messages`，因此 WorldMax 会先去掉末尾的 `/v1`。
 

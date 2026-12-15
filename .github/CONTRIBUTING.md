@@ -22,4 +22,4 @@ uv run --locked python tests/web_i18n.py
 
 Before opening a pull request, inspect `git diff --cached` and `git status`. Include steps to reproduce the issue and the checks you ran. Keep real settings, private media and job directories out of the diff. See [security reporting](SECURITY.md) for confidential issues.
 
-中文开发者请参考[本地检查](README.zh-CN.md#开发检查)。每个提交只处理一个独立变更，附上对应测试。涉及用户操作时同步更新中英文文档。
+中文开发者请参考[本地检查](../README.zh-CN.md#开发检查)。每个提交只处理一个独立变更，附上对应测试。涉及用户操作时同步更新中英文文档。

@@ -39,5 +39,5 @@
 - **真实任务**　已验证一镜试跑和同一任务补片。首镜文件哈希和修改时间未变，成片 363 帧与三段源视频逐帧一致。已增加[镜头调用与时间边界测试](../tests/test_shot_runtime.py)。
 - **配置与运行**　CLI 与 Web 共用本地 `.env` 和空模板，支持旧 YAML 迁移。设置响应不返回密钥。运行与编辑共用跨进程锁，限制编程智能体继承的环境变量。已有任务 ID 的视频可恢复。参见[网关协议](gateway.md)。
 - **开发检查**　uv 锁定 API 依赖。GitHub Actions 已跑通 Python 3.10 和 3.12、Ruff、Vulture、离线测试、TypeScript 和 Web 构建。见[开发检查](../README.zh-CN.md#开发检查)。
-- **文档与工作台**　[英文首页](../README.md)和[中文首页](../README.zh-CN.md)已包含截图、调度图、续跑示例和故障排查。工作台可查看共享实体、重叠分数、调度模式及并行组。已提供[贡献指南](../CONTRIBUTING.md)、[安全报告渠道](../SECURITY.md)及 Issue 和 PR 模板。
+- **文档与工作台**　[英文首页](../README.md)和[中文首页](../README.zh-CN.md)已包含截图、调度图、续跑示例和故障排查。工作台可查看共享实体、重叠分数、调度模式及并行组。已提供[贡献指南](../.github/CONTRIBUTING.md)、[安全报告渠道](../.github/SECURITY.md)及 Issue 和 PR 模板。
 - **发布历史与许可**　已检查 main 可达历史中的本地密钥、常见凭据格式、私有路径和生成目录。维护者已确认保留的作者姓名和邮箱可公开。已提供[根目录许可](../LICENSE)及[第三方声明](../THIRD_PARTY_NOTICES.md)。
