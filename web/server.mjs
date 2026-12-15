@@ -1,13 +1,9 @@
-// WorldMax web backend: jobs, the pipeline process, ndjson progress, artifacts.
-//
-// The pipeline is launched as a child process against the project's Python; its
-// stdout is parsed for `[stage]` progress lines and streamed to the browser as
-// newline-delimited JSON. Nothing about a run is decided here — the web layer
-// only creates a job with parameters, starts it, and reads what the run wrote.
-import {pipelineManager} from './runs.mjs';
-import {spawn} from 'node:child_process';
-import {createReadStream} from 'node:fs';
-import {readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
+// Local workspace HTTP routes and event stream.
+import {pipelineManager} from './server/runs.mjs';
+import {pythonBridge} from './server/bridge.mjs';
+import {listJobs, jobDetail, lockPid, readJsonOr} from './server/jobs.mjs';
+import {ARTIFACT_TYPES, sendJson, readBody, streamArtifact, pipeFile, httpError} from './server/http.mjs';
+import {readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {existsSync, watch} from 'node:fs';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
@@ -70,334 +66,9 @@ async function withEdit(id, work) {
   }
 }
 
-function execJson(args, payload) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(python, args, {cwd: repoRoot, env: {...process.env, PYTHONIOENCODING: 'utf-8'}});
-    let out = '';
-    let err = '';
-    child.stdout.on('data', (chunk) => (out += chunk));
-    child.stderr.on('data', (chunk) => (err += chunk));
-    child.on('error', (error) => reject(httpError(500, error.message)));
-    child.on('close', (code) => {
-      const line = out.trim().split(/\r?\n/).filter(Boolean).pop() || '';
-      let parsed = null;
-      try {
-        parsed = JSON.parse(line);
-      } catch {
-        parsed = null;
-      }
-      if (code === 0 && parsed?.ok !== false) return resolve(parsed || {ok: true});
-      const status = parsed?.kind === 'conflict' ? 409 : parsed?.kind === 'io' ? 500 : 422;
-      reject(httpError(status, parsed?.error || err.trim().slice(-800) || `editor exited with code ${code}`));
-    });
-    child.stdin.end(JSON.stringify(payload || {}));
-  });
-}
-
-async function editorAction(id, action, payload) {
-  const dir = jobDir(id);
-  return execJson(['-m', 'agents.editor', '--job', dir, '--action', action], payload);
-}
-
-function editorGlobal(action, payload) {
-  return execJson(['-m', 'agents.editor', '--action', action], payload);
-}
-
-// ----------------------------------------------------------------------------- jobs on disk
-
-async function listJobs() {
-  let entries = [];
-  try {
-    entries = await readdir(outputsRoot, {withFileTypes: true});
-  } catch {
-    return [];
-  }
-  const jobs = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    if (entry.name === 'gui' || entry.name === 'archive') continue;
-    const dir = path.join(outputsRoot, entry.name);
-    let meta;
-    try {
-      meta = JSON.parse(await readFile(path.join(dir, 'job.json'), 'utf8'));
-    } catch {
-      continue;
-    }
-    const run = runs.get(entry.name);
-    // A pipeline started outside the web (CLI, notebook) leaves run.lock behind while it runs.
-    const liveElsewhere = !run?.child && Boolean(await lockPid(dir));
-    jobs.push({
-      id: entry.name,
-      title: meta.title || '',
-      idea: meta.idea || '',
-      created: meta.created || '',
-      params: meta.params || {},
-      stages: meta.stages || {},
-      status: meta.status || {},
-      stale: meta.stale || {},
-      intake: meta.intake || null,
-      running: Boolean(run && run.child) || liveElsewhere,
-      external: liveElsewhere,
-
-      error: liveElsewhere ? '' : run?.error || '',
-    });
-  }
-  jobs.sort((a, b) => (a.id < b.id ? 1 : -1));
-  return jobs;
-}
-
-async function readJsonOr(file, fallback) {
-  try {
-    return JSON.parse(await readFile(file, 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
-
-async function jobDetail(id) {
-  const dir = jobDir(id);
-  const meta = await readJsonOr(path.join(dir, 'job.json'), null);
-  if (!meta) return null;
-  const [chain, screenplay, world, storyboard, library, overrides] = await Promise.all([
-    readJsonOr(path.join(dir, 'script', 'plot_chain.json'), null),
-    readJsonOr(path.join(dir, 'script', 'screenplay.json'), null),
-    readJsonOr(path.join(dir, 'world', 'world.json'), null),
-    readJsonOr(path.join(dir, 'storyboard', 'shots.json'), null),
-    readJsonOr(path.join(dir, 'assets', 'library.json'), null),
-    readJsonOr(path.join(dir, 'assets', 'overrides.json'), null),
-  ]);
-  const shots = await Promise.all((storyboard?.shots || []).map(async shot => ({
-    ...shot, files: await shotFiles(dir, shot.idx),
-  })));
-  const run = runs.get(id);
-  return {
-    id,
-    meta,
-    running: Boolean(run && run.child) || Boolean(await lockPid(dir)),
-    error: run ? run.error || '' : '',
-    chain,
-    screenplay,
-    world,
-    shots,
-    finalVersion: (await stat(path.join(dir, 'final', 'final.mp4')).catch(() => null))?.mtimeMs,
-    shotTiming: storyboard
-      ? {frames: storyboard.shotFrames, seconds: storyboard.shotSeconds,
-         requested: storyboard.requestedSeconds, count: storyboard.count,
-         beats: (storyboard.shots?.[0]?.beats || []).length}
-      : null,
-    assets: library ? summarizeLibrary(library) : null,
-    assetOverrides: overrides || {},
-    log: run?.lines.length && (run.child || !await lockPid(dir)) ? run.lines.slice(-600) : await tailRunLog(dir),
-  };
-}
-
-async function lockPid(dir) {
-  try {
-    const {pid} = JSON.parse(await readFile(path.join(dir, 'run.lock'), 'utf8'));
-    if (!pid) return null;
-    process.kill(pid, 0);  // throws if the process is gone
-    return pid;
-  } catch {
-    return null;
-  }
-}
-
-async function tailRunLog(dir) {
-  // A job started from the CLI still has its progress in run.log.
-  try {
-    const text = await readFile(path.join(dir, 'run.log'), 'utf8');
-    return text.split(/\r?\n/).filter(Boolean).slice(-600);
-  } catch {
-    return [];
-  }
-}
-
-function summarizeLibrary(library) {
-  const relative = (value) => {
-    const text = String(value || '');
-    const marker = `${path.sep}assets${path.sep}`;
-    const index = text.lastIndexOf(marker);
-    return index >= 0 ? `assets/${text.slice(index + marker.length).split(path.sep).join('/')}` : text;
-  };
-  return {
-    characters: Object.entries(library.characters || {}).map(([name, entry]) => ({
-      name, front: relative(entry.front), closeup: relative(entry.closeup), description: entry.description || '',
-    })),
-    locations: Object.entries(library.locations || {}).map(([name, entry]) => ({
-      name, base: relative(entry.base), description: entry.description,
-      variants: Object.entries(entry.variants || {}).map(([key, variant]) => ({
-        key, path: relative(variant.path), timeOfDay: variant.timeOfDay, state: variant.state })),
-    })),
-    props: Object.entries(library.props || {}).map(([name, entry]) => ({
-      name, base: relative(entry.base), description: entry.description,
-      states: Object.entries(entry.states || {}).map(([id, state]) => ({
-        id, path: relative(state.path), text: state.state })),
-    })),
-  };
-}
-
-async function shotFiles(dir, idx) {
-  const base = path.join('shots', `shot_${String(idx).padStart(3, '0')}`);
-  const names = await readdir(path.join(dir, base)).catch(() => []);
-  const file = name => names.includes(name) ? `${base}/${name}` : undefined;
-  return {proxy: file('proxy.mp4'), reference: file('reference.png'), video: file('video.mp4')};
-}
-
-function artifactPath(job, relative) {
-  const dir = jobDir(job);
-  const target = path.resolve(dir, relative);
-  if (!target.startsWith(dir + path.sep) && target !== dir) throw httpError(403, 'path escapes the job');
-  return target;
-}
-
-// ----------------------------------------------------------------------------- running
-
-async function createJob(body, ideaOverride = null) {
-  const idea = String(ideaOverride ?? body.idea ?? '').trim();
-  if (!idea) throw httpError(400, 'idea is required');
-  if (idea.length > 2000) throw httpError(400, 'idea must be 2000 characters or fewer');
-  const flags = ['--create-only', idea, '--outputs', outputsRoot];
-  if (body.title) flags.push('--title', String(body.title).slice(0, 80));
-  const params = normalizeParams(body.params || {});
-  for (const [key, value] of Object.entries(params)) {
-    if (value === null || value === undefined || value === '') continue;
-    if (key === 'keywords') {
-      if (Array.isArray(value) && value.length) flags.push('--keywords', value.join(','));
-    } else {
-      flags.push(`--${key.replace(/_/g, '-')}`, String(value));
-    }
-  }
-  const output = await execCapture(flags);
-  const line = output.trim().split('\n').filter(Boolean).pop() || '';
-  let parsed;
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    throw httpError(500, `could not create the job: ${output.slice(-500)}`);
-  }
-  const id = path.basename(parsed.job);
-  return {id, job: parsed.job};
-}
-
-async function createFromBody(body) {
-  const mode = ['idea', 'script', 'json'].includes(body.mode) ? body.mode : 'idea';
-  let idea = String(body.idea || '').trim();
-  let bundle = null;
-  if (mode === 'script') {
-    const text = String(body.script || '');
-    if (!text.trim()) throw httpError(400, '剧本内容为空');
-    if (text.length > 60000) throw httpError(400, '剧本超过 60000 字，请拆分后再导入');
-    if (!idea) {
-      const first = text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || '剧本导入';
-      idea = first.slice(0, 80);
-    }
-  } else if (mode === 'json') {
-    bundle = body.bundle;
-    if (!bundle || typeof bundle !== 'object') throw httpError(400, '需要一个结构化 JSON 包');
-    await editorGlobal('intake_validate', {bundle});
-    if (!idea) idea = String(bundle?.plotChain?.script?.title || '结构化剧本').slice(0, 80);
-  } else if (!idea) {
-    throw httpError(400, 'idea is required');
-  }
-  const created = await createJob({...body, idea}, idea);
-  try {
-    if (mode === 'script') {
-      await editorAction(created.id, 'intake_set', {mode: 'text', text: String(body.script)});
-    } else if (mode === 'json') {
-      await editorAction(created.id, 'intake_set', {mode: 'json', bundle});
-    }
-  } catch (error) {
-    await rm(created.job, {recursive: true, force: true});
-    throw error;
-  }
-  broadcast({type: 'jobs_changed'});
-  return {...created, mode};
-}
-
-function normalizeParams(params) {
-  const {plots, shots, shots_limit: shotsLimit, shot_seconds: shotSeconds, genre, style, extra, keywords, protagonist, video_backend: backend} = params;
-  const clean = {plots, shots, shots_limit: shotsLimit, shot_seconds: shotSeconds, genre, style, extra, protagonist, video_backend: backend};
-  if (Array.isArray(keywords)) clean.keywords = keywords;
-  return Object.fromEntries(Object.entries(clean).filter(([, value]) => value !== undefined));
-}
-
-function execCapture(args) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(python, ['-m', 'agents.pipeline', ...args], {cwd: repoRoot});
-    let out = '';
-    let err = '';
-    child.stdout.on('data', (chunk) => (out += chunk));
-    child.stderr.on('data', (chunk) => (err += chunk));
-    child.on('exit', (code) => (code === 0 ? resolve(out) : reject(httpError(500, err.slice(-800) || `exit ${code}`))));
-  });
-}
-
-function httpError(status, message) {
-  const error = new Error(message);
-  error.status = status;
-  return error;
-}
-
-// ----------------------------------------------------------------------------- config
-
-async function readConfig(changes) {
-  const settings = await execJson(['-m', 'core.settings_io', changes ? 'save' : 'read'], changes);
-  const {workflow} = settings;
-  const stages = workflow.stages.map(key => catalog.stages.find(row => row.key === key));
-  return {...settings, catalog: {...catalog, stages, workflow}, python, repo_root: repoRoot,
-    checkpoint: settings.config.model_root || ''};
-}
-
-// ----------------------------------------------------------------------------- artifacts
-
-const ARTIFACT_TYPES = {
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
-  '.mp4': 'video/mp4', '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
-  '.md': 'text/markdown; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.log': 'text/plain; charset=utf-8',
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2', '.ico': 'image/x-icon',
-};
-
-async function streamArtifact(response, job, relative) {
-  let file;
-  try {
-    file = artifactPath(job, relative);
-    const info = await stat(file);
-    if (!info.isFile()) throw new Error('not a file');
-  } catch {
-    return sendJson(response, 404, {error: 'artifact not found'});
-  }
-  const type = ARTIFACT_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
-  response.writeHead(200, {'Content-Type': type, 'Cache-Control': 'no-store'});
-  pipeFile(file, response);
-}
-
-// A directory, a vanished file or a read error must never take the server down:
-// an unhandled 'error' on the stream is an uncaught exception in Node.
-function pipeFile(file, response) {
-  const stream = createReadStream(file);
-  stream.on('error', () => { try { response.destroy(); } catch { /* already closed */ } });
-  stream.pipe(response);
-}
-
-// ----------------------------------------------------------------------------- http
-
-function sendJson(response, status, payload) {
-  const body = JSON.stringify(payload);
-  response.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'});
-  response.end(body);
-}
-
-async function readBody(request, limit = 1 << 20) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > limit) throw httpError(413, 'body too large');
-    chunks.push(chunk);
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-}
+const {editorAction, editorGlobal, createFromBody, readConfig} = pythonBridge({
+  python, repoRoot, outputsRoot, jobDir, broadcast, catalog,
+});
 
 let vite = null;
 
@@ -405,9 +76,10 @@ const server = createServer(async (request, response) => {
   const url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
   try {
     if (url.pathname === '/api/events') return openEvents(request, response);
-    if (url.pathname === '/api/jobs' && request.method === 'GET') return sendJson(response, 200, {jobs: await listJobs()});
+    if (url.pathname === '/api/jobs' && request.method === 'GET') return sendJson(response, 200, {jobs: await listJobs(outputsRoot, runs)});
     if (url.pathname === '/api/job' && request.method === 'GET') {
-      const detail = await jobDetail(url.searchParams.get('id') || '');
+      const id = url.searchParams.get('id') || '';
+      const detail = await jobDetail(id, jobDir(id), runs.get(id));
       return detail ? sendJson(response, 200, detail) : sendJson(response, 404, {error: 'job not found'});
     }
     if (url.pathname === '/api/config' && request.method === 'GET') return sendJson(response, 200, await readConfig());
@@ -527,7 +199,7 @@ const server = createServer(async (request, response) => {
       return sendJson(response, 200, {ok: true});
     }
     if (url.pathname === '/api/artifact' && request.method === 'GET') {
-      return streamArtifact(response, url.searchParams.get('job') || '', url.searchParams.get('path') || '');
+      return streamArtifact(response, jobDir(url.searchParams.get('job') || ''), url.searchParams.get('path') || '');
     }
     if (url.pathname === '/api/health') return sendJson(response, 200, {ok: true, python, repoRoot});
     if (url.pathname.startsWith('/api/')) return sendJson(response, 404, {error: 'not found'});

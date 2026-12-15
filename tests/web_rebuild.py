@@ -45,9 +45,9 @@ def check(browser, base, job):
 def main():
     with TemporaryDirectory() as tmp, sync_playwright() as playwright:
         root = Path(tmp)
-        for folder in ("core", "agents", "web/dist"):
+        for folder in ("core", "agents", "web/dist", "web/server"):
             shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("web/server.mjs", "web/runs.mjs", "web/src/catalog.json"):
+        for name in ("web/server.mjs", "web/src/catalog.json"):
             (root / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, root / name)
         job = make_job(root / "outputs")
