@@ -12,7 +12,7 @@ WorldMax 把一段故事拆成多个镜头，让它们共享同一个 Three.js �
 
 克隆仓库后，用支持 H.264 的浏览器直接打开 `docs/demo/index.html`，即可同步拖动两段视频或跳转到指定镜头。无需安装依赖或配置密钥。演示已静音，切镜时花朵的姿态仍有跳变。
 
-**预览版状态**　这次三镜任务使用 Codex 本机 ChatGPT 登录编程，剧本、图像和视频走网关。进程中断后用同一任务续跑，生成文件全程未手改。可选 GPU 后端仍待实际推理验证。
+**预览版状态**　这次三镜任务使用 Codex 本机 ChatGPT 登录编程，剧本、图像和视频走网关。进程中断后用同一任务续跑，生成文件全程未手改。另已用两张 A800 单独验证本地 Ref2VA 的一个视频窗口。
 
 ## 镜头怎样衔接
 
@@ -164,6 +164,29 @@ python -m playwright install chromium
 使用上游的 `download_h3.py` 下载 checkpoint，默认目录是 `models/MiniMax-H3-ref2va`。模型权重适用 [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)。将 `WORLDMAX_VIDEO_BACKEND` 设为 `local`，或运行时传入 `--video-backend local`。按 GPU 数量配置 `WORLDMAX_TEXT_DEVICE` 和 `WORLDMAX_GENERATION_DEVICE`，使用独立环境时可通过 `WORLDMAX_PYTHON` 指定解释器。
 
 默认文本编码使用 `cuda:1`，视频生成使用 `cuda:0`。如果只看得到一张卡且显存足够，将两项都设为 `cuda:0`。先运行 `./worldmax "自检" --video-backend local --dry-run` 检查可见 CUDA 设备、H3 依赖、本地索引和权重分片。自检无法保证显存足够，也不验证文件内容。完整哈希校验请用[上游脚本](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/download_h3.py) 加 `--verify-only --output /权重目录的绝对路径`。
+
+### 本地视频验收（issue #2）
+
+[验收脚本](scripts/validate_local.py) 取《向日葵》白模视频前 121 帧和示例成片首帧，调用 `core.video.generate`。种子为 42，20 步去噪中的前 5 步使用白模视频。每次输出到新的 `outputs/h3-*/sunflower.mp4`。缺少网关配置时 doctor 仍会返回非零退出码，本测试只需本地 H3 与 FFmpeg 检查通过。
+
+含加载与释放模型共耗时 576.6 秒。每 500 毫秒采样一次，生成卡和文本卡显存峰值分别为 76.73 GiB 和 75.38 GiB。进程常驻内存在释放模型时达到峰值 136.97 GiB。单卡及 RTX 3090 尚未验证。上游哈希校验通过。输出完整解码通过，视频为 H.264、960 × 544、24 fps、121 帧（5.042 秒），音频为 48 kHz 双声道 AAC。跟踪推理进程及子进程的 connect 调用，未发现 IPv4 或 IPv6 连接。
+
+使用上文准备的本地化权重，替换上游校验脚本路径后执行以下命令。请在独立环境中安装 [GPU 依赖锁文件](requirements-local.lock)。视频验收使用 `filelock==4.1.0`，默认项目要求 `filelock<4`，两者需要分开安装。
+
+Linux x86-64 · 2 × NVIDIA A800-SXM4-80GB · NVIDIA 610.57.04 · Python 3.10.12 · PyTorch 2.7.1+cu126 · Diffusers 0.40.0.dev0 (90b4e34) · FFmpeg 6.0 · MiniMax-H3 `42ed227ee7df40d41602854ae760620d6eb651fe`
+
+```bash
+uv venv --python 3.10 outputs/h3-venv
+export WORLDMAX_PYTHON="$PWD/outputs/h3-venv/bin/python"
+uv pip install --python "$WORLDMAX_PYTHON" --index https://download.pytorch.org/whl/cu126 \
+  torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1
+uv pip install --python "$WORLDMAX_PYTHON" -r requirements-local.lock
+export CUDA_VISIBLE_DEVICES=0,1 WORLDMAX_TEXT_DEVICE=cuda:1 WORLDMAX_GENERATION_DEVICE=cuda:0
+export WORLDMAX_MODEL_ROOT="$PWD/models/MiniMax-H3-ref2va"
+python3 /path/to/CodeVideoModel/download_h3.py --verify-only --output "$WORLDMAX_MODEL_ROOT"
+./worldmax doctor --video-backend local
+HF_HUB_OFFLINE=1 "$WORLDMAX_PYTHON" -m scripts.validate_local
+```
 
 ## 配置 env
 

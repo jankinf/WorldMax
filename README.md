@@ -12,7 +12,7 @@ WorldMax turns a story into a multi-shot film set in a shared Three.js world. A 
 
 After cloning, open `docs/demo/index.html` in an H.264 browser to scrub both videos together. No keys or installation required. The clips are silent. Watch the flower at the cuts. Its angle changes abruptly between shots.
 
-**Preview status** · This three-shot run used Codex with a local ChatGPT login and gateway models for text, images and video. It resumed after a process interruption, with no manual edits to generated files. Local GPU inference remains unverified.
+**Preview status** · This three-shot run used Codex with a local ChatGPT login and gateway models for text, images and video. It resumed after a process interruption, with no manual edits to generated files. A separate local Ref2VA test passed on two A800 GPUs.
 
 ## How shots connect
 
@@ -100,6 +100,29 @@ python -m playwright install chromium
 Download the checkpoint with the upstream downloader under its [model license](THIRD_PARTY_NOTICES.md#minimax-h3-model-weights). Set `WORLDMAX_MODEL_ROOT`, `WORLDMAX_TEXT_DEVICE` and `WORLDMAX_GENERATION_DEVICE` for your machine. Use `--video-backend local` to opt in. The GPU stack is separate from the API lockfile.
 
 The defaults use `cuda:1` for text and `cuda:0` for generation. On a single visible GPU, set both to `cuda:0` if it has enough memory. Run `./worldmax "Check" --video-backend local --dry-run` before starting a job. It checks visible CUDA devices, H3 imports, the local index and weight shards. It cannot guarantee enough VRAM or validate file contents. For full hashes run the [upstream verifier](https://github.com/code-video-model/CodeVideoModel/blob/404e03d67c2977b441622ce94411470bb84984a8/download_h3.py) with `--verify-only --output /absolute/path/to/checkpoint`.
+
+### Local video validation (issue #2)
+
+The [test](scripts/validate_local.py) calls `core.video.generate` with the first 121 Sunflower proxy frames and the first frame of the demo film, seed 42 and 5 proxy steps out of 20. Each run creates `outputs/h3-*/sunflower.mp4`. Missing gateway settings still cause doctor to exit nonzero. This test only needs its local H3 and FFmpeg checks.
+
+The run took 576.6 s including load and cleanup. Peak device usage sampled every 500 ms was 76.73 GiB for generation and 75.38 GiB for text. Peak process RSS reached 136.97 GiB during cleanup. Single-card and RTX 3090 operation remain untested. The upstream hashes matched. All 121 frames decoded at 960 × 544, 24 fps (5.042 s), H.264 with 48 kHz stereo AAC. A process-tree trace of connect calls recorded no IPv4 or IPv6 connections.
+
+Use the localized checkpoint above and replace the upstream verifier path. Install the [GPU lockfile](requirements-local.lock) in a fresh environment. It records the video test’s `filelock==4.1.0`, while the default project requires `filelock<4`. Keep the default API environment separate.
+
+Linux x86-64 · 2 × NVIDIA A800-SXM4-80GB · NVIDIA 610.57.04 · Python 3.10.12 · PyTorch 2.7.1+cu126 · Diffusers 0.40.0.dev0 (90b4e34) · FFmpeg 6.0 · MiniMax-H3 `42ed227ee7df40d41602854ae760620d6eb651fe`
+
+```bash
+uv venv --python 3.10 outputs/h3-venv
+export WORLDMAX_PYTHON="$PWD/outputs/h3-venv/bin/python"
+uv pip install --python "$WORLDMAX_PYTHON" --index https://download.pytorch.org/whl/cu126 \
+  torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1
+uv pip install --python "$WORLDMAX_PYTHON" -r requirements-local.lock
+export CUDA_VISIBLE_DEVICES=0,1 WORLDMAX_TEXT_DEVICE=cuda:1 WORLDMAX_GENERATION_DEVICE=cuda:0
+export WORLDMAX_MODEL_ROOT="$PWD/models/MiniMax-H3-ref2va"
+python3 /path/to/CodeVideoModel/download_h3.py --verify-only --output "$WORLDMAX_MODEL_ROOT"
+./worldmax doctor --video-backend local
+HF_HUB_OFFLINE=1 "$WORLDMAX_PYTHON" -m scripts.validate_local
+```
 
 ## Troubleshooting
 
