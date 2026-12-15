@@ -422,6 +422,8 @@ export const english = {
   // Rebuild plans
   "按现有情节链重写剧本、重新分镜、重绘资产并重做全部镜头": "Rewrite the screenplay from the plot chain and rebuild the storyboard, assets and all shots",
   "按现有情节链重写剧本，并重新分镜、重做全部镜头": "Rewrite the screenplay from the plot chain and rebuild the storyboard and all shots",
+  "重建世界、资产库和全部镜头": "Rebuild the world, assets and all shots",
+  "重做受影响的镜头": "Rebuild the affected shots",
   "重建世界、资产库、分镜和全部镜头": "Rebuild the world, assets, storyboard and all shots",
   "按新情节链重写剧本、重建世界和全部镜头": "Rewrite the screenplay from the new plot chain and rebuild the world and all shots",
   "重新分镜、重绘资产并重做全部镜头": "Rebuild the storyboard, assets and all shots",

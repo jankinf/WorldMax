@@ -30,3 +30,33 @@ class RebuildTests(TestCase):
         self.assertFalse(job.screenplay_path.exists())
         self.assertEqual(read_json(job.plot_chain_path), saved)
         self.assertEqual(job.meta["scriptMode"], "edited")
+
+    def test_world_rebuild_respects_storyboard_validity(self):
+        job = self.job
+        self.assertNotIn("storyboard", [s["stage"] for s in rebuild.plan(job, from_stage="world")["stages"]])
+        chain = read_json(job.plot_chain_path)
+        chain["script"]["globalLocations"][0]["name"] = "New location"
+        for beat in chain["plots"]:
+            beat["location"] = "New location"
+        editor.save_chain(job, chain)
+        result = rebuild.execute(job, {"all_stale": True})
+        stages = [s["stage"] for s in result["stages"]]
+        self.assertLess(stages.index("storyboard"), stages.index("world"))
+        self.assertFalse(job.shots_path.exists())
+        self.assertFalse(job.world_dir.exists())
+        self.assertFalse(job.stale)
+
+    def test_mixed_scopes_move_only_the_affected_files(self):
+        job = self.job
+        board = read_json(job.shots_path)
+        board["shots"][0]["ffDesc"] = "Updated"
+        editor.save_storyboard(job, board)
+        job.mark_stale(["references", "video", "final"], "replacement", shots=[2])
+        plan = rebuild.plan(job, all_stale=True)
+        scopes = {s["stage"]: s.get("shots") for s in plan["stages"]}
+        self.assertEqual(scopes, {"shots": [0], "references": [0, 2], "video": [0, 2], "final": None})
+        self.assertEqual(plan["stages"], rebuild.execute(job, {"all_stale": True})["stages"])
+        self.assertFalse(job.shot_dir(0).exists())
+        self.assertTrue((job.shot_dir(1) / "video.mp4").exists())
+        self.assertEqual(list(job.shot_dir(2).iterdir()), [job.shot_dir(2) / "proxy.mp4"])
+        self.assertFalse(job.stale)
