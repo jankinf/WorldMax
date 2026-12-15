@@ -1,0 +1,200 @@
+"""Offline browser checks for the built workspace. Run after npm --prefix web run build."""
+
+import json
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+WEB = Path(__file__).resolve().parents[1] / "web"
+URL = "http://worldmax.test/"
+CONFIG = {
+    "catalog": json.loads((WEB / "src/catalog.json").read_text(encoding="utf-8")),
+    "config": {}, "overridden": [], "default_coder_backend": "codex", "default_coder_auth": "api",
+    "repo_root": "/demo", "python": "python", "video_backend": "api",
+}
+JOB = {
+    "id": "demo", "title": "世界", "idea": "Demo", "params": {"shots": 3, "shots_limit": 1},
+    "stages": {"script": {"finished": "yes", "beats": 3, "characters": 1},
+               "video": {"schedule": {"levels": [[0], [1]], "boundaries": [
+                   {"before": 0, "after": 1, "mode": "serial", "score": 0.8, "shared": ["编辑"]}]}}},
+}
+DETAIL = {
+    "id": JOB["id"], "meta": JOB, "log": ["保存", "Edit · 原始日志"],
+    "chain": {"script": {"title": "世界", "globalCharacters": [], "globalLocations": [], "stylePrompt": "编辑"},
+              "plots": [], "relationships": []},
+    "screenplay": {"title": "世界", "scenes": [{"plotId": 1, "sceneHeading": "场景", "dialogues": [],
+                                             "actionBlock": "动作", "synopsis": "梗概"}]},
+    "shots": [{"idx": i, "plotId": 1, "location": "Studio", "shotSize": "wide", "cameraMove": "static",
+               "cast": [], "props": [], "dialogue": [], "ffDesc": "参考帧", "files": {}} for i in range(2)],
+    "assets": {"locations": [], "props": [], "characters": [
+        {"name": "编辑", "front": "front.png", "closeup": "close.png", "description": "角色"}]},
+}
+
+
+def workspace(browser, locale, width, jobs):
+    page = browser.new_page(locale=locale, viewport={"width": width, "height": 844})
+    page.set_default_timeout(5000)
+    failures, writes = [], []
+    page.on("pageerror", lambda error: failures.append(str(error)))
+
+    def respond(route):
+        request = route.request
+        path = urlsplit(request.url).path
+        if request.method != "GET":
+            writes.append((request.method, path))
+            if path == "/api/rebuild/plan":
+                route.fulfill(json={
+                    "action": {"type": "shots", "shots": [1]}, "keep": ["世界", "资产库"],
+                    "stages": [{"stage": "shots", "shots": [1]}],
+                    "counts": {"shots_restaged": 1, "image_calls": 1, "video_clips": 1},
+                })
+            else:
+                route.fulfill(status=409, json={"error": "the job is running; stop it before editing"})
+        elif path == "/api/config":
+            route.fulfill(json=CONFIG)
+        elif path == "/api/jobs":
+            route.fulfill(json={"jobs": jobs})
+        elif path == "/api/job":
+            route.fulfill(json=DETAIL)
+        elif path == "/api/events":
+            route.fulfill(status=204)
+        elif path == "/api/artifact":
+            route.fulfill(status=404)
+        else:
+            asset = WEB / "dist" / (path.lstrip("/") or "index.html")
+            if asset.is_file() and asset.resolve().is_relative_to(WEB / "dist"):
+                route.fulfill(path=asset)
+            else:
+                route.abort()
+
+    page.route("**/*", respond)
+    page.goto(URL)
+    return page, failures, writes
+
+
+def fits(locator):
+    expect(locator).to_be_visible()
+    assert locator.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), str(locator)
+
+
+def check_new_project(browser):
+    page, failures, writes = workspace(browser, "zh-CN", 390, [])
+    expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
+    page.locator(".welcome button").click()
+    dialog = page.get_by_role("dialog")
+    dialog.locator("textarea").first.fill("世界 · Keep {count}")
+    dialog.get_by_label("界面语言").select_option("en")
+    expect(dialog.locator("textarea").first).to_have_value("世界 · Keep {count}")
+    expect(dialog.get_by_role("heading")).to_have_text("New video")
+    expect(dialog.locator(".style-card").first).to_contain_text("Cinematic realism")
+    fits(dialog)
+    dialog.get_by_text("Structured JSON", exact=True).click()
+    dialog.locator("textarea").fill("{}")
+    expect(dialog.locator(".form-error")).to_contain_text("plotChain and screenplay")
+    dialog.get_by_label("Interface language").select_option("zh-CN")
+    expect(dialog.locator(".form-error")).to_contain_text("需要 plotChain")
+    expect(dialog.locator("textarea")).to_have_value("{}")
+    dialog.get_by_label("界面语言").select_option("en")
+    page.reload()
+    expect(page).to_have_title("WorldMax · One world, one film")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.get_by_role("button", name="Toggle sidebar").click()
+    page.get_by_role("button", name="Settings").click()
+    dialog.locator("input[type=password]").first.fill("unsaved")
+    dialog.get_by_label("Interface language").select_option("zh-CN")
+    expect(dialog.locator("input[type=password]").first).to_have_value("unsaved")
+    fits(dialog)
+    dialog.get_by_role("button", name="关闭", exact=True).first.click()
+    page.add_init_script("Object.defineProperty(window, 'localStorage', {get() {throw new Error('blocked')}})")
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
+    page.locator(".topbar select").select_option("en")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    assert not failures and not writes, (failures, writes)
+    page.close()
+
+
+def check_job(browser, width):
+    page, failures, writes = workspace(browser, "en-US", width, [JOB])
+    picker = page.locator(".topbar select")
+    expect(picker).to_have_value("en")
+    fits(page.locator(".topbar"))
+    expect(page.locator("h1")).to_have_text("世界")
+    expect(page.locator(".timeline button").first).to_have_attribute("title", re.compile("Plot chain"))
+    tabs = page.locator(".tabs")
+    expect(page.locator(".timeline button").first).to_contain_text("1 character")
+    page.locator(".artifact-head button").click()
+    prompt = page.locator(".edit-form textarea").nth(2)
+    expect(prompt).to_have_value("编辑")
+    prompt.fill("世界 · {name} · prompt")
+    picker.select_option("zh-CN")
+    expect(prompt).to_have_value("世界 · {name} · prompt")
+    picker.select_option("en")
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    tabs.get_by_text("Screenplay", exact=True).click()
+    page.get_by_role("button", name="Edit", exact=True).click()
+    field = page.locator(".edit-form input").first
+    field.fill("保存 · untouched")
+    picker.select_option("zh-CN")
+    expect(tabs.locator(".is-selected")).to_have_text("剧本")
+    expect(field).to_have_value("保存 · untouched")
+    expect(page.locator("h1")).to_have_text("世界")
+    assert not writes, writes
+    page.get_by_role("button", name="保存", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("请先停止运行")
+    picker.select_option("en")
+    expect(page.get_by_role("alert")).to_contain_text("stop it before editing")
+    expect(field).to_have_value("保存 · untouched")
+    tabs.get_by_text("Storyboard", exact=True).click()
+    page.locator(".artifact-head button").click()
+    frame = page.locator(".edit-form textarea").first
+    frame.fill("Frame 1 · 参考帧")
+    picker.select_option("zh-CN")
+    expect(frame).to_have_value("Frame 1 · 参考帧")
+    expect(page.get_by_title("上移").first).to_be_disabled()
+    picker.select_option("en")
+    expect(page.get_by_title("Move up").first).to_be_disabled()
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    tabs.get_by_text("Shots", exact=True).click()
+    page.locator(".shot-picker button").last.click()
+    expect(page.get_by_label("Video schedule")).to_contain_text("Sequential")
+    picker.select_option("zh-CN")
+    expect(page.get_by_label("视频调度")).to_contain_text("串行")
+    expect(page.locator(".shot-detail h2")).to_have_text("镜头 1")
+    fits(page.locator(".content"))
+    page.get_by_role("button", name="重做此镜头", exact=True).click()
+    plan = page.get_by_role("dialog")
+    expect(plan).to_contain_text("重做 1 个受影响镜头")
+    plan.get_by_label("界面语言").select_option("en")
+    expect(plan).to_contain_text("1 shot to restage")
+    expect(plan.locator(".is-keep")).to_contain_text("Assets")
+    plan.get_by_role("button", name="Cancel", exact=True).click()
+    picker.select_option("zh-CN")
+    tabs.get_by_text("资产库", exact=True).click()
+    page.locator(".asset-pair button").first.click()
+    dialog = page.get_by_role("dialog")
+    dialog.locator("textarea").fill("角色 · draft")
+    dialog.get_by_label("界面语言").select_option("en")
+    expect(dialog.locator("textarea")).to_have_value("角色 · draft")
+    expect(dialog.locator("h2")).to_have_text("编辑")
+    expect(dialog).to_contain_text("Portrait")
+    fits(dialog)
+    dialog.get_by_role("button", name="Close").click()
+    tabs.get_by_text("Run log").click()
+    expect(page.locator(".log-view")).to_have_text("\n".join(DETAIL["log"]))
+    assert not failures and writes == [("POST", "/api/edit"), ("POST", "/api/rebuild/plan")], (failures, writes)
+    page.close()
+
+
+if __name__ == "__main__":
+    assert (WEB / "dist/index.html").is_file(), "Build web/dist first"
+    with sync_playwright() as playwright:
+        chromium = playwright.chromium.launch(executable_path=os.getenv("WORLDMAX_CHROMIUM") or None)
+        check_new_project(chromium)
+        for viewport in (1366, 390):
+            check_job(chromium, viewport)
+        chromium.close()
+    print("Workspace language checks passed")
