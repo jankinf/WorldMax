@@ -3,6 +3,7 @@ import type {RebuildPlan} from './types';
 
 // Only messages from the workspace API are mapped. Keep unknown diagnostics intact.
 const errors = {
+  'The project changed. Reopen the rebuild preview.': '项目已更改，请重新打开重建预览。',
   'create failed': '创建项目失败',
   'could not start': '无法开始生成',
   'save failed': '保存失败',

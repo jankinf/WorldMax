@@ -4,6 +4,7 @@
 // stdout is parsed for `[stage]` progress lines and streamed to the browser as
 // newline-delimited JSON. Nothing about a run is decided here — the web layer
 // only creates a job with parameters, starts it, and reads what the run wrote.
+import {pipelineManager} from './runs.mjs';
 import {spawn} from 'node:child_process';
 import {createReadStream} from 'node:fs';
 import {readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
@@ -28,8 +29,6 @@ const editing = new Set();
 
 // ----------------------------------------------------------------------------- run registry
 
-/** job slug -> {child, lines, subscribers, queue} */
-const runs = new Map();
 const subscribers = new Set();
 
 function broadcast(event) {
@@ -42,27 +41,7 @@ function broadcast(event) {
   }
 }
 
-function log(job) {
-  const run = runs.get(job);
-  return run ? run.lines : [];
-}
-
-function push(job, line) {
-  const run = runs.get(job);
-  if (!run) return;
-  run.lines.push(line);
-  if (run.lines.length > 4000) run.lines.splice(0, 1000);
-  broadcast({type: 'log', job, line});
-}
-
-function parseProgress(line) {
-  // "[script] ...", "[world] ...", "[shot 003] ...", "[assets] ...", "[final] ..."
-  const match = /^\[([a-z_]+)(?: (shot|world|place|portrait|prop|close-up)[^\]]*)?\]\s*(.*)$/.exec(line);
-  if (!match) return null;
-  return {stage: match[1], detail: match[3] || ''};
-}
-
-// ----------------------------------------------------------------------------- edit bridge
+const {runs, startPipeline, stopPipeline} = pipelineManager({python, repoRoot, jobDir, broadcast, httpError});
 
 function jobDir(id) {
   const name = String(id || '');
@@ -146,7 +125,7 @@ async function listJobs() {
     }
     const run = runs.get(entry.name);
     // A pipeline started outside the web (CLI, notebook) leaves run.lock behind while it runs.
-    const liveElsewhere = !run && Boolean(await lockPid(dir));
+    const liveElsewhere = !run?.child && Boolean(await lockPid(dir));
     jobs.push({
       id: entry.name,
       title: meta.title || '',
@@ -159,7 +138,7 @@ async function listJobs() {
       intake: meta.intake || null,
       running: Boolean(run && run.child) || liveElsewhere,
       external: liveElsewhere,
-      queued: run ? run.queue.length : 0,
+      queued: 0,
       error: run ? run.error || '' : '',
     });
   }
@@ -205,7 +184,7 @@ async function jobDetail(id) {
       : null,
     assets: library ? summarizeLibrary(library) : null,
     assetOverrides: overrides || {},
-    log: log(id).length ? log(id).slice(-600) : await tailRunLog(dir),
+    log: run?.lines.length && (run.child || !await lockPid(dir)) ? run.lines.slice(-600) : await tailRunLog(dir),
   };
 }
 
@@ -267,45 +246,6 @@ function artifactPath(job, relative) {
 }
 
 // ----------------------------------------------------------------------------- running
-
-function startPipeline(job, flags) {
-  const run = runs.get(job) || {lines: [], queue: []};
-  runs.set(job, run);
-  if (run.child) {
-    run.queue.push(flags);
-    push(job, `[web] queued: ${flags.join(' ')}`);
-    return {queued: true};
-  }
-  const args = ['-m', 'agents.pipeline', '--job', path.join(outputsRoot, job), ...flags];
-  push(job, `[web] $ ${python} ${args.join(' ')}`);
-  const child = spawn(python, args, {
-    cwd: repoRoot,
-    env: {...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8'},
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  run.child = child;
-  run.error = '';
-  broadcast({type: 'jobs_changed'});
-  const onData = (chunk) => {
-    for (const raw of chunk.toString('utf8').split(/\r?\n/)) {
-      if (!raw.trim()) continue;
-      push(job, raw);
-      const progress = parseProgress(raw);
-      if (progress) broadcast({type: 'progress', job, ...progress});
-    }
-  };
-  child.stdout.on('data', onData);
-  child.stderr.on('data', onData);
-  child.on('exit', (code) => {
-    run.child = null;
-    push(job, `[web] pipeline exited with code ${code}`);
-    if (code !== 0) run.error = `pipeline exited with code ${code}`;
-    broadcast({type: 'jobs_changed'});
-    const next = run.queue.shift();
-    if (next) startPipeline(job, next);
-  });
-  return {started: true};
-}
 
 async function createJob(body, ideaOverride = null) {
   const idea = String(ideaOverride ?? body.idea ?? '').trim();
@@ -532,9 +472,7 @@ const server = createServer(async (request, response) => {
       const job = String(body.job || '');
       jobDir(job);
       await assertIdle(job);
-      const result = await withEdit(job, () => editorAction(job, 'execute_rebuild', body));
-      startPipeline(job, []);
-      broadcast({type: 'jobs_changed'});
+      const result = await withEdit(job, () => startPipeline(job, [], body));
       return sendJson(response, 200, {...result, started: true});
     }
     if (url.pathname === '/api/world/revise' && request.method === 'POST') {
@@ -554,6 +492,7 @@ const server = createServer(async (request, response) => {
       const job = String(body.job || '');
       if (!job) throw httpError(400, 'job is required');
       const dir = jobDir(job);
+      await assertIdle(job);
       const meta = await readJsonOr(path.join(dir, 'job.json'), {});
       if (Object.keys(meta.stale || {}).length) {
         throw httpError(409, '有未重建的修改，请先用「重新生成」处理，或使用 rebuild 接口');
@@ -565,11 +504,7 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname === '/api/stop' && request.method === 'POST') {
       const body = await readBody(request);
-      const run = runs.get(String(body.job || ''));
-      if (run?.child) {
-        run.child.kill('SIGTERM');
-        push(String(body.job), '[web] stop requested');
-      }
+      stopPipeline(String(body.job || ''));
       return sendJson(response, 200, {ok: true});
     }
     if (url.pathname === '/api/job' && request.method === 'DELETE') {

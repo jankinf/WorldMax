@@ -30,7 +30,7 @@ from core.jsonutil import read_json, write_json, write_text
 ACTIONS = (
     "save_chain", "save_screenplay", "save_storyboard",
     "intake_set", "intake_validate", "template", "coder_login_check",
-    "asset", "archive", "plan_rebuild", "execute_rebuild",
+    "asset", "archive", "plan_rebuild",
     "request_world_revision",
 )
 
@@ -339,10 +339,6 @@ def plan_rebuild(job: Job, payload: dict) -> dict:
                         all_stale=bool(payload.get("all_stale")))
 
 
-def execute_rebuild(job: Job, payload: dict) -> dict:
-    return rebuild.execute(job, payload)
-
-
 # --------------------------------------------------------------------------- template
 
 def template(_payload: dict) -> dict:
@@ -430,7 +426,7 @@ def main(argv=None) -> None:
         "save_storyboard": save_storyboard, "intake_set": intake_set,
         "intake_validate": intake_validate, "asset": asset_action,
         "archive": archive_action, "plan_rebuild": plan_rebuild,
-        "execute_rebuild": execute_rebuild, "request_world_revision": request_world_revision,
+        "request_world_revision": request_world_revision,
     }
     try:
         if args.action == "template":

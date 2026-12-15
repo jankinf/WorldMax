@@ -30,6 +30,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from agents import rebuild
 from agents.doctor import tool_checks
 import agents.reference_assets as reference_assets
 import agents.script_writer as script_writer
@@ -146,9 +147,13 @@ def create(idea: str, *, title: str = "", params: dict | None = None,
 def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | None = None,
         settings: Settings | None = None, params: dict | None = None, title: str = "",
         outputs: Path | None = None, report=print, revise_world: Path | None = None,
-        regenerate_asset: bool = False, allow_stale: bool = False) -> Path:
+        regenerate_asset: bool = False, allow_stale: bool = False,
+        rebuild_request: dict | None = None, on_rebuilt=None) -> Path:
     settings = settings or Settings.load()
     edit_mode = bool(revise_world) or regenerate_asset
+
+    if rebuild_request is not None and (job is None or edit_mode or from_stage):
+        raise ValueError("Scoped rebuilds require an existing job and no other edit mode.")
 
     def prepare(stored):
         effective, resolved = _resolve_run(settings, stored, params)
@@ -173,6 +178,10 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         if not new_job:
             report(f"[pipeline] resuming: {job}")
             effective, resolved = prepare(job.params)
+            if rebuild_request is not None:
+                selected = rebuild.execute(job, rebuild_request)
+                if on_rebuilt:
+                    on_rebuilt(selected)
             stale = set(job.stale)
             if from_stage:
                 stale.difference_update(STAGES[STAGES.index(from_stage):])

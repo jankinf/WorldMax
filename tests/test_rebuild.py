@@ -2,6 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 from test_editor import make_job
 
@@ -87,3 +88,17 @@ class RebuildTests(TestCase):
         self.assertEqual(pipeline.resolve_params(self.job.params, None)["plots"], 2)
         with self.assertRaises(ValueError):
             pipeline.resolve_params(None, {"plots": 2})
+
+    def test_stale_preview_and_failed_preflight_do_not_archive(self):
+        job = self.job
+        request = {"shots": [0], "revision": rebuild.plan(job, shots=[0])["revision"]}
+        kwargs = dict(job=job, settings=Settings(), rebuild_request=request, report=lambda _: None)
+        with patch.object(pipeline, "preflight", return_value=["missing tool"]), self.assertRaises(RuntimeError):
+            pipeline.run(**kwargs)
+        self.assertTrue(job.final_video_path.exists())
+        job.mark_stale(["video"], "another edit", shots=[1])
+        with patch.object(pipeline, "preflight", return_value=[]), self.assertRaisesRegex(ValueError, "changed"):
+            pipeline.run(**kwargs)
+        self.assertFalse((job.root / "archive").exists())
+        self.assertTrue(job.stale)
+        self.assertFalse(job.lock_path.exists())

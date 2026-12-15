@@ -43,13 +43,15 @@ export function RebuildDialog({job, request, onClose, onStarted}: {
 
   if (!request) return null;
   const start = async () => {
+    if (!plan || busy) return;
     setBusy(true);
     setError('');
     try {
-      const result = await postJson<RebuildPlan>('/api/rebuild', {job: job.id, ...request});
+      const result = await postJson<RebuildPlan>('/api/rebuild', {job: job.id, ...request, revision: plan.revision});
       onStarted(result);
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : String(exc));
+    } finally {
       setBusy(false);
     }
   };

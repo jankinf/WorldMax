@@ -182,6 +182,7 @@ export type RebuildCounts = {
 };
 
 export type RebuildPlan = {
+  revision?: string;
   ok: boolean;
   label: string;
   action: {type: string; stage?: string; shots?: number[]};

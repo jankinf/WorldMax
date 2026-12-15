@@ -1,6 +1,9 @@
 """Build one ordered archive plan for both the Web preview and its execution."""
 from __future__ import annotations
 
+import hashlib
+import json
+
 from core.job import REFERENCE_FILES, STAGES, VIDEO_FILES, Job
 from core.jsonutil import read_json
 
@@ -104,13 +107,23 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
                  else "重建世界、资产库、分镜和全部镜头")
     counts = {"shots_restaged": len(scopes["shots"]), "coder_sessions": len(scopes["shots"]),
               "image_calls": len(scopes["references"]), "video_clips": len(scopes["video"])}
-    return {"ok": True, "label": label, "action": action, "stages": stages, "keep": keep, "counts": counts}
+    # Atomically replaced input files change even for two edits in one second.
+    version = hashlib.sha256(json.dumps(stages, sort_keys=True).encode())
+    for path in (job.root / "job.json", job.plot_chain_path, job.screenplay_path,
+                 job.shots_path, job.world_manifest_path, job.assets_dir / "library.json",
+                 job.assets_dir / "overrides.json"):
+        if path.is_file():
+            version.update(path.read_bytes())
+    return {"ok": True, "label": label, "action": action, "stages": stages, "keep": keep,
+            "counts": counts, "revision": version.hexdigest()}
 
 
 def execute(job: Job, request: dict) -> dict:
     selected = plan(job, from_stage=request.get("from"), shots=request.get("shots"),
                     media_shots=request.get("mediaShots") or request.get("media_shots"),
                     all_stale=bool(request.get("all_stale")))
+    if "revision" in request and request["revision"] != selected["revision"]:
+        raise ValueError("The project changed. Reopen the rebuild preview.")
     stages = {row["stage"]: set(row.get("shots", ())) for row in selected["stages"]}
     paths = []
     if "screenplay" in stages:
