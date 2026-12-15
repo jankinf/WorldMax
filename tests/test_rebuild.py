@@ -8,7 +8,7 @@ from test_editor import make_job
 from agents import editor, rebuild
 from agents.script_writer import intake
 from core.config import Settings
-from core.jsonutil import read_json
+from core.jsonutil import read_json, write_json
 
 
 class RebuildTests(TestCase):
@@ -60,3 +60,19 @@ class RebuildTests(TestCase):
         self.assertTrue((job.shot_dir(1) / "video.mp4").exists())
         self.assertEqual(list(job.shot_dir(2).iterdir()), [job.shot_dir(2) / "proxy.mp4"])
         self.assertFalse(job.stale)
+
+    def test_only_attached_anchors_propagate_and_pending_tasks_block_every_move(self):
+        job = self.job
+        for idx in (1, 2):
+            write_json(job.shot_dir(idx) / "video.json", {"anchorAttached": True})
+        task = job.shot_dir(2) / "video.task.json"
+        write_json(task, {"task_id": "pending"})
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            rebuild.execute(job, {"shots": [0]})
+        self.assertTrue((job.shot_dir(0) / "video.mp4").exists())
+        write_json(job.shot_dir(2) / "video.json", {"anchorAttached": False})
+        plan = rebuild.execute(job, {"shots": [0]})
+        self.assertEqual(plan["counts"]["video_clips"], 2)
+        self.assertTrue((job.shot_dir(1) / "reference.png").exists())
+        self.assertFalse((job.shot_dir(1) / "video.mp4").exists())
+        self.assertTrue(task.exists())

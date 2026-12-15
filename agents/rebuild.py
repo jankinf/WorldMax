@@ -27,6 +27,22 @@ def _indices(job: Job) -> set[int]:
     return {int(p.name[5:]) for p in job.shots_dir.glob("shot_*") if p.name[5:].isdigit()}
 
 
+def _dependent_clips(job: Job, indices: set[int], affected: set[int]) -> None:
+    """Follow actual anchor attachments, including chains across serial cuts."""
+    if not affected:
+        return
+    schedule = job.meta.get("stages", {}).get("video", {}).get("schedule", {})
+    linked = {row["after"] for row in schedule.get("boundaries", [])
+              if row.get("mode") in ("serial", "anchor")}
+    for idx in sorted(indices - affected):
+        if idx - 1 not in affected:
+            continue
+        record = job.shot_dir(idx) / "video.json"
+        data = read_json(record) if record.is_file() else {}
+        if data.get("anchorAttached", bool(data.get("anchor")) or idx in linked):
+            affected.add(idx)
+
+
 def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = None,
          media_shots: list[int] | None = None, all_stale: bool = False) -> dict:
     """Every request also covers pending edits, even when their scopes differ."""
@@ -60,6 +76,8 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
         if key in full:
             full.update(SCOPED[SCOPED.index(key):])
             affected.update(indices)
+        if key == "video":
+            _dependent_clips(job, indices, affected)
         scopes[key] = sorted(affected)
 
     full.add("final")

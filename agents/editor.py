@@ -213,10 +213,13 @@ def save_storyboard(job: Job, payload: dict) -> dict:
     shot_list = validate_storyboard({"filmPrompt": film_prompt or "",
                                      "shots": shots, "warnings": payload.get("warnings") or []},
                                     chain, int(job.params.get("shot_seconds") or 10))
+    previous_prompt = film_prompt
     old_shots: list[dict] = []
     if job.shots_path.is_file():
         try:
-            old_shots = read_json(job.shots_path).get("shots") or []
+            previous = read_json(job.shots_path)
+            old_shots = previous.get("shots") or []
+            previous_prompt = previous.get("filmPrompt")
         except (OSError, ValueError):
             old_shots = []
     affected = _changed_shots(old_shots, shot_list.shots)
@@ -234,6 +237,8 @@ def save_storyboard(job: Job, payload: dict) -> dict:
         # A trailing shot was removed: no remaining shot needs restaging, but the
         # old final still contains it.
         job.mark_stale(["final"], "分镜删除了镜头", source="storyboard")
+    if previous_prompt != film_prompt:
+        job.mark_stale(["video", "final"], "全片提示词已编辑", source="storyboard")
     rebuild_hint = {"shots": affected} if affected else {"from": "final"}
     return _stale_result(job, warnings=shot_list.warnings, affectedShots=affected,
                          storyboardValid=True, rebuild=rebuild_hint)
