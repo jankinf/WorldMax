@@ -1,11 +1,4 @@
-"""Prompt assembly for the plot chain.
-
-``OUTPUT_CONTRACT`` mirrors :mod:`models` exactly; when one changes, change both.
-The world-specific additions are the two sentences about tables being meshes
-(``globalLocations`` / ``globalProps`` / ``globalCharacters``) and about
-per-beat state — the story is not only a script, it is a place that has to be
-built and then edited, not rebuilt, every few seconds.
-"""
+"""Build generation and repair prompts from the plot-chain constraints."""
 
 from __future__ import annotations
 

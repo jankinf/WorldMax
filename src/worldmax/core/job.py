@@ -1,19 +1,7 @@
-"""Run layout: one directory per job, one area per stage.
+"""Job state, locking and artifact paths.
 
-    outputs/<job>/
-      job.json                    the brief and a ledger of finished stages
-      script/                     plot_chain.json, screenplay.json, screenplay.txt
-      world/                      the one living world (case/, world.json, views/)
-      storyboard/shots.json       the fixed-length shot list
-      assets/                     reference library rendered from the world
-      shots/shot_000/             proxy.mp4, reference.png, video.mp4, manifest.json
-      final/                      final.mp4, final.png
-      archive/<stamp>/            what `--from` moved aside
-
-Stages read earlier stages only through these files, and every artifact that
-already exists is reused, so re-running a job resumes it. ``archive`` is how a
-stage is redone: its artifacts (and everything downstream) are moved, never
-deleted, so a paid result can always be recovered.
+The ledger records progress. Each stage decides which files it can reuse.
+Rebuilds archive affected files and keep the published film until replacement.
 """
 
 from __future__ import annotations
@@ -321,7 +309,7 @@ class Job:
             if not (isinstance(record, dict) and record.get("task_id") and record.get("url")):
                 raise ValueError(
                     f"Cannot rebuild {folder.name} with an unresolved video.task.json. "
-                    "Resume with --job or check the gateway task history first. See docs/gateway.md.")
+                    "Use ./worldmax resume DIR or check the gateway task history first. See docs/gateway.md.")
 
     def archive(self, from_stage: str) -> Path | None:
         """Move ``from_stage``'s artifacts and everything downstream to ``archive/<stamp>/``."""

@@ -9,7 +9,7 @@ Two passes, one agent, because both answer "what does the story say":
    see the previous scene's tail and every character's last lines, so voices do
    not drift across a long film.
 
-Each pass is reused from disk when present: re-running a job never pays twice.
+A completed plot chain can be reused if screenplay generation fails.
 """
 
 from __future__ import annotations

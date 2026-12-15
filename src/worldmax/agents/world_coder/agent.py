@@ -4,8 +4,7 @@
 ``world.json`` (marks, cameras, bounds, implemented states). The pipeline then
 verifies it — files, schema, a film-mode render, a still of every location and
 prop through ``setView`` — and hands every problem back to the coder for another
-round. The storyboard and the reference library both read this world, so it is
-not accepted until it renders.
+round. Both asset rendering and shot staging require a verified world.
 
 **Shots.** Shot N is staged in a copy of the world as it stands after shot N-1.
 The copy's files are snapshotted; anything the session changes in them is put
@@ -81,11 +80,7 @@ def _prepare(work: Path, offset: float, shot_seconds: int) -> None:
     for module in ("__init__.py", "config.py", "render.py"):
         shutil.copyfile(ROOT / "src/worldmax/core" / module, work / "core" / module)
     write_text(work / "render.py", RENDER_PY)
-    # The character builder ships with the task. A coder left to write its own figure
-    # reaches for an articulated body — shoulders, elbows, hands, feet — because that
-    # is what a character "looks like"; the skill says a cylinder is enough, and the
-    # repaint erases the rest. Handing it the builder removes the opportunity, and the
-    # file is locked so it cannot be replaced.
+    # All character modules use the same protected figure builder.
     templates = Path(__file__).resolve().parent / "templates"
     figure = templates / "figure.js"
     if figure.is_file():

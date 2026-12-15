@@ -204,10 +204,7 @@ is empty at that moment.
 --- BRIEF ---
 """
 
-# The CLI silently withholds the pixels of an attachment that is too heavy: the
-# model then answers "image input unavailable" and everything looks like a pass.
-# A 1600x202 contact sheet of real frames is enough to trip it, so every image is
-# downscaled and recompressed before it is attached.
+# Compress large images to fit the coding CLI attachment limit.
 ATTACHMENT_MAX_BYTES = 70_000
 ATTACHMENT_MAX_WIDTH = 1280
 

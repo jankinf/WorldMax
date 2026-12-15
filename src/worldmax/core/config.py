@@ -1,13 +1,4 @@
-"""Every constant, endpoint and credential WorldMax uses.
-
-Two ideas live here:
-
-* the **render contract** — every clip must be exactly the same size, rate and
-  frame count, or the film cannot be concatenated without rescaling. MiniMax-H3
-  needs one 121-frame window (5.042 s) per pass, so a shot is 2 windows = 242 frames.
-* the **settings object** — one place that resolves gateway URL, model names and
-  credentials from environment variables, then ``.env``.
-"""
+"""Render timing, gateway configuration and runtime settings."""
 
 from __future__ import annotations
 
@@ -34,13 +25,7 @@ def tool_paths() -> tuple[str, str, str | None]:
 
 FFMPEG, FFPROBE, CHROMIUM = tool_paths()
 
-# --------------------------------------------------------------------------- render contract
-# Shared by the world coder, the reference stage, the video stage and ffmpeg.
-#
-# A shot is 242 frames (10.08 s). The video model was trained on 121-frame clips
-# (5.04 s), so the video stage renders each shot as two of those in a row: proxy
-# window 0, then window 1 starting from window 0's real last frame. Keeping the
-# model inside its trained length is why a shot is an even number of windows.
+# H3 consumes 121-frame windows. Every shot contains one to three whole windows.
 WIDTH, HEIGHT, FPS = 960, 544, 24
 CLIP_FRAMES = 121            # what MiniMax-H3 renders in one pass
 WINDOWS = 2                  # clips per shot (default)

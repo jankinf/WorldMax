@@ -15,7 +15,7 @@ The two generated files are what keep a directory self-consistent: the world
 directory's shot index is empty, a shot directory's lists only that shot. Nothing
 ever imports a file that is not there.
 
-``world.json`` is what the storyboard and the reference stage read to know the
+``world.json`` is what shot staging and the reference stage read to know the
 world's geometry — so it is validated, not trusted::
 
     {"units": "metres", "up": "y",
@@ -161,7 +161,7 @@ def check_files(root: Path, entries: list[dict]) -> list[str]:
 
 
 def check_manifest(root: Path, chain, states: dict) -> list[str]:
-    """Hold ``world.json`` to the schema the storyboard and the asset stage rely on."""
+    """Hold ``world.json`` to the schema shot staging and asset rendering rely on."""
     path = root / "world.json"
     if not path.is_file():
         return ["missing world.json"]

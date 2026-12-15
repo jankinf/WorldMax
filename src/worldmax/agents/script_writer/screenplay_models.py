@@ -1,8 +1,7 @@
 """The screenplay: dialogue and action written onto the plot chain, one scene per beat.
 
 The screenplay may not invent: a scene maps to exactly one beat, and a line may
-only be spoken by someone cast in that beat. Framing is not written here — that
-belongs to the storyboard, which reads the world's layout before choosing shots.
+only be spoken by someone cast in that beat. The storyboard determines the framing.
 """
 
 from __future__ import annotations

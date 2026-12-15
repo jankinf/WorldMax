@@ -235,11 +235,7 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
             except OSError as exc:
                 raise AssetError(f"Invalid cached frame {frame}. Rebuild the reference frames explicitly.") from exc
     if reference.is_file() and record_path.is_file() and (not keyframes or tail.is_file()):
-        # The record is only reusable if it still carries every field the video stage
-        # reads. A record written before the appearance sheets existed has no
-        # ``identity``, and returning it as-is would silently send the video model no
-        # appearance reference at all. Recompute those fields from the existing image
-        # instead of repainting: the painted frame is still correct.
+        # Reconstruct missing appearance sheets without repainting the reference.
         if record.get("identity") is None or any(
                 not Path(item.get("sheet", "")).is_file() for item in record["identity"]):
             record["identity"] = identity_groups(shot, lib, entries, out)

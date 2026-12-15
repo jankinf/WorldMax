@@ -87,9 +87,9 @@ Codex 和 Claude Code 使用 CLI 默认模型，Copilot 使用 `--model auto`。
 
 ### Gateway API · 编程网关
 
-`WORLDMAX_CODER_AUTH=api` is the default, including for existing installations. Set `WORLDMAX_CODER_MODEL` to a model with tool use and image input. Use the shared gateway or set **both** `WORLDMAX_CODER_BASE_URL` and `WORLDMAX_CODER_API_KEY` for a separate service. Codex and Claude Code use temporary CLI configurations. Include the API version prefix for Codex. Claude Code appends `/v1/messages`, so WorldMax strips a trailing `/v1`. See [execution permissions](../.github/SECURITY.md).
+`WORLDMAX_CODER_AUTH=api` is the default. Set `WORLDMAX_CODER_MODEL` to a model with tool use and image input. Use the shared gateway or set **both** `WORLDMAX_CODER_BASE_URL` and `WORLDMAX_CODER_API_KEY` for a separate service. Codex and Claude Code use temporary CLI configurations. Include the API version prefix for Codex. Claude Code appends `/v1/messages`, so WorldMax strips a trailing `/v1`. See [execution permissions](../.github/SECURITY.md).
 
-默认值为 `api`，已有配置无需修改。请将 `WORLDMAX_CODER_MODEL` 设为支持工具调用和图片输入的模型 ID。默认沿用公共网关，使用独立服务时请同时填写编程网关地址和专用密钥。Codex 和 Claude Code 使用临时配置。Codex 地址包含版本前缀，通常为 `/v1`。Claude Code 会追加 `/v1/messages`，因此 WorldMax 会先去掉末尾的 `/v1`。
+默认值为 `api`。请将 `WORLDMAX_CODER_MODEL` 设为支持工具调用和图片输入的模型 ID。默认沿用公共网关，使用独立服务时请同时填写编程网关地址和专用密钥。Codex 和 Claude Code 使用临时配置。Codex 地址包含版本前缀，通常为 `/v1`。Claude Code 会追加 `/v1/messages`，因此 WorldMax 会先去掉末尾的 `/v1`。
 
 ### Check configuration · 配置自检
 
@@ -124,11 +124,11 @@ The flags apply once. Check `coder_backend`, `coder_auth`, `notes` and `problems
 
 In the workspace, review the proxy, reference and video rows separately. Changing a shot can affect later shots that used its final frame. A replacement asset can require a new clip while keeping the proxy. Reopen the preview if the project changes before confirmation. Stop an external run in the terminal where you started it.
 
-If the second image fails in keyframe mode, resume the same job. WorldMax keeps the first image. New jobs record input fingerprints for proxies, references, clips and gateway tasks. If inputs differ, restore the original inputs or explicitly rebuild the affected shots. Check pending gateway tasks before rebuilding. Older artifacts without fingerprints still use the available file and media checks.
+If the second image fails in keyframe mode, resume the same job. WorldMax keeps the first image. WorldMax records input fingerprints for proxies, references, clips and gateway tasks. If inputs differ, restore the original inputs or explicitly rebuild the affected shots. Check pending gateway tasks before rebuilding.
 
 在工作台中分别查看白模、参考帧和视频的重建范围。修改一镜可能影响使用其末帧的后续镜头。替换资产时，相关镜头通常可保留白模。确认前如果项目有新改动，请重新打开预览。外部任务请在启动它的终端停止。
 
-首尾帧模式下，如果尾帧生成失败，续跑同一任务会保留已完成的首帧。新生成的白模、参考帧、视频和网关任务会记录输入指纹。输入不一致时，请恢复原输入，或核对未决网关任务后主动重建相关镜头。缺少指纹的旧产物仍沿用已有文件和媒体检查。
+首尾帧模式下，如果尾帧生成失败，续跑同一任务会保留已完成的首帧。新生成的白模、参考帧、视频和网关任务会记录输入指纹。输入不一致时，请恢复原输入，或核对未决网关任务后主动重建相关镜头。
 
 ### Unconfirmed video requests · 核对未确认的任务
 

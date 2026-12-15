@@ -183,7 +183,7 @@ def validate(payload: dict, chain, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> 
             "atmosphere": plot["atmosphere"],
             "locationState": plot.get("locationState", ""),
             "propStates": {k: v for k, v in prop_states.items() if v},
-            # Kept for the reference prompt and older artifacts; the beats are authoritative.
+            # The reference prompt uses this summary. Beats define the timing.
             "motionDesc": "；".join(beat["action"] for beat in shot["beats"]),
         })
 

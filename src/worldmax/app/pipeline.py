@@ -1,23 +1,4 @@
-"""WorldMax pipeline: one idea in, a long film out.
-
-    script_writer      idea → plot chain (the world's cast list) → screenplay
-    storyboard         the film cut into shots, each divided into two-second beats
-    world_coder        one persistent Three.js world built to serve that shot list
-    reference_assets   canon library photographed from the world, repainted photoreal
-    world_coder        every shot staged in the world, in order → proxy.mp4
-    reference_assets   each shot's photoreal first frame from its proxy + the library
-    video_producer     render each shot via API or a local model → final.mp4
-
-A job's parameters (beats, shots, genre, style, …) are stored in its ``job.json``
-when it is created, so resuming needs only ``resume DIR``; a parameter given
-again on the command line overrides the stored one from then on. Every artifact
-on disk is reused. ``--from STAGE`` moves that stage's artifacts and everything
-downstream to ``archive/`` (nothing is deleted) and redoes them.
-
-    ./worldmax generate "一艘星际飞船在太空中漂流，船长决定独自登上未知星球" --plots 6 --shots 10
-    ./worldmax resume outputs/20261030-154200-xxx
-    ./worldmax resume outputs/20261030-154200-xxx --from storyboard
-"""
+"""Run or resume one film under a job lock, using the stage order in core.workflow."""
 
 from __future__ import annotations
 
@@ -50,13 +31,7 @@ REGENERATE_REQUEST = "assets/regenerate_request.json"
 
 
 def preflight(settings: Settings, *, mode: str = "full") -> list[str]:
-    """Everything that would fail a run *after* it has already spent money.
-
-    Checked once, before a job is created: a missing ffmpeg, browser, coding
-    agent or checkpoint is a configuration error, not a mid-film accident.
-    ``mode="image"`` only checks the image gateway settings (a repaint needs no GPU);
-    ``mode="world"`` checks the coding tools but not the video backend.
-    """
+    """Check local dependencies and configuration for the requested operation."""
     problems = settings.gateway_problems(mode)
     for _, errors in tool_checks(settings, mode):
         problems.extend(errors)
@@ -164,9 +139,9 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         if idea is None:
             raise ValueError("supply an idea or an existing job")
         if from_stage:
-            raise ValueError("--from only applies to an existing job (--job DIR)")
+            raise ValueError("--from only applies to an existing job (resume DIR)")
         if edit_mode:
-            raise ValueError("--revise-world / --regenerate-asset need --job DIR")
+            raise ValueError("--revise-world / --regenerate-asset need an existing job (resume DIR)")
         effective, resolved = prepare(None)
         job = create(idea, title=title, params=resolved, outputs=outputs)
         report(f"[pipeline] new job: {job}")
@@ -283,8 +258,7 @@ def _stages(job: Job, settings: Settings, report) -> Path:
         settings, job, chain, world, report))
     _stage(job, "shots", report, lambda: world_coder.code_shots(
         job, chain, shot_list, settings, limit=p["shots_limit"], report=report))
-    # An older run may already have proxies and clips beyond the trial limit.
-    # Pass the same explicit range to every consumer, including the final join.
+    # Limit every consumer, including the final join, even when more clips exist.
     limit = p["shots_limit"]
     selected = replace(shot_list, shots=shot_list.shots[:limit]) if limit is not None else shot_list
     _stage(job, "references", report, lambda: reference_assets.run(
@@ -317,7 +291,7 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     elif command == "generate":
         parser.add_argument("idea", metavar="IDEA", help="the film idea in one sentence")
     else:
-        # Legacy CLI and the Web bridge still send the original arguments.
+        # The Web bridge supplies the job directory as a named option.
         parser.add_argument("idea", nargs="?", help="the film idea in one sentence")
         parser.add_argument("--job", type=Path, metavar="DIR", help="resume an existing job directory")
     if command != "resume":
@@ -365,11 +339,11 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
                         help="check the environment and print the resolved parameters, then stop")
     args = parser.parse_args(argv)
     if (args.idea is None) == (args.job is None):
-        parser.error("supply either an idea or --job DIR")
+        parser.error("supply an idea to generate or a directory to resume")
     if args.revise_world and args.regenerate_asset:
         parser.error("--revise-world and --regenerate-asset are separate operations")
     if (args.revise_world or args.regenerate_asset) and not args.job:
-        parser.error("--revise-world / --regenerate-asset need --job DIR")
+        parser.error("--revise-world / --regenerate-asset need an existing job (resume DIR)")
     if (args.revise_world or args.regenerate_asset) and args.from_stage:
         parser.error("--revise-world / --regenerate-asset cannot be combined with --from")
 

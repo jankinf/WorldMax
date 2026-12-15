@@ -107,10 +107,7 @@ class VideoWorker:
         identity = _identity_images(out / "reference_record.json")
         identity_groups = _identity_sheets(out / "reference_record.json")
         if not identity:
-            # The whole point of the reference stage is that the model sees the library,
-            # not just the painted frame. An empty list means the reference record was
-            # written before the sheets existed; failing here is far better than
-            # rendering every window with no appearance evidence and calling it done.
+            # Every window requires the appearance sheets from the reference stage.
             raise RuntimeError(
                 f"shot {idx:03d}: reference_record.json carries no appearance sheets; "
                 "re-run the references stage so the video model receives the library images")
