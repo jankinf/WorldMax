@@ -70,11 +70,10 @@ class WorldError(RuntimeError):
 
 def _prepare(work: Path, offset: float, shot_seconds: int) -> None:
     """Everything a session needs to render offline: runtime, renderer, contract."""
-    work.mkdir(parents=True, exist_ok=True)
-    for name in ("three.module.js", "LICENSE.threejs"):
-        target = work / "vendor" / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / "vendor" / name, target)
+    vendor = work / "vendor"
+    vendor.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "vendor" / "three.module.js", vendor / "three.module.js")
+    shutil.copyfile(ROOT / "LICENSES" / "ThreeJS-MIT.txt", vendor / "LICENSE.threejs")
     (work / "core").mkdir(exist_ok=True)
     for module in ("__init__.py", "config.py", "render.py"):
         shutil.copyfile(ROOT / "core" / module, work / "core" / module)
@@ -84,7 +83,8 @@ def _prepare(work: Path, offset: float, shot_seconds: int) -> None:
     # is what a character "looks like"; the skill says a cylinder is enough, and the
     # repaint erases the rest. Handing it the builder removes the opportunity, and the
     # file is locked so it cannot be replaced.
-    figure = Path(__file__).resolve().parent / "templates" / "figure.js"
+    templates = Path(__file__).resolve().parent / "templates"
+    figure = templates / "figure.js"
     if figure.is_file():
         target = work / "case" / "world" / "figure.js"
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -108,7 +108,7 @@ def _prepare(work: Path, offset: float, shot_seconds: int) -> None:
     index = work / "case" / "index.html"
     if not index.exists():
         index.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / "vendor" / "index.template.html", index)
+        shutil.copyfile(templates / "index.template.html", index)
 
 
 def _prompt(task: str, repair: bool) -> str:

@@ -29,7 +29,7 @@ workflows. The upstream MIT license and copyright notice are reproduced in full.
 copyright notice.
 
 - [Three.js repository](https://github.com/mrdoob/three.js)
-- [Three.js MIT license](vendor/LICENSE.threejs)
+- [Three.js MIT license](LICENSES/ThreeJS-MIT.txt)
 
 ## MiniMax-H3 model weights
 

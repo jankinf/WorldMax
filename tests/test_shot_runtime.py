@@ -6,12 +6,25 @@ from unittest import TestCase, skipUnless
 
 from agents.world_coder import contract
 from agents.world_coder.agent import _prepare, _verify_shot_dispatch
-from core.config import CHROMIUM
+from core.config import CHROMIUM, ROOT
 from core.jsonutil import write_text
 from core.render import open_world
 
 
 class ShotRuntimeTests(TestCase):
+    def test_prepared_world_keeps_license_and_existing_page(self):
+        with TemporaryDirectory() as folder:
+            world = Path(folder)
+            _prepare(world, 0.0, 5)
+            self.assertEqual((world / "vendor/LICENSE.threejs").read_bytes(),
+                             (ROOT / "LICENSES/ThreeJS-MIT.txt").read_bytes())
+            page = world / "case/index.html"
+            self.assertEqual(page.read_bytes(),
+                             (ROOT / "agents/world_coder/templates/index.template.html").read_bytes())
+            page.write_text("custom", encoding="utf-8")
+            _prepare(world, 5.0, 5)
+            self.assertEqual(page.read_text(encoding="utf-8"), "custom")
+
     def test_offset_matches_generated_window(self):
         for seconds in (5, 10, 15):
             for idx in range(12):
