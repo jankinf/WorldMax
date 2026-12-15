@@ -358,7 +358,8 @@ def _api(settings: Settings, proxy: Path, reference: Path, prompt: str, output: 
                     payload["image_tail"] = _upload(client, tail, "image/png")
             # Persist intent before sending: a timeout, crash or invalid response may
             # leave a billed job on the gateway even if we never receive its ID.
-            write_json(task_file, {"state": "unconfirmed", "model": settings.video_model})
+            write_json(task_file, {"state": "unconfirmed", "model": settings.video_model,
+                                   "inputVersion": version})
             try:
                 response = client.post("/videos/generations", json=payload)
             except httpx.HTTPError as exc:

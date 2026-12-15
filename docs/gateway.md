@@ -135,13 +135,14 @@ If the second image fails in keyframe mode, resume the same job. WorldMax keeps 
 If a request may have been accepted but the ID is missing, WorldMax keeps an
 `unconfirmed` record in the shot's `video.task.json` and stops automatic submission.
 Stop the job and check the gateway history. If you find the matching task, back
-up the file and replace the marker with `{"task_id":"YOUR_TASK_ID"}`, then resume
+up the file. Replace only `"state": "unconfirmed"` with `"task_id": "YOUR_TASK_ID"`.
+Keep `inputVersion` and all other fields intact, then resume
 with `./worldmax resume DIR`. Only if the provider confirms no task was accepted or the task
 failed, move the marker aside before retrying. If unsure, keep it and contact the provider.
 
 如果网关可能已受理请求但未返回任务 ID，程序会在镜头目录的 `video.task.json`
 中保留 `unconfirmed` 标记并停止自动提交。停止任务后核对网关记录。找到对应任务时，
-备份文件，再将内容改为 `{"task_id":"实际任务ID"}`，使用 `./worldmax resume DIR` 续跑。
+备份文件，仅把 `"state": "unconfirmed"` 改为 `"task_id": "实际任务ID"`，保留原有的 `inputVersion` 等字段。使用 `./worldmax resume DIR` 续跑。
 只有确认未受理或任务已失败后，才可移走标记并重新提交。无法确认时请保留文件并联系服务商。
 
 ## Protocol variants · 兼容格式

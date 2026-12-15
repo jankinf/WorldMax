@@ -69,6 +69,23 @@ class VideoTests(unittest.TestCase):
                 self.assertEqual(json.loads(self.task.read_text())["state"], "unconfirmed")
                 self.task.unlink()
 
+    def test_recovered_id_cannot_be_reused_after_inputs_change(self):
+        self.create = {}
+        with self.assertRaises(video.SubmissionError):
+            self.render()
+        record = json.loads(self.task.read_text())
+        record["task_id"] = "123"
+        del record["state"]
+        self.task.write_text(json.dumps(record))
+        self.ref.write_bytes(b"changed")
+        self.calls.clear()
+        with self.assertRaisesRegex(video.SubmissionError, "inputs changed"):
+            self.render()
+        self.assertEqual(self.calls, [])
+        self.ref.write_bytes(b"fixture")
+        self.render()
+        self.assertEqual(self.calls, ["/api/videos/123", "/result"])
+
     def test_creation_timeout_and_invalid_response_preserve_intent(self):
         original = self.respond
         for outcome in (httpx.ReadTimeout("timeout"), httpx.Response(502), httpx.Response(200, text="bad")):
