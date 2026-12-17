@@ -24,7 +24,7 @@ Click either preview to open the original film.
 
 **Relive** is a 6-shot, 60.5 s revenge-drama short generated from one idea.
 
-- Idea: `帮我制作一个爽剧类型的短片，标题是：重活一世，我要当太子`
+- Idea: `帮我制作一个爽剧类型的短片，标题是：重活一世`
 - Flags: `--plots 5 --shots 6 --shot-seconds 10 --genre modern_urban --style cinematic_realism`
 
 **Linear Equations in Two Unknowns** is a 5-shot, 50.4 s math lesson in which a teacher derives `x = 2, y = 3` on a chalkboard with substitution; the board stays legible across shots, something a text-driven pipeline cannot guarantee.
