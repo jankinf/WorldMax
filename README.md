@@ -136,3 +136,9 @@ In the default video reference mode, both anchor and serial shots receive the pr
 | A video request is unconfirmed | [Check the gateway history](docs/gateway.md#recovery) before retrying to avoid duplicate charges. |
 
 [Local GPU video generation](docs/local-video.md) · [Contributing](.github/CONTRIBUTING.md) · [Apache-2.0 license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Questions
+
+If you run into problems, scan the QR code to join the WorldMax group and ask there.
+
+![WorldMax official group QR code](docs/images/official-group.png)
