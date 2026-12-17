@@ -4,6 +4,8 @@
 
 WorldMax turns an idea or a screenplay into a multi-shot film. A coding agent stages the action and camera moves in a shared Three.js world. The browser renders a rough animation called a *proxy* to guide motion and framing. A video model combines the proxy with reference images to render each shot, and WorldMax joins the clips into a film.
 
+Paper: [WorldMax: Agentic Long Video Generation from a Code World](https://arxiv.org/abs/2612.25832) (arXiv:2612.25832).
+
 **Sunflower** · A gardening robot waters a sunflower in a greenhouse and watches it lift its head. The proxy is on the left and the finished film is on the right.
 
 ![Side-by-side comparison of the proxy and all three shots of Sunflower](docs/demo/comparison.webp)
@@ -134,6 +136,22 @@ In the default video reference mode, both anchor and serial shots receive the pr
 | A video request is unconfirmed | [Check the gateway history](docs/gateway.md#recovery) before retrying to avoid duplicate charges. |
 
 [Local GPU video generation](docs/local-video.md) · [Contributing](.github/CONTRIBUTING.md) · [Apache-2.0 license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Citation
+
+If you use WorldMax in your research, please cite our paper:
+
+```bibtex
+@misc{ding2026worldmaxagenticlongvideo,
+      title={WorldMax: Agentic Long Video Generation from a Code World},
+      author={Renhua Ding and Jingwen Zhang and Xiao Yang and Kun He and Zhengwei Fang and Kang Zhao},
+      year={2026},
+      eprint={2612.25832},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.25832},
+}
+```
 
 ## Questions
 

@@ -4,6 +4,8 @@
 
 WorldMax 把一句创意或一份剧本变成多镜头短片。编程智能体在同一个 Three.js 世界里安排角色、动作和机位，浏览器渲染白模视频（Proxy）来确定运动和构图。视频模型结合白模与外观参考图生成各镜头，WorldMax 再将它们拼成完整影片。
 
+论文：[WorldMax: Agentic Long Video Generation from a Code World](https://arxiv.org/abs/2612.25832)（arXiv:2612.25832）。
+
 **《向日葵》**　温室里的园艺机器人给向日葵浇水，花朵缓缓抬头。左侧是白模，右侧是成片。
 
 ![《向日葵》三个镜头的白模与成片同步对比](docs/demo/comparison.webp)
@@ -134,6 +136,22 @@ flowchart TD
 | 无法确认视频请求是否已受理 | 重试前先[核对网关任务](docs/gateway.md#recovery)，避免重复计费。 |
 
 [本地 GPU 视频生成](docs/local-video.md#本地推理) · [贡献指南](.github/CONTRIBUTING.md) · [Apache-2.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+
+## 引用
+
+如果 WorldMax 对您的研究有帮助，欢迎引用我们的论文：
+
+```bibtex
+@misc{ding2026worldmaxagenticlongvideo,
+      title={WorldMax: Agentic Long Video Generation from a Code World},
+      author={Renhua Ding and Jingwen Zhang and Xiao Yang and Kun He and Zhengwei Fang and Kang Zhao},
+      year={2026},
+      eprint={2612.25832},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.25832},
+}
+```
 
 ## 问题咨询
 
