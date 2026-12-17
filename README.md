@@ -10,6 +10,50 @@ WorldMax turns an idea or a screenplay into a multi-shot film. A coding agent st
 
 [Watch the film](docs/demo/final.mp4) · [View the proxy](docs/demo/proxy.mp4) · [Offline comparison](docs/demo/index.html) (after cloning, open `docs/demo/index.html` in a browser to scrub both videos together)
 
+### More demo films
+
+**Relive** — a 6-shot, 60.5 s revenge-drama short generated from one idea prompt.
+
+[Watch the film](docs/demo/relive.mp4)
+
+![Contact sheet of all six shots of Relive](docs/demo/relive.png)
+
+**Linear Equations in Two Unknowns** — a 5-shot, 50.4 s math lesson in which a teacher derives `x = 2, y = 3` on a chalkboard that stays legible across shots, something a text-driven pipeline cannot guarantee.
+
+[Watch the film](docs/demo/linear-equations.mp4)
+
+![Contact sheet of all five shots of the math lesson](docs/demo/linear-equations.png)
+
+#### Input prompts
+
+- **Relive** (`--plots 5 --shots 6 --shot-seconds 10 --genre modern_urban --style cinematic_realism`):
+  `帮我制作一个爽剧类型的短片，标题是：重活一世`
+- **Linear Equations in Two Unknowns** (`--plots 5 --shots 5 --shot-seconds 10 --genre modern_urban --style cinematic_realism`):
+  `一节初中数学课堂：女老师在黑板前用代入消元法讲解二元一次方程组 x + y = 5 与 2x − y = 1，逐步板书推导，最后得出 x = 2、y = 3，镜头始终正对黑板，板书清晰可读。`
+  with `--extra`:
+  `全片是一支面向初中生的数学教学演示短片，没有剧情冲突。核心要求：黑板上用清晰的白色粉笔字写出并逐步讲解二元一次方程组 x + y = 5 与 2x − y = 1 的代入消元法。黑板在每个镜头中都占据画面大部分，机位稳定正对黑板，粉笔字端正清晰、易于辨认。板书内容必须严格为：x + y = 5；2x − y = 1；由 x + y = 5 得 x = 5 − y；代入 2x − y = 1 得 2(5 − y) − y = 1；化简得 10 − 3y = 1，3y = 9，y = 3；所以 x = 5 − 3 = 2；最终答案 x = 2，y = 3。画面需要清晰可读的黑板文字（这是教学重点），不要字幕、水印、台标或其它多余文字。镜头之间换行干净有序，新板书逐步出现，已写内容保持不动。`
+
+#### Models
+
+| Role | Model |
+|---|---|
+| Script, storyboard, coding agent (world, shots, code and visual review) | DeepSeek V4.1 Flash|
+| Reference images and shot first frames (`WORLDMAX_IMAGE_MODEL`) | `doubao-seedream-5.0-pro` |
+| Video clips (`WORLDMAX_VIDEO_MODEL`) | `MiniMax-H3` |
+
+#### Key configuration
+
+| Setting | Value |
+|---|---|
+| `WORLDMAX_VIDEO_BACKEND` | `api` |
+| `WORLDMAX_VIDEO_REFERENCE` | `reference` (the proxy clip carries motion) |
+| `WORLDMAX_VIDEO_RESOLUTION` | `768P` |
+| `WORLDMAX_CODER_BACKEND` / `WORLDMAX_CODER_AUTH` | `copilot` / `api` (gateway key) |
+| `WORLDMAX_CODER_REPAIRS` (repair/review rounds per world or shot) | `2` |
+| `WORLDMAX_IMAGE_WORKERS` | `4` |
+| `WORLDMAX_SHOT_SECONDS` | `10` (242 frames per shot, 960×544, 24 fps) |
+| `WORLDMAX_SEED` | `42` |
+
 ## Quick start
 
 The default [gateway](docs/gateway.md) setup requires no local GPU or model weights. Install Bash, [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, and one [coding CLI](docs/gateway.md#coding-agents). WorldMax defaults to Codex and also supports Claude Code and Copilot.
