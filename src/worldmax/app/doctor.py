@@ -46,7 +46,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="./worldmax doctor", description=__doc__)
     parser.add_argument("--coder-backend", choices=CODER_BACKENDS)
     parser.add_argument("--coder-auth", choices=CODER_AUTH_MODES)
-    parser.add_argument("--video-backend", choices=("api", "local"))
+    parser.add_argument("--video-backend", choices=("api", "local", "h3"))
     args = parser.parse_args(argv)
     try:
         settings = Settings.load()

@@ -123,7 +123,7 @@ flowchart TD
 | 自检通过但请求失败 | 自检只检查本机。核对[网关接口和模型权限](docs/gateway.md)。 |
 | 无法确认视频请求是否已受理 | 重试前先[核对网关任务](docs/gateway.md#recovery)，避免重复计费。 |
 
-[本地 GPU 视频生成](docs/local-video.md#本地推理) · [贡献指南](.github/CONTRIBUTING.md) · [Apache-2.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+[服务化 H3 ref2va](docs/h3-ref2va.md#配置) · [本地 GPU 视频生成](docs/local-video.md#本地推理) · [贡献指南](.github/CONTRIBUTING.md) · [Apache-2.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
 ## 引用
 

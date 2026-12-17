@@ -34,7 +34,7 @@ export type Params = {
   keywords: string[];
   protagonist: string;
   extra: string;
-  video_backend: 'local' | 'api';
+  video_backend: 'local' | 'api' | 'h3';
 };
 
 export type ShotSchedule = {

@@ -324,8 +324,9 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
                         help="override WORLDMAX_CODER_BACKEND for this invocation")
     parser.add_argument("--coder-auth", choices=CODER_AUTH_MODES,
                         help="use gateway API credentials or the coding CLI's local account for this invocation")
-    parser.add_argument("--video-backend", choices=("api", "local"),
-                        help="override the video backend. Local requires a GPU and checkpoint.")
+    parser.add_argument("--video-backend", choices=("api", "local", "h3"),
+                        help="override the video backend. Local needs a GPU and checkpoint; "
+                             "h3 needs a served MiniMax-H3 ref2va endpoint.")
     if command != "generate":
         parser.add_argument("--from", dest="from_stage", choices=STAGES,
                             help="redo this stage and everything after it (old results go to archive/)")

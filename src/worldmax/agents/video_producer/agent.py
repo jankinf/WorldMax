@@ -78,7 +78,11 @@ class VideoWorker:
                 if anchor:
                     files.append(anchor)
             role = anchor_role if anchor and not keyframes else None
-            return fingerprint([shot_inputs(shot), style, film_prompt, role], files)
+            # A cached clip belongs to the backend that made it. Switching to a
+            # served H3 (or changing its model or step count) must not silently
+            # keep a gateway clip of the same shot and prompt.
+            return fingerprint([shot_inputs(shot), style, film_prompt, role,
+                                _backend_identity(self.settings)], files)
 
         if clip.is_file():
             cached = read_json(out / "video.json") if (out / "video.json").is_file() else {"idx": idx}
@@ -130,7 +134,7 @@ class VideoWorker:
         # must read only its own beats, or the second pass replays the opening.
         timing = shot_timing(self.settings.shot_seconds)
         window_prompts = None
-        if self.settings.video_backend == "local" and timing.windows > 1:
+        if self.settings.video_backend in ("local", "h3") and timing.windows > 1:
             window_prompts = [
                 prompt_for(shot, style, film_prompt, window=index,
                            window_start=index * CLIP_SECONDS, window_seconds=CLIP_SECONDS,
@@ -271,6 +275,14 @@ def _identity_sheets(record_path: Path) -> list[dict]:
         return []
     return [sheet for sheet in (record.get("identity") or [])
             if sheet.get("sheet") and Path(sheet["sheet"]).is_file()]
+
+
+def _backend_identity(settings: Settings):
+    """Which video backend made a clip, and the settings that change its output."""
+    if settings.video_backend == "h3":
+        return ("h3", settings.h3_endpoint, settings.h3_model,
+                settings.h3_media, settings.h3_steps)
+    return (settings.video_backend, settings.video_reference)
 
 
 

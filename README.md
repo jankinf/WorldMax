@@ -123,7 +123,7 @@ In the default video reference mode, both anchor and serial shots receive the pr
 | A request fails after `doctor` passes | `doctor` checks local settings and tools only. Verify [gateway endpoints and model access](docs/gateway.md). |
 | A video request is unconfirmed | [Check the gateway history](docs/gateway.md#recovery) before retrying to avoid duplicate charges. |
 
-[Local GPU video generation](docs/local-video.md) · [Contributing](.github/CONTRIBUTING.md) · [Apache-2.0 license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Served H3 ref2va](docs/h3-ref2va.md) · [Local GPU video generation](docs/local-video.md) · [Contributing](.github/CONTRIBUTING.md) · [Apache-2.0 license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Citation
 

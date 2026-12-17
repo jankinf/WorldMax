@@ -97,6 +97,12 @@ class Settings:
     # sends only the first/last photoreal frames.
     video_reference: str = "reference"
     video_resolution: str = ""
+    # A served MiniMax-H3 ref2va (SGLang /v1/videos). The model is a path on the
+    # *service* host; conditions are sent inline as base64 data URIs by default.
+    h3_base_url: str = "http://127.0.0.1:30053"
+    h3_model: str = ""
+    h3_steps: int = 24
+    h3_media: str = "inline"
     model_root: Path = ROOT / "models/MiniMax-H3-ref2va"
     text_device: str = "cuda:1"
     generation_device: str = "cuda:0"
@@ -136,7 +142,7 @@ class Settings:
         if not settings.model_root.is_absolute():
             settings.model_root = root / settings.model_root
         for name in ("keep_steps", "seed", "coding_timeout", "coder_repairs", "clip_retries",
-                     "image_workers", "shot_seconds", "video_workers"):
+                     "image_workers", "shot_seconds", "video_workers", "h3_steps"):
             setattr(settings, name, int(getattr(settings, name)))
         if settings.shot_seconds not in SHOT_SECONDS_CHOICES:
             raise ConfigError(f"shot_seconds must be one of {SHOT_SECONDS_CHOICES}, "
@@ -150,8 +156,13 @@ class Settings:
             raise ConfigError("WORLDMAX_CODER_BACKEND must be one of " + ", ".join(CODER_BACKENDS))
         if settings.coder_auth not in CODER_AUTH_MODES:
             raise ConfigError("WORLDMAX_CODER_AUTH must be one of " + ", ".join(CODER_AUTH_MODES))
-        if settings.video_backend not in ("local", "api"):
-            raise ConfigError(f"video_backend must be 'local' or 'api', got {settings.video_backend!r}")
+        if settings.video_backend not in ("local", "api", "h3"):
+            raise ConfigError(f"video_backend must be 'api', 'local' or 'h3', "
+                              f"got {settings.video_backend!r}")
+        if settings.h3_media not in ("inline", "path"):
+            raise ConfigError(f"h3_media must be 'inline' or 'path', got {settings.h3_media!r}")
+        if settings.video_backend == "h3" and not settings.h3_base_url.startswith(("http://", "https://")):
+            raise ConfigError("WORLDMAX_H3_BASE_URL must start with http:// or https://")
         return settings
 
     def _separate_gateway(self, url: str) -> bool:
@@ -174,13 +185,16 @@ class Settings:
                 groups["Video API"] = ["video_model"]
                 if self._separate_gateway(self.video_base_url):
                     groups["Video API"].append("video_api_key")
+            elif self.video_backend == "h3":
+                groups["H3 ref2va"] = ["h3_model"]
         return {label: [name for name in names if not getattr(self, name)] for label, names in groups.items()}
 
     def gateway_problems(self, mode: str = "full") -> list[str]:
         missing = [name for names in self.gateway_checks(mode).values() for name in names]
         if not missing:
             return []
-        return ["Missing gateway settings: " + ", ".join(missing) + ". Set them in .env or via WORLDMAX_<NAME>."]
+        label = "Missing H3 ref2va settings" if self.video_backend == "h3" else "Missing gateway settings"
+        return [label + ": " + ", ".join(missing) + ". Set them in .env or via WORLDMAX_<NAME>."]
 
     @property
     def coder_label(self) -> str:
@@ -195,6 +209,11 @@ class Settings:
         if self._separate_gateway(self.coder_base_url) and not self.coder_api_key:
             raise ConfigError("Set WORLDMAX_CODER_API_KEY for the separate coding gateway.")
         return url, self.coder_api_key or self.require_key("the coding agent")
+
+    @property
+    def h3_endpoint(self) -> str:
+        """The SGLang /v1/videos root. It has no API key of its own."""
+        return self.h3_base_url.rstrip("/")
 
     @property
     def video_endpoint(self) -> tuple[str, str]:

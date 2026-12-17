@@ -108,4 +108,4 @@ class DotenvTests(TestCase):
         source = Path(__file__).resolve().parents[1] / ".env.example"
         for line in source.read_text().splitlines():
             if line and not line.startswith("#"):
-                self.assertRegex(line, r"^WORLDMAX_[A-Z_]+=$")
+                self.assertRegex(line, r"^WORLDMAX_[A-Z0-9_]+=$")

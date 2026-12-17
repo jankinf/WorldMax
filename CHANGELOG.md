@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an `h3` video backend for a served MiniMax-H3 ref2va (SGLang `/v1/videos`). Conditions carry the proxy window and appearance images inline as base64 data URIs, or absolute paths on a shared host. Each model window is its own recoverable task; clips are normalized to the render contract before joining. Configure with `WORLDMAX_H3_BASE_URL`, `WORLDMAX_H3_MODEL`, `WORLDMAX_H3_STEPS` and `WORLDMAX_H3_MEDIA`. See [the setup guide](docs/h3-ref2va.md).
+
 - Verified a one-shot preview and continuation to three shots with a local Codex login and API media generation. The first clip was reused unchanged. All 363 frames matched the source clips, and the workspace download matched the assembled file.
 
 - Verified one local MiniMax-H3 Ref2VA window with the GPU extra and shared uv lock on two 80 GB A800 cards. The decoded clip contains 121 frames and stereo audio.

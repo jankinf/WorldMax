@@ -8,6 +8,7 @@ import type {Catalog, Params} from './types';
 const LABELS = {
   api: '网关 API（无需本地 GPU）',
   local: '本地 MiniMax-H3（可选，需 GPU 和模型权重）',
+  h3: 'H3 ref2va 服务（无需本地 GPU）',
 } as const;
 
 type Mode = 'idea' | 'script' | 'json';
@@ -287,6 +288,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
             <span>{t('视频后端')}</span>
             <select value={params.video_backend} onChange={(event) => set('video_backend', event.target.value as Params['video_backend'])} disabled={busy}>
               <option value="api">{t(LABELS.api)}</option>
+              <option value="h3">{t(LABELS.h3)}</option>
               <option value="local">{t(LABELS.local)}</option>
             </select>
           </label>
