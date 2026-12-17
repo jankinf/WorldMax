@@ -4,6 +4,8 @@
 
 WorldMax 把一句创意或一份剧本变成多镜头短片。编程智能体在同一个 Three.js 世界里安排角色、动作和机位，浏览器渲染白模视频（Proxy）来确定运动和构图。视频模型结合白模与外观参考图生成各镜头，WorldMax 再将它们拼成完整影片。
 
+论文：[WorldMax: Agentic Long Video Generation from a Code World](https://arxiv.org/abs/2612.25832)（arXiv:2612.25832）。
+
 **《向日葵》**　温室里的园艺机器人给向日葵浇水，花朵缓缓抬头。左侧是白模，右侧是成片。
 
 ![《向日葵》三个镜头的白模与成片同步对比](docs/demo/comparison.webp)
@@ -12,47 +14,24 @@ WorldMax 把一句创意或一份剧本变成多镜头短片。编程智能体�
 
 ### 更多示例成片
 
-**《重活一世》**　6 个镜头、60.5 秒的爽剧短片，由一句创意直接生成。左侧是白模，右侧是成片。
+下面两部成片由同一条流水线从一句创意生成：DeepSeek V4.1 Flash（`deepseek-flash`）编写剧本、分镜与编程智能体，`doubao-seedream-5.0-pro` 生成参考图与每镜首帧，MiniMax-H3 经网关 API 生成视频片段。两次运行共用以下关键配置：`WORLDMAX_VIDEO_BACKEND=api`、`WORLDMAX_VIDEO_REFERENCE=reference`（整段白模作为运动参考）、`WORLDMAX_VIDEO_RESOLUTION=768P`、每镜 10 秒（242 帧，960×544，24 fps）、`WORLDMAX_CODER_BACKEND=copilot` 与 `WORLDMAX_CODER_AUTH=api`（网关密钥）、每个世界或镜头最多 2 轮复审/修复（`WORLDMAX_CODER_REPAIRS=2`）、`WORLDMAX_IMAGE_WORKERS=4`、`WORLDMAX_SEED=42`。
 
-![《重活一世》白模与成片并列对比](docs/demo/comparison-relive.webp)
-
-[观看成片](docs/demo/relive.mp4) · [查看白模](docs/demo/relive-proxy.mp4) · [离线对比](docs/demo/relive.html)（克隆后在浏览器打开 `docs/demo/relive.html`，可同步拖动两段视频）
-
-**《二元一次方程组·代入消元法》**　5 个镜头、50.4 秒的数学教学短片，老师在黑板上逐步推导出 `x = 2, y = 3`，跨镜头板书清晰可读——这是纯文本驱动的流水线难以保证的。左侧是白模，右侧是成片。
-
-![数学教学短片白模与成片并列对比](docs/demo/comparison-linear-equations.webp)
-
-[观看成片](docs/demo/linear-equations.mp4) · [查看白模](docs/demo/linear-equations-proxy.mp4) · [离线对比](docs/demo/linear-equations.html)（克隆后在浏览器打开 `docs/demo/linear-equations.html`，可同步拖动两段视频）
-
-#### 输入创意 Prompt
-
-- **《重活一世》**（`--plots 5 --shots 6 --shot-seconds 10 --genre modern_urban --style cinematic_realism`）：
-  `帮我制作一个爽剧类型的短片，标题是：重活一世，我要当太子`
-- **《二元一次方程组·代入消元法》**（`--plots 5 --shots 5 --shot-seconds 10 --genre modern_urban --style cinematic_realism`）：
-  `一节初中数学课堂：女老师在黑板前用代入消元法讲解二元一次方程组 x + y = 5 与 2x − y = 1，逐步板书推导，最后得出 x = 2、y = 3，镜头始终正对黑板，板书清晰可读。`
-  并附加 `--extra`：
-  `全片是一支面向初中生的数学教学演示短片，没有剧情冲突。核心要求：黑板上用清晰的白色粉笔字写出并逐步讲解二元一次方程组 x + y = 5 与 2x − y = 1 的代入消元法。黑板在每个镜头中都占据画面大部分，机位稳定正对黑板，粉笔字端正清晰、易于辨认。板书内容必须严格为：x + y = 5；2x − y = 1；由 x + y = 5 得 x = 5 − y；代入 2x − y = 1 得 2(5 − y) − y = 1；化简得 10 − 3y = 1，3y = 9，y = 3；所以 x = 5 − 3 = 2；最终答案 x = 2，y = 3。画面需要清晰可读的黑板文字（这是教学重点），不要字幕、水印、台标或其它多余文字。镜头之间换行干净有序，新板书逐步出现，已写内容保持不动。`
-
-#### 使用模型
-
-| 环节 | 模型 |
+| 《重活一世》 · 60.5 秒 | 《二元一次方程组·代入消元法》 · 50.4 秒 |
 |---|---|
-| 剧本、分镜、编程智能体（世界编写、镜头编排、代码审查与画面审查） | DeepSeek V4.1 Flash（`deepseek-flash`） |
-| 参考图与每镜首帧（`WORLDMAX_IMAGE_MODEL`） | `doubao-seedream-5.0-pro` |
-| 视频片段（`WORLDMAX_VIDEO_MODEL`） | `MiniMax-H3`（通过网关 API） |
+| [![《重活一世》](docs/demo/relive-final.webp)](docs/demo/relive.mp4) | [![《二元一次方程组·代入消元法》](docs/demo/linear-equations-final.webp)](docs/demo/linear-equations.mp4) |
 
-#### 关键配置
+点击任意预览即可打开原视频成片。
 
-| 配置项 | 取值 |
-|---|---|
-| `WORLDMAX_VIDEO_BACKEND` | `api` |
-| `WORLDMAX_VIDEO_REFERENCE` | `reference`（整段 proxy 视频作为运动参考） |
-| `WORLDMAX_VIDEO_RESOLUTION` | `768P` |
-| `WORLDMAX_CODER_BACKEND` / `WORLDMAX_CODER_AUTH` | `copilot` / `api`（网关密钥） |
-| `WORLDMAX_CODER_REPAIRS`（世界与每个镜头的复审/修复轮次） | `2` |
-| `WORLDMAX_IMAGE_WORKERS` | `4` |
-| `WORLDMAX_SHOT_SECONDS` | `10`（每镜 242 帧，960×544，24 fps） |
-| `WORLDMAX_SEED` | `42` |
+**《重活一世》** 是 6 个镜头、60.5 秒的爽剧短片，由一句创意直接生成。
+
+- 输入创意：`帮我制作一个爽剧类型的短片，标题是：重活一世`
+- 运行参数：`--plots 5 --shots 6 --shot-seconds 10 --genre modern_urban --style cinematic_realism`
+
+**《二元一次方程组·代入消元法》** 是 5 个镜头、50.4 秒的数学教学短片：老师在黑板上用代入消元法逐步推导出 `x = 2, y = 3`，板书跨镜头清晰可读——这是纯文本驱动的流水线难以保证的。
+
+- 输入创意：`一节初中数学课堂：女老师在黑板前用代入消元法讲解二元一次方程组 x + y = 5 与 2x − y = 1，逐步板书推导，最后得出 x = 2、y = 3，镜头始终正对黑板，板书清晰可读。`
+- 附加约束（`--extra`）：`全片是一支面向初中生的数学教学演示短片，没有剧情冲突。核心要求：黑板上用清晰的白色粉笔字写出并逐步讲解二元一次方程组 x + y = 5 与 2x − y = 1 的代入消元法。黑板在每个镜头中都占据画面大部分，机位稳定正对黑板，粉笔字端正清晰、易于辨认。板书内容必须严格为：x + y = 5；2x − y = 1；由 x + y = 5 得 x = 5 − y；代入 2x − y = 1 得 2(5 − y) − y = 1；化简得 10 − 3y = 1，3y = 9，y = 3；所以 x = 5 − 3 = 2；最终答案 x = 2，y = 3。画面需要清晰可读的黑板文字（这是教学重点），不要字幕、水印、台标或其它多余文字。镜头之间换行干净有序，新板书逐步出现，已写内容保持不动。`
+- 运行参数：`--plots 5 --shots 5 --shot-seconds 10 --genre modern_urban --style cinematic_realism`
 
 ## 快速开始
 
@@ -136,6 +115,22 @@ flowchart TD
 | 无法确认视频请求是否已受理 | 重试前先[核对网关任务](docs/gateway.md#recovery)，避免重复计费。 |
 
 [本地 GPU 视频生成](docs/local-video.md#本地推理) · [贡献指南](.github/CONTRIBUTING.md) · [Apache-2.0 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+
+## 引用
+
+如果 WorldMax 对您的研究有帮助，欢迎引用我们的论文：
+
+```bibtex
+@misc{ding2026worldmaxagenticlongvideo,
+      title={WorldMax: Agentic Long Video Generation from a Code World},
+      author={Renhua Ding and Jingwen Zhang and Xiao Yang and Kun He and Zhengwei Fang and Kang Zhao},
+      year={2026},
+      eprint={2612.25832},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.25832},
+}
+```
 
 ## 问题咨询
 
