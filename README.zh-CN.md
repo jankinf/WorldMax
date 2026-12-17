@@ -10,6 +10,50 @@ WorldMax 把一句创意或一份剧本变成多镜头短片。编程智能体�
 
 [观看成片](docs/demo/final.mp4) · [查看白模](docs/demo/proxy.mp4) · [离线对比](docs/demo/index.html)（克隆后在浏览器打开 `docs/demo/index.html`，可同步拖动两段视频）
 
+### 更多示例成片
+
+**《重活一世》**　6 个镜头、60.5 秒的爽剧短片，由一句创意直接生成。
+
+[观看成片](docs/demo/relive.mp4)
+
+![《重活一世》六个镜头的联系表](docs/demo/relive.png)
+
+**《二元一次方程组·代入消元法》**　5 个镜头、50.4 秒的数学教学短片，老师在黑板上逐步推导出 `x = 2, y = 3`，跨镜头板书清晰可读——这是纯文本驱动的流水线难以保证的。
+
+[观看成片](docs/demo/linear-equations.mp4)
+
+![数学教学短片五个镜头的联系表](docs/demo/linear-equations.png)
+
+#### 输入创意 Prompt
+
+- **《重活一世》**（`--plots 5 --shots 6 --shot-seconds 10 --genre modern_urban --style cinematic_realism`）：
+  `帮我制作一个爽剧类型的短片，标题是：重活一世，我要当太子`
+- **《二元一次方程组·代入消元法》**（`--plots 5 --shots 5 --shot-seconds 10 --genre modern_urban --style cinematic_realism`）：
+  `一节初中数学课堂：女老师在黑板前用代入消元法讲解二元一次方程组 x + y = 5 与 2x − y = 1，逐步板书推导，最后得出 x = 2、y = 3，镜头始终正对黑板，板书清晰可读。`
+  并附加 `--extra`：
+  `全片是一支面向初中生的数学教学演示短片，没有剧情冲突。核心要求：黑板上用清晰的白色粉笔字写出并逐步讲解二元一次方程组 x + y = 5 与 2x − y = 1 的代入消元法。黑板在每个镜头中都占据画面大部分，机位稳定正对黑板，粉笔字端正清晰、易于辨认。板书内容必须严格为：x + y = 5；2x − y = 1；由 x + y = 5 得 x = 5 − y；代入 2x − y = 1 得 2(5 − y) − y = 1；化简得 10 − 3y = 1，3y = 9，y = 3；所以 x = 5 − 3 = 2；最终答案 x = 2，y = 3。画面需要清晰可读的黑板文字（这是教学重点），不要字幕、水印、台标或其它多余文字。镜头之间换行干净有序，新板书逐步出现，已写内容保持不动。`
+
+#### 使用模型
+
+| 环节 | 模型 |
+|---|---|
+| 剧本、分镜、编程智能体（世界编写、镜头编排、代码审查与画面审查） | DeepSeek V4.1 Flash（`deepseek-flash`） |
+| 参考图与每镜首帧（`WORLDMAX_IMAGE_MODEL`） | `doubao-seedream-5.0-pro` |
+| 视频片段（`WORLDMAX_VIDEO_MODEL`） | `MiniMax-H3`（通过网关 API） |
+
+#### 关键配置
+
+| 配置项 | 取值 |
+|---|---|
+| `WORLDMAX_VIDEO_BACKEND` | `api` |
+| `WORLDMAX_VIDEO_REFERENCE` | `reference`（整段 proxy 视频作为运动参考） |
+| `WORLDMAX_VIDEO_RESOLUTION` | `768P` |
+| `WORLDMAX_CODER_BACKEND` / `WORLDMAX_CODER_AUTH` | `copilot` / `api`（网关密钥） |
+| `WORLDMAX_CODER_REPAIRS`（世界与每个镜头的复审/修复轮次） | `2` |
+| `WORLDMAX_IMAGE_WORKERS` | `4` |
+| `WORLDMAX_SHOT_SECONDS` | `10`（每镜 242 帧，960×544，24 fps） |
+| `WORLDMAX_SEED` | `42` |
+
 ## 快速开始
 
 默认通过[网关](docs/gateway.md)生成视频，无需本地 GPU 或模型权重。准备好 Bash、[uv](https://docs.astral.sh/uv/)、Python 3.10+、FFmpeg 6+（含 ffprobe）和一个[编程智能体 CLI](docs/gateway.md#coding-agents)（默认 Codex，也支持 Claude Code 和 Copilot）。
