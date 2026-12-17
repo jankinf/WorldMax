@@ -35,7 +35,7 @@ Click either preview to open the original film.
 
 | Role | Model |
 |---|---|
-| Script, storyboard, coding agent (world, shots, code and visual review) | DeepSeek V4.1 Flash|
+| Script, storyboard, coding agent (world, shots, code and visual review) | DeepSeek V4.1 Flash (`deepseek-flash`) |
 | Reference images and shot first frames (`WORLDMAX_IMAGE_MODEL`) | `doubao-seedream-5.0-pro` |
 | Video clips (`WORLDMAX_VIDEO_MODEL`) | `MiniMax-H3` |
 
