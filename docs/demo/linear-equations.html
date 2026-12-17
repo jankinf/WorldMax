@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Linear Equations in Two Unknowns · WorldMax</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #141716; color: #f4f5ed; font: 16px/1.5 system-ui, sans-serif }
+  main { width: min(1380px,94%); margin: 4vh auto }
+  header,.bar,nav,figcaption { display:flex; align-items:center; gap:14px; flex-wrap:wrap }
+  header,figcaption { justify-content:space-between }
+  strong { color:#ffbe5d; letter-spacing:.1em; text-transform:uppercase }
+  h1 { margin: 1.5rem 0 0; font-size: clamp(32px,4vw,60px); line-height:1.1; letter-spacing:-.05em }
+  h1 span { font-size:.55em; color:#bcc4bc }
+  p { margin:.7em 0; color:#bcc4bc }
+  section { display:grid; gap:12px; grid-template-columns:1fr 1fr; margin: 24px 0 16px }
+  figure { min-width:0; margin:0 }
+  video { display:block; width:100%; aspect-ratio:960/544; border-radius:10px; background:black }
+  figcaption { margin:.5rem 0; font-weight:600 }
+  small,output { color:#bcc4bc; font-variant-numeric:tabular-nums }
+  button { font:inherit; color:inherit; border:1px solid #515752; background:#252a28; border-radius:8px;
+           padding:10px 16px; cursor:pointer }
+  button:hover { border-color:#ffbe5d }
+  button[aria-current=true],#play { background:#ffbe5d; border-color:#ffbe5d; color:#141716 }
+  #play { width:9rem; font-weight:600 }
+  input { flex:1; min-width:90px; accent-color:#ffbe5d; cursor:pointer }
+  nav { margin:20px 0; gap:8px; align-items:stretch }
+  nav button { flex:1; text-align:left; font-size:14px }
+  @media(max-width:690px) {
+    main { margin:12px auto }
+    section { grid-template-columns:1fr; margin:8px 0; gap:0 }
+    h1 { margin-top:8px }
+    header,small,nav button { font-size:12px }
+    button { padding:7px }
+    #play { width:6rem }
+    nav button { text-align:center; padding:7px 2px; text-wrap:balance }
+    .bar { gap:6px; font-size:13px }
+  }
+</style>
+<main>
+  <header><strong>WorldMax</strong><small>Offline demo · 960 × 544 · 24 fps · 1210 frames</small></header>
+  <h1>Linear Equations <span lang="zh">二元一次方程组 · 代入消元法</span></h1>
+  Compare the proxy and the finished film across five shots. <span lang="zh">拖动进度条或点击镜头，同步对比白模和成片。</span>
+  <section>
+    <figure><figcaption>Proxy · 白模 <small>Three.js</small></figcaption><video src="linear-equations-proxy.mp4" muted playsinline preload="auto"></video></figure>
+    <figure><figcaption>Final · 成片 <small>Video API</small></figcaption><video src="linear-equations.mp4" muted playsinline preload="auto"></video></figure>
+  </section>
+  <div class="bar">
+    <button id="play">Play 播放</button>
+    <input id="frame" type="range" min="0" max="1209" value="0" aria-label="Frame 帧">
+    <output for="frame">001 / 1210</output>
+  </div>
+  <nav aria-label="Shots 镜头">
+    <button aria-current="true">01　写出两个方程并编号</button>
+    <button>02　移项得到 x = 5 − y</button>
+    <button>03　把 x 整体换成 5 − y</button>
+    <button>04　化简到底，求出 y = 3</button>
+    <button>05　回代求 x，写出成对答案</button>
+  </nav>
+  <small>Read-only · No credentials or network required · 只读演示，无需密钥或联网</small>
+  <p role="alert"></p>
+</main>
+<script>
+  const [proxy, final] = document.querySelectorAll('video');
+  const play = document.querySelector('#play');
+  const frame = document.querySelector('#frame');
+  const counter = document.querySelector('output');
+  const shots = document.querySelectorAll('nav button');
+  function display(index) {
+    frame.value = index;
+    counter.value = String(index + 1).padStart(3, '0') + ' / 1210';
+    shots.forEach((button, i) => button.setAttribute('aria-current', String(i === Math.floor(index / 242))));
+  }
+  function seek(index) {
+    proxy.currentTime = final.currentTime = (index + 0.5) / 24;
+    display(index);
+  }
+  function pause() {
+    final.pause();
+    proxy.pause();
+    play.textContent = 'Play 播放';
+  }
+  function tick() {
+    if (final.paused) return;
+    if (Math.abs(proxy.currentTime - final.currentTime) > 1 / 24) proxy.currentTime = final.currentTime;
+    display(Math.min(1209, Math.floor(final.currentTime * 24)));
+    requestAnimationFrame(tick);
+  }
+  play.onclick = async () => {
+    if (!final.paused) return pause();
+    if (final.ended || frame.value === '1209') seek(0);
+    try {
+      await Promise.all([proxy.play(), final.play()]);
+      play.textContent = 'Pause 暂停';
+      tick();
+    } catch (error) {
+      pause();
+      if (error.name !== 'AbortError') document.querySelector('[role=alert]').textContent =
+        'Open this page alongside both MP4 files in an H.264 browser. 请将网页和两个视频放在同一目录。';
+    }
+  };
+  final.onended = () => { pause(); display(1209); };
+  frame.oninput = () => { pause(); seek(Number(frame.value)); };
+  shots.forEach((button, i) => button.onclick = () => { pause(); seek(i * 242); });
+</script>
+</html>

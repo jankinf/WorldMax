@@ -12,17 +12,17 @@ WorldMax 把一句创意或一份剧本变成多镜头短片。编程智能体�
 
 ### 更多示例成片
 
-**《重活一世》**　6 个镜头、60.5 秒的爽剧短片，由一句创意直接生成。
+**《重活一世》**　6 个镜头、60.5 秒的爽剧短片，由一句创意直接生成。左侧是白模，右侧是成片。
 
-[观看成片](docs/demo/relive.mp4)
+![《重活一世》白模与成片并列对比](docs/demo/comparison-relive.webp)
 
-![《重活一世》六个镜头的联系表](docs/demo/relive.png)
+[观看成片](docs/demo/relive.mp4) · [查看白模](docs/demo/relive-proxy.mp4) · [离线对比](docs/demo/relive.html)（克隆后在浏览器打开 `docs/demo/relive.html`，可同步拖动两段视频）
 
-**《二元一次方程组·代入消元法》**　5 个镜头、50.4 秒的数学教学短片，老师在黑板上逐步推导出 `x = 2, y = 3`，跨镜头板书清晰可读——这是纯文本驱动的流水线难以保证的。
+**《二元一次方程组·代入消元法》**　5 个镜头、50.4 秒的数学教学短片，老师在黑板上逐步推导出 `x = 2, y = 3`，跨镜头板书清晰可读——这是纯文本驱动的流水线难以保证的。左侧是白模，右侧是成片。
 
-[观看成片](docs/demo/linear-equations.mp4)
+![数学教学短片白模与成片并列对比](docs/demo/comparison-linear-equations.webp)
 
-![数学教学短片五个镜头的联系表](docs/demo/linear-equations.png)
+[观看成片](docs/demo/linear-equations.mp4) · [查看白模](docs/demo/linear-equations-proxy.mp4) · [离线对比](docs/demo/linear-equations.html)（克隆后在浏览器打开 `docs/demo/linear-equations.html`，可同步拖动两段视频）
 
 #### 输入创意 Prompt
 

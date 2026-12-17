@@ -12,17 +12,17 @@ WorldMax turns an idea or a screenplay into a multi-shot film. A coding agent st
 
 ### More demo films
 
-**Relive** — a 6-shot, 60.5 s revenge-drama short generated from one idea prompt.
+**Relive** — a 6-shot, 60.5 s revenge-drama short generated from one idea prompt. The proxy is on the left and the finished film is on the right.
 
-[Watch the film](docs/demo/relive.mp4)
+![Side-by-side comparison of the proxy and the finished film of Relive](docs/demo/comparison-relive.webp)
 
-![Contact sheet of all six shots of Relive](docs/demo/relive.png)
+[Watch the film](docs/demo/relive.mp4) · [View the proxy](docs/demo/relive-proxy.mp4) · [Offline comparison](docs/demo/relive.html) (after cloning, open `docs/demo/relive.html` in a browser to scrub both videos together)
 
-**Linear Equations in Two Unknowns** — a 5-shot, 50.4 s math lesson in which a teacher derives `x = 2, y = 3` on a chalkboard that stays legible across shots, something a text-driven pipeline cannot guarantee.
+**Linear Equations in Two Unknowns** — a 5-shot, 50.4 s math lesson in which a teacher derives `x = 2, y = 3` on a chalkboard that stays legible across shots, something a text-driven pipeline cannot guarantee. The proxy is on the left and the finished film is on the right.
 
-[Watch the film](docs/demo/linear-equations.mp4)
+![Side-by-side comparison of the proxy and the finished film of the math lesson](docs/demo/comparison-linear-equations.webp)
 
-![Contact sheet of all five shots of the math lesson](docs/demo/linear-equations.png)
+[Watch the film](docs/demo/linear-equations.mp4) · [View the proxy](docs/demo/linear-equations-proxy.mp4) · [Offline comparison](docs/demo/linear-equations.html) (after cloning, open `docs/demo/linear-equations.html` in a browser to scrub both videos together)
 
 #### Input prompts
 
