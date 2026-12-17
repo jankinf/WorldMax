@@ -71,6 +71,15 @@ class RebuildTests(TestCase):
         self.assertEqual(list(job.shot_dir(2).iterdir()), [job.shot_dir(2) / "proxy.mp4"])
         self.assertFalse(job.stale)
 
+    def test_video_only_rebuild_skips_reference_images(self):
+        job = self.job
+        plan = rebuild.plan(job, video_shots=[1])
+        scopes = {s["stage"]: s.get("shots") for s in plan["stages"]}
+        self.assertEqual(scopes, {"video": [1], "final": None})
+        self.assertEqual(plan["counts"]["image_calls"], 0)
+        self.assertEqual(plan["counts"]["video_clips"], 1)
+        self.assertEqual(rebuild.execute(job, {"videoShots": [1]})["stages"], plan["stages"])
+
     def test_proxy_continuity_is_distinct_from_video_anchors(self):
         job = self.job
         write_json(job.shot_dir(1) / "manifest.json", {"continuity": True})

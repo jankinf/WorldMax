@@ -3,6 +3,8 @@ import {LanguageSelect, useCatalog, useI18n, type MessageKey, type Translate} fr
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ChevronDown, Clapperboard, Loader2, Moon, Play, Settings as SettingsIcon, Square, Sun, Trash2, X, Zap} from 'lucide-react';
 import {ArtifactView, LogView, TABS, tabForStage} from './ArtifactViews';
+import {EventPanel} from './EventPanel';
+import {CanvasView} from './CanvasView';
 import {NewProjectDialog} from './NewProjectDialog';
 import {RebuildDialog, describeStale} from './RebuildDialog';
 import {StageTimeline} from './StageTimeline';
@@ -347,7 +349,15 @@ export default function App() {
           {!detail || !current || detail.id !== selected ? (
             <div className="artifact-empty">{t('选一个项目，或者新建一个。')}</div>
           ) : tab === 'log' ? (
-            <LogView job={detail} lines={logLines} />
+            <div className="log-with-events">
+              <LogView job={detail} lines={logLines} />
+              <EventPanel job={detail.id} stages={stages.map(step => step.key)}
+                shots={(detail.shots ?? []).map(shot => shot.idx)}
+                running={Boolean(current?.running)} />
+            </div>
+          ) : catalog && tab === 'canvas' ? (
+            <CanvasView job={detail} summary={current} catalog={catalog}
+              onRebuild={requestRebuild} />
           ) : catalog ? (
             <ArtifactView job={detail} tab={tab} catalog={catalog}
               onSaved={(result, message) => void handleSaved(result, message)}

@@ -21,4 +21,6 @@ Set these variables in the shell before starting the server. The Python subproce
 | `WORLDMAX_PYTHON` | Interpreter for Python subprocesses. The launcher selects its own interpreter by default |
 | `WORLDMAX_OUTPUTS` | Directory of jobs to display, default `outputs/` in the repository |
 
+`GET /api/job/events?id=JOB&run=&stage=&shot=` returns the structured rows of `<job>/logs/*.jsonl` for the canvas and event panel. Each run has its own JSONL file, so `run` picks one execution; `stage` and `shot` narrow the rows to one node. The response is capped at 20 run files and 2000 events. The `/api/events` SSE stream still carries only human-readable log lines.
+
 See [local checks](../.github/CONTRIBUTING.md#local-checks) for TypeScript, build and browser tests.

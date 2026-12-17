@@ -57,6 +57,7 @@ export const TABS = [
   {key: 'shots', label: '镜头'},
   {key: 'final', label: '成片'},
   {key: 'log', label: '运行日志'},
+  {key: 'canvas', label: '画布'},
 ] as const;
 
 function Empty({children}: {children: string}) {

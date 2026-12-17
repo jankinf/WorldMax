@@ -2,6 +2,7 @@
 import {pipelineManager} from './server/runs.mjs';
 import {pythonBridge} from './server/bridge.mjs';
 import {listJobs, jobDetail, lockPid, readJsonOr} from './server/jobs.mjs';
+import {runEvents} from './server/events.mjs';
 import {ARTIFACT_TYPES, sendJson, readBody, streamArtifact, pipeFile, httpError} from './server/http.mjs';
 import {readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {existsSync, watch} from 'node:fs';
@@ -81,6 +82,14 @@ const server = createServer(async (request, response) => {
       const id = url.searchParams.get('id') || '';
       const detail = await jobDetail(id, jobDir(id), runs.get(id));
       return detail ? sendJson(response, 200, detail) : sendJson(response, 404, {error: 'job not found'});
+    }
+    if (url.pathname === '/api/job/events' && request.method === 'GET') {
+      const result = await runEvents(jobDir(url.searchParams.get('id') || ''), {
+        run: url.searchParams.get('run') || '',
+        stage: url.searchParams.get('stage') || '',
+        shot: url.searchParams.get('shot') || '',
+      });
+      return sendJson(response, 200, result);
     }
     if (url.pathname === '/api/config' && request.method === 'GET') return sendJson(response, 200, await readConfig());
     if (url.pathname === '/api/config' && request.method === 'PUT') return sendJson(response, 200, await readConfig(await readBody(request)));

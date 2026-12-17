@@ -329,6 +329,7 @@ def plan_rebuild(job: Job, payload: dict) -> dict:
     return rebuild.plan(job, from_stage=payload.get("from"),
                         shots=payload.get("shots") or None,
                         media_shots=payload.get("mediaShots") or payload.get("media_shots") or None,
+                        video_shots=payload.get("videoShots") or payload.get("video_shots") or None,
                         all_stale=bool(payload.get("all_stale")))
 
 

@@ -228,3 +228,26 @@ export type RunEvent =
   | {type: 'log'; job: string; line: string}
   | {type: 'jobs_changed'}
   | {type: 'hello'};
+
+export type RunLogEvent = {
+  time: string;
+  run_id: string;
+  event: string;
+  stage?: string;
+  shot?: number;
+  window?: number;
+  operation?: string;
+  error?: string;
+  attempt?: number;
+  elapsed_ms?: number;
+  http_status?: number;
+  problems?: number;
+  frames?: {file: string; line: number; function: string}[];
+  [key: string]: unknown;
+};
+
+export type JobEvents = {
+  runs: {run_id: string; operation: string; count: number; started: string; ended: string}[];
+  events: RunLogEvent[];
+  truncated: boolean;
+};

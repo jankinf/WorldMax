@@ -5,7 +5,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -20,6 +20,16 @@ CONFIG = {
     "repo_root": "/demo", "python": "python", "video_backend": "api",
 }
 CONFIG["catalog"]["workflow"] = web_contract()
+EVENTS = [
+    {"time": "2026-12-17T09:00:00.000Z", "run_id": "run-1", "event": "stage.done",
+     "stage": "script", "elapsed_ms": 1200},
+    {"time": "2026-12-17T09:01:00.000Z", "run_id": "run-1", "event": "clip.attempt",
+     "stage": "video", "shot": 1, "attempt": 2},
+    {"time": "2026-12-17T09:02:00.000Z", "run_id": "run-1", "event": "stage.failed",
+     "stage": "video", "error": "RuntimeError",
+     "frames": [{"file": "core/job.py", "line": 12, "function": "mark"}]},
+]
+
 JOB = {
     "id": "demo", "title": "世界", "idea": "Demo", "params": {"shots": 3, "shots_limit": 1},
     "stages": {"script": {"finished": "yes", "beats": 3, "characters": 1},
@@ -60,6 +70,17 @@ def workspace(browser, locale, width, jobs):
                 route.fulfill(status=409, json={"error": "the job is running; stop it before editing"})
         elif path == "/api/config":
             route.fulfill(json=CONFIG)
+        elif path == "/api/job/events":
+            query = parse_qs(urlsplit(request.url).query)
+            events = EVENTS
+            if query.get("stage"):
+                events = [row for row in events if row.get("stage") == query["stage"][0]]
+            if query.get("shot"):
+                events = [row for row in events if str(row.get("shot")) == query["shot"][0]]
+            route.fulfill(json={"runs": [{"run_id": "run-1", "operation": "generate",
+                                          "count": len(EVENTS), "started": EVENTS[0]["time"],
+                                          "ended": EVENTS[-1]["time"]}],
+                                "events": events, "truncated": False})
         elif path == "/api/jobs":
             route.fulfill(json={"jobs": jobs})
         elif path == "/api/job":
@@ -211,6 +232,28 @@ def check_job(browser, width):
     dialog.get_by_role("button", name="Close").click()
     tabs.get_by_text("Run log").click()
     expect(page.locator(".log-view")).to_have_text("\n".join(DETAIL["log"]))
+    expect(page.locator(".event-panel")).to_contain_text("stage.failed")
+
+    tabs.get_by_text("Canvas", exact=True).click()
+    expect(page.locator(".canvas-node")).to_have_count(8 + 3 * len(DETAIL["shots"]))
+    expect(page.locator(".canvas-edge.is-anchor")).to_have_count(1)
+    expect(page.locator(".canvas-legend")).to_contain_text("Anchor chain")
+    fits(page.locator(".content"))
+    # Clicking a node narrows the event panel to that exact stage and shot.
+    page.locator(".canvas-node").filter(has_text="#1 · video").click(force=True)
+    expect(page.locator(".event-panel")).to_contain_text("clip.attempt")
+    expect(page.locator(".event-panel")).not_to_contain_text("stage.failed")
+    expect(page.locator(".event-panel select").nth(1)).to_have_value("video")
+    expect(page.locator(".event-panel select").nth(2)).to_have_value("1")
+    # Drag a marquee in select mode; the toolbar offers the scoped rebuild.
+    page.get_by_role("button", name="Select", exact=True).click()
+    box = page.locator(".canvas-viewport").bounding_box()
+    page.mouse.move(box["x"] + 12, box["y"] + 12)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] - 12, box["y"] + box["height"] - 12)
+    page.mouse.up()
+    expect(page.locator(".canvas-count")).to_contain_text("nodes selected")
+    expect(page.locator(".canvas-rebuild")).to_be_visible()
     assert not failures and writes == [("POST", path) for path in (
         "/api/edit", "/api/rebuild/plan", "/api/rebuild", "/api/rebuild/plan")], (failures, writes)
     page.close()

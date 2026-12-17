@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a canvas tab and a structured-event panel to the workspace. The canvas shows stage headers and one node per shot and scope, with edges for stage order, in-shot dependencies and anchor chains; pan, zoom, fit, minimap and marquee selection are supported. Clicking a node filters `logs/*.jsonl` events by stage and shot, exposing failures, stack frames and retries. Marquee selections open the existing rebuild preview through a new `videoShots` request key, so a video-only rebuild does not repaint reference frames.
+
 - Add an `h3` video backend for a served MiniMax-H3 ref2va (SGLang `/v1/videos`). Conditions carry the proxy window and appearance images inline as base64 data URIs, or absolute paths on a shared host. Each model window is its own recoverable task; clips are normalized to the render contract before joining. Configure with `WORLDMAX_H3_BASE_URL`, `WORLDMAX_H3_MODEL`, `WORLDMAX_H3_STEPS` and `WORLDMAX_H3_MEDIA`. See [the setup guide](docs/h3-ref2va.md).
 
 - Verified a one-shot preview and continuation to three shots with a local Codex login and API media generation. The first clip was reused unchanged. All 363 frames matched the source clips, and the workspace download matched the assembled file.

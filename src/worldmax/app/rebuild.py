@@ -58,7 +58,8 @@ def _dependent_clips(job: Job, indices: set[int], affected: set[int]) -> None:
 
 
 def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = None,
-         media_shots: list[int] | None = None, all_stale: bool = False) -> dict:
+         media_shots: list[int] | None = None, video_shots: list[int] | None = None,
+         all_stale: bool = False) -> dict:
     """Every request also covers pending edits, even when their scopes differ."""
     if from_stage is not None and from_stage not in FROM_CHOICES:
         raise ValueError(f"cannot rebuild from {from_stage!r}")
@@ -80,7 +81,9 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
     if full.intersection({"storyboard", "assets"}):
         full.add("shots")
 
-    requested = {"shots": set(shots or ()), "references": set(media_shots or ())}
+    # A video-only rebuild must not repaint the reference frames it does not need.
+    requested = {"shots": set(shots or ()), "references": set(media_shots or ()),
+                 "video": set(video_shots or ())}
     for values in requested.values():
         if not values <= indices:
             raise ValueError("Unknown shot in rebuild request")
@@ -136,6 +139,7 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
 def execute(job: Job, request: dict) -> dict:
     selected = plan(job, from_stage=request.get("from"), shots=request.get("shots"),
                     media_shots=request.get("mediaShots") or request.get("media_shots"),
+                    video_shots=request.get("videoShots") or request.get("video_shots"),
                     all_stale=bool(request.get("all_stale")))
     if "revision" in request and request["revision"] != selected["revision"]:
         raise ValueError("The project changed. Reopen the rebuild preview.")
