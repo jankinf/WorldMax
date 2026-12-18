@@ -4,6 +4,8 @@
 
 Install Node.js and npm. Run `uv run --locked worldmax web` from the repository root. The first launch downloads frontend dependencies. Open the address printed in the terminal, usually [127.0.0.1:4174](http://127.0.0.1:4174). Switching languages changes the interface while preserving your project text.
 
+The selected project and tab live in the URL (`/job/<id>/<tab>`), for example `/job/robot-fight/storyboard`. Copying the address, reloading or using browser Back/Forward restores the same view; an unknown project falls back to the newest one.
+
 ## Choose an input
 
 - **Idea** — Describe the subject, setting and action. Limit the preview to one shot to check the result first.

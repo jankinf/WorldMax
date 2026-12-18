@@ -25,6 +25,24 @@ function resolveTheme(): Theme {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+const TAB_KEYS = new Set<string>(TABS.map((entry) => entry.key));
+const JOB_ROUTE = /^\/job\/([^/]+)(?:\/([^/]+))?\/?$/;
+
+/** The workspace keeps project and tab in the URL: /job/<id>/<tab>. */
+function routeFromLocation(): {id: string; tab: string} {
+  const match = JOB_ROUTE.exec(window.location.pathname);
+  const query = new URLSearchParams(window.location.search);
+  const raw = match?.[2] || query.get('tab') || '';
+  return {
+    id: match ? decodeURIComponent(match[1]) : query.get('job') || '',
+    tab: TAB_KEYS.has(raw) ? raw : 'plot',
+  };
+}
+
+function jobPath(id: string, tab: string): string {
+  return id ? `/job/${encodeURIComponent(id)}/${tab}` : '/';
+}
+
 function runningStatus(job: JobSummary, stages: Catalog['stages'], t: Translate) {
   const stage = job.status?.stage;
   const name = stages.find((step) => step.key === stage)?.label || t('生成中');
@@ -37,9 +55,10 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(resolveTheme);
   const [config, setConfig] = useState<Config | null>(null);
   const [jobs, setJobs] = useState<JobSummary[]>([]);
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(() => routeFromLocation().id);
   const [detail, setDetail] = useState<JobDetail | null>(null);
-  const [tab, setTab] = useState('plot');
+  const [tab, setTab] = useState(() => routeFromLocation().tab);
+  const [ready, setReady] = useState(false);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [newOpen, setNewOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -69,12 +88,17 @@ export default function App() {
 
   const latestDetail = useRef(0);
   const latestList = useRef(0);
+  const jobsRef = useRef<JobSummary[]>([]);
+  const urlMode = useRef<'push' | 'replace'>('push');
   const refreshJobs = useCallback(async () => {
     const request = ++latestList.current;
     const response = await fetch('/api/jobs');
     if (!response.ok) return;
     const payload = await response.json();
-    if (request === latestList.current) setJobs(payload.jobs || []);
+    if (request === latestList.current) {
+      jobsRef.current = payload.jobs || [];
+      setJobs(payload.jobs || []);
+    }
     return payload.jobs as JobSummary[];
   }, []);
 
@@ -104,9 +128,46 @@ export default function App() {
       const response = await fetch('/api/config');
       if (response.ok) setConfig(await response.json());
       const list = (await refreshJobs()) || [];
-      if (list.length && !selected) setSelected(list[0].id);
+      const route = routeFromLocation();
+      const fallback = list[0]?.id || '';
+      const known = Boolean(route.id) && list.some(job => job.id === route.id);
+      // A click made while the boot request is in flight already updated the
+      // state (tab, or a project once the list arrived); keep it and replace the
+      // initial history entry instead of overwriting it with the old URL.
+      if (route.id && !known) {
+        urlMode.current = 'replace';
+        setSelected(fallback);
+      } else if (!route.id && fallback) {
+        urlMode.current = 'replace';
+        setSelected(fallback);
+      }
+      setReady(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Project and tab live in the URL. User navigation pushes a history entry so
+  // Back/Forward work; bookkeeping writes (auto-follow during a run) replace.
+  useEffect(() => {
+    if (!ready) return;
+    const next = jobPath(selected, tab);
+    const mode = urlMode.current;
+    urlMode.current = 'push';
+    if (window.location.pathname + window.location.search === next) return;
+    if (mode === 'replace') window.history.replaceState({job: selected, tab}, '', next);
+    else window.history.pushState({job: selected, tab}, '', next);
+  }, [ready, selected, tab]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const route = routeFromLocation();
+      const list = jobsRef.current;
+      const known = route.id && (list.length === 0 || list.some(job => job.id === route.id));
+      setSelected(known ? route.id : '');
+      setTab(route.tab);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   useEffect(() => {
@@ -149,7 +210,10 @@ export default function App() {
   }, [loadDetail, refreshJobs, selected]);
 
   useEffect(() => {
-    if (lastStage && catalog?.stages.some(stage => stage.key === lastStage)) setTab(tabForStage(lastStage));
+    if (lastStage && catalog?.stages.some(stage => stage.key === lastStage)) {
+      urlMode.current = 'replace';
+      setTab(tabForStage(lastStage));
+    }
     // only follow the pipeline, not the user's own tab clicks
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastStage]);

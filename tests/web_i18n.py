@@ -93,8 +93,11 @@ def workspace(browser, locale, width, jobs):
             asset = WEB / "dist" / (path.lstrip("/") or "index.html")
             if asset.is_file() and asset.resolve().is_relative_to(WEB / "dist"):
                 route.fulfill(path=asset)
-            else:
+            elif path.startswith("/api/"):
                 route.abort()
+            else:
+                # Client routes such as /job/<id>/<tab> fall back to index.html.
+                route.fulfill(path=WEB / "dist" / "index.html")
 
     page.route("**/*", respond)
     page.goto(URL)
@@ -172,6 +175,13 @@ def check_job(browser, width):
     picker.select_option("en")
     page.get_by_role("button", name="Cancel", exact=True).click()
     tabs.get_by_text("Screenplay", exact=True).click()
+    expect(page).to_have_url(re.compile(r"/job/demo/screenplay$"))
+    page.go_back()
+    expect(tabs.locator(".is-selected")).to_have_text("Plot chain")
+    expect(page).to_have_url(re.compile(r"/job/demo/plot$"))
+    page.go_forward()
+    expect(tabs.locator(".is-selected")).to_have_text("Screenplay")
+    expect(page).to_have_url(re.compile(r"/job/demo/screenplay$"))
     page.get_by_role("button", name="Edit", exact=True).click()
     field = page.locator(".edit-form input").first
     field.fill("保存 · untouched")
@@ -254,6 +264,12 @@ def check_job(browser, width):
     page.mouse.up()
     expect(page.locator(".canvas-count")).to_contain_text("nodes selected")
     expect(page.locator(".canvas-rebuild")).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/job/demo/canvas$"))
+    # A deep link survives a full page load.
+    page.goto(URL + "job/demo/storyboard")
+    expect(tabs.locator(".is-selected")).to_have_text("Storyboard")
+    expect(page).to_have_url(re.compile(r"/job/demo/storyboard$"))
+    expect(page.locator("h1")).to_have_text("世界")
     assert not failures and writes == [("POST", path) for path in (
         "/api/edit", "/api/rebuild/plan", "/api/rebuild", "/api/rebuild/plan")], (failures, writes)
     page.close()
