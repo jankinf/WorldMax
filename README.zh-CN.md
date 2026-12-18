@@ -39,6 +39,8 @@ WorldMax 把一句创意或一份剧本变成多镜头短片。编程智能体�
 
 在仓库根目录安装依赖并创建本地配置。
 
+下面的命令使用 Bash 语法。在 Windows 上，请在 Git Bash 或 WSL 中运行。
+
 ```bash
 uv sync --locked --no-dev
 source .venv/bin/activate

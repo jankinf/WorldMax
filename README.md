@@ -39,6 +39,8 @@ The default [gateway](docs/gateway.md) setup requires no local GPU or model weig
 
 From the repository root, install the dependencies and create your local settings file.
 
+The commands below use Bash syntax. On Windows, run them in Git Bash or WSL.
+
 ```bash
 uv sync --locked --no-dev
 source .venv/bin/activate
