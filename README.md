@@ -37,6 +37,13 @@ Click either preview to open the original film.
 
 The default [gateway](docs/gateway.md) setup requires no local GPU or model weights. Install Bash, [uv](https://docs.astral.sh/uv/), Python 3.10+, FFmpeg 6+ with ffprobe, and one [coding CLI](docs/gateway.md#coding-agents). WorldMax defaults to Codex and also supports Claude Code and Copilot.
 
+If you haven't cloned the repository yet, run:
+
+```bash
+git clone https://github.com/jankinf/WorldMax.git
+cd WorldMax
+```
+
 From the repository root, install the dependencies and create your local settings file.
 
 The commands below use Bash syntax. On Windows, run them in Git Bash or WSL.
