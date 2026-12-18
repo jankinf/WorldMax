@@ -37,6 +37,13 @@ WorldMax 把一句创意或一份剧本变成多镜头短片。编程智能体�
 
 默认通过[网关](docs/gateway.md)生成视频，无需本地 GPU 或模型权重。准备好 Bash、[uv](https://docs.astral.sh/uv/)、Python 3.10+、FFmpeg 6+（含 ffprobe）和一个[编程智能体 CLI](docs/gateway.md#coding-agents)（默认 Codex，也支持 Claude Code 和 Copilot）。
 
+如果还没有克隆仓库，请先运行：
+
+```bash
+git clone https://github.com/jankinf/WorldMax.git
+cd WorldMax
+```
+
 在仓库根目录安装依赖并创建本地配置。
 
 ```bash
