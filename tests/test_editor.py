@@ -428,6 +428,27 @@ def test_world_revision(tmp_path: Path, settings: Settings) -> None:
         settings.coder_repairs = repairs
 
 
+def test_rename(tmp_path: Path) -> None:
+    job = make_job(tmp_path, "rename")
+    result = editor.rename_job(job, {"title": "  新标题  "})
+    assert result == {"title": "新标题"}
+    assert job.meta["displayTitle"] == "新标题"
+    assert job.meta["title"] == "rename", "the original title is kept alongside the display title"
+    # A new job may carry no title at all, so the rename must not depend on it.
+    plain = Job.create("idea", outputs=tmp_path)
+    editor.rename_job(plain, {"title": "x" * 100})
+    assert plain.meta["displayTitle"] == "x" * 100
+
+    for payload in ({"title": ""}, {"title": "   "}, {"title": "x" * 101}, {"title": "a\nb"},
+                    {"title": 7}, {"title": None}, {}):
+        try:
+            editor.rename_job(job, payload)
+            raise AssertionError(f"rename must reject {payload!r}")
+        except editor.EditorError:
+            pass
+    assert job.meta["displayTitle"] == "新标题"
+
+
 if __name__ == "__main__":
     import pytest
     sys.exit(pytest.main([__file__]))

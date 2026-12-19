@@ -127,7 +127,7 @@ class Settings:
 
     @classmethod
     def load(cls, workspace_root: str | Path | None = None) -> "Settings":
-        """Environment variables win, then ``.env``."""
+        """Environment variables win, then ``profiles.json`` selections, then ``.env``."""
         root = Path(workspace_root or ROOT).resolve()
         file_values = dotenv_values(root / ".env", interpolate=False)
         values = {}
@@ -137,6 +137,15 @@ class Settings:
             if value:
                 values[item.name] = value
         settings = cls(**values)
+        # Selected profiles (profiles.json) fill the service fields over .env;
+        # explicit environment variables stay the highest-priority override.
+        from .profiles import apply_profiles, load_profiles
+        settings = apply_profiles(settings, load_profiles(root), root=root)
+        for item in fields(cls):
+            key = "WORLDMAX_" + item.name.upper()
+            value = os.getenv(key)
+            if value:
+                setattr(settings, item.name, value)
         # A relative checkpoint path means "inside WorldMax", not "wherever I was started".
         settings.model_root = Path(settings.model_root).expanduser()
         if not settings.model_root.is_absolute():

@@ -50,6 +50,48 @@ class LauncherTests(TestCase):
                 self.assertIsNone(self.preview(*args, "--all-shots")["shots_limit"])
                 self.assertEqual(job.params["shots_limit"], 1)
 
+    def test_profile_ids_are_parsed_and_pinned_with_the_job(self):
+        _, args = pipeline._parse_args([
+            "generate", "idea", "--agent-id", "ag_a", "--video-id", "vd_v", "--gateway-id", "gw_g"])
+        self.assertEqual((args.agent_id, args.video_id, args.gateway_id), ("ag_a", "vd_v", "gw_g"))
+        with TemporaryDirectory() as tmp:
+            job = pipeline.create("idea", outputs=Path(tmp), params={
+                "plots": 3, "shots": 3, "agent_id": "ag_a", "video_id": "vd_v"})
+            self.assertEqual(job.params["agent_id"], "ag_a")
+            self.assertEqual(job.params["video_id"], "vd_v")
+            self.assertIsNone(job.params["gateway_id"])
+
+    def test_launcher_prefers_the_project_virtualenv(self):
+        def fake_python(path: Path, marker: str):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f'#!/bin/sh\necho {marker} "$*"\n', encoding="utf-8")
+            path.chmod(0o755)
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / "worldmax"
+            script.write_text((ROOT / "worldmax").read_text(encoding="utf-8"), encoding="utf-8")
+            script.chmod(0o755)
+            env = {key: value for key, value in os.environ.items() if key != "WORLDMAX_PYTHON"}
+            fake_python(root / ".venv/bin/python", "venv")
+            result = subprocess.run([script, "run", "x"], cwd=tmp, env=env, check=True,
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.stdout.strip(), "venv -m worldmax run x")
+
+            override = root / "custom-python"
+            fake_python(override, "custom")
+            result = subprocess.run([script, "run"], cwd=tmp, env={**env, "WORLDMAX_PYTHON": str(override)},
+                                    check=True, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.stdout.strip(), "custom -m worldmax run")
+
+            (root / ".venv/bin/python").unlink()
+            fallback = root / "bin"
+            fake_python(fallback / "python3", "system")
+            result = subprocess.run([script, "run"], cwd=tmp,
+                                    env={**env, "PATH": f"{fallback}:/usr/bin:/bin"},
+                                    check=True, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.stdout.strip(), "system -m worldmax run")
+
     def test_invalid_commands_never_start_a_job(self):
         with patch.object(pipeline, "run") as run, redirect_stderr(io.StringIO()):
             for args in (["generate"], ["resume"], ["--job", "foo", "--create-only"], ["generate", "--job", "foo"],

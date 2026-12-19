@@ -12,7 +12,8 @@ from dotenv import dotenv_values
 from dotenv.parser import parse_stream
 from filelock import FileLock
 
-from .config import CODER_AUTH_MODES, CODER_BACKENDS, DEFAULT_CODER_AUTH, DEFAULT_CODER_BACKEND, ROOT, Settings
+from .config import CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings
+from .profiles import apply_profiles, public_profiles
 from .workflow import web_contract
 
 KEYS = {item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings)}
@@ -29,14 +30,17 @@ def public_settings(root: Path) -> dict:
         value = os.getenv(KEYS[field])
         if value in choices:
             config[field] = value
+    profiles = public_profiles(root)
+    effective = apply_profiles(Settings(), profiles, root=root)
     return {
         "config": config,
+        "profiles": profiles,
         "workflow": web_contract(),
-        "default_coder_backend": DEFAULT_CODER_BACKEND,
-        "default_coder_auth": DEFAULT_CODER_AUTH,
+        "default_coder_backend": effective.coder_backend,
+        "default_coder_auth": effective.coder_auth,
         "overridden": overridden,
         **{f"has_{name}": bool(os.getenv(KEYS[name]) or stored.get(KEYS[name])) for name in SECRETS},
-        "video_backend": os.getenv(KEYS["video_backend"]) or config.get("video_backend") or "api",
+        "video_backend": os.getenv(KEYS["video_backend"]) or effective.video_backend,
     }
 
 

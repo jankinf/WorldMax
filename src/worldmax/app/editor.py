@@ -34,7 +34,7 @@ from worldmax.core.jsonutil import read_json, write_json, write_text
 ACTIONS = (
     "save_chain", "save_screenplay", "save_storyboard",
     "intake_set", "intake_validate", "template", "coder_login_check",
-    "asset", "archive", "plan_rebuild",
+    "asset", "archive", "plan_rebuild", "rename",
     "request_world_revision",
 )
 
@@ -316,6 +316,14 @@ def request_world_revision(job: Job, payload: dict) -> dict:
 
 # --------------------------------------------------------------------------- archive / rebuild
 
+def rename_job(job: Job, payload: dict) -> dict:
+    title = payload.get("title")
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100 or not title.strip().isprintable():
+        raise EditorError("expected a title of 1 to 100 printable characters")
+    job.update_meta(lambda meta: meta.update(displayTitle=title.strip()))
+    return {"title": title.strip()}
+
+
 def archive_action(job: Job, payload: dict) -> dict:
     shots = payload.get("shots") or []
     media = bool(payload.get("media"))
@@ -419,7 +427,7 @@ def main(argv=None) -> None:
         "save_chain": save_chain, "save_screenplay": save_screenplay,
         "save_storyboard": save_storyboard, "intake_set": intake_set,
         "intake_validate": intake_validate, "asset": asset_action,
-        "archive": archive_action, "plan_rebuild": plan_rebuild,
+        "archive": archive_action, "plan_rebuild": plan_rebuild, "rename": rename_job,
         "request_world_revision": request_world_revision,
     }
     try:

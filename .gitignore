@@ -26,3 +26,7 @@ env.local.sh
 .env
 .env.*
 !.env.example
+
+# 本地服务配置（含密钥）
+profiles.json
+.profiles.lock

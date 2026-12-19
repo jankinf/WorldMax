@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The bridge needs the project's dependencies; prefer its virtualenv over whatever python3 is on PATH.
+if [[ -z "${WORLDMAX_PYTHON:-}" && -z "${PYTHON:-}" && -x "$PWD/.venv/bin/python" ]]; then
+  export WORLDMAX_PYTHON="$PWD/.venv/bin/python"
+fi
 case "$*" in
   -h|--help)
     echo "Usage: ./worldmax web [--dev]    Start the local workspace (default http://127.0.0.1:4174)"

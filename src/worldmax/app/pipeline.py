@@ -21,6 +21,7 @@ import worldmax.agents.video_producer as video_producer
 import worldmax.agents.world_coder as world_coder
 from worldmax.agents.reference_assets import asset_edit
 from worldmax.core.config import CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings, shot_timing
+from worldmax.core.profiles import apply_profiles, load_profiles
 from worldmax.core import runlog
 from worldmax.core.job import STAGES, Job
 from worldmax.core.jsonutil import read_json
@@ -104,10 +105,23 @@ def resolve_params(stored: dict | None, given: dict | None) -> dict:
     return params
 
 
-def _resolve_run(settings: Settings, stored: dict | None, given: dict | None) -> tuple[Settings, dict]:
+def _resolve_run(settings: Settings, stored: dict | None, given: dict | None, *,
+                 coder_backend: str | None = None, coder_auth: str | None = None) -> tuple[Settings, dict]:
     params = resolve_params(stored, given)
-    params["video_backend"] = params["video_backend"] or settings.video_backend
-    return replace(settings, video_backend=params["video_backend"]), params
+    selection = {key: params.get(key) for key in ("gateway_id", "agent_id", "video_id")}
+    if any(selection.values()):
+        settings = apply_profiles(settings, load_profiles(), **selection)
+    if selection["video_id"]:
+        # A pinned video service defines its own backend.
+        params["video_backend"] = settings.video_backend
+    else:
+        params["video_backend"] = params["video_backend"] or settings.video_backend
+    effective = replace(settings, video_backend=params["video_backend"])
+    if coder_backend:
+        effective.coder_backend = coder_backend
+    if coder_auth:
+        effective.coder_auth = coder_auth
+    return effective, params
 
 
 def create(idea: str, *, title: str = "", params: dict | None = None,
@@ -119,7 +133,8 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         settings: Settings | None = None, params: dict | None = None, title: str = "",
         outputs: Path | None = None, report=print, revise_world: Path | None = None,
         regenerate_asset: bool = False, allow_stale: bool = False,
-        rebuild_request: dict | None = None, on_rebuilt=None) -> Path:
+        rebuild_request: dict | None = None, on_rebuilt=None,
+        coder_backend: str | None = None, coder_auth: str | None = None) -> Path:
     settings = settings or Settings.load()
     edit_mode = bool(revise_world) or regenerate_asset
 
@@ -127,7 +142,8 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         raise ValueError("Scoped rebuilds require an existing job and no other edit mode.")
 
     def prepare(stored):
-        effective, resolved = _resolve_run(settings, stored, params)
+        effective, resolved = _resolve_run(settings, stored, params,
+                                           coder_backend=coder_backend, coder_auth=coder_auth)
         problems = (preflight(effective, mode="world" if revise_world else "image")
                     if edit_mode else preflight(effective))
         if problems:
@@ -327,6 +343,12 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     parser.add_argument("--video-backend", choices=("api", "local", "h3"),
                         help="override the video backend. Local needs a GPU and checkpoint; "
                              "h3 needs a served MiniMax-H3 ref2va endpoint.")
+    parser.add_argument("--gateway-id", dest="gateway_id",
+                        help="profile gateway id used instead of the default gateway")
+    parser.add_argument("--agent-id", dest="agent_id",
+                        help="profile coding agent id; pinned to the job")
+    parser.add_argument("--video-id", dest="video_id",
+                        help="profile video service id; pinned to the job and defines the backend")
     if command != "generate":
         parser.add_argument("--from", dest="from_stage", choices=STAGES,
                             help="redo this stage and everything after it (old results go to archive/)")
@@ -360,6 +382,7 @@ def main(argv=None) -> None:
         "shots_limit": args.shots_limit, "all_shots": args.all_shots,
         "style": args.style, "extra": args.extra, "protagonist": args.protagonist,
         "video_backend": args.video_backend, "shot_seconds": args.shot_seconds,
+        "gateway_id": args.gateway_id, "agent_id": args.agent_id, "video_id": args.video_id,
         "keywords": [k.strip() for k in args.keywords.replace("，", ",").split(",") if k.strip()]
         if args.keywords else None,
     }
@@ -367,12 +390,9 @@ def main(argv=None) -> None:
     try:
         job = Job.open(args.job) if args.job else None
         settings = Settings.load()
-        if args.coder_backend:
-            settings.coder_backend = args.coder_backend
-        if args.coder_auth:
-            settings.coder_auth = args.coder_auth
         if args.dry_run or args.create_only:
-            settings, resolved = _resolve_run(settings, job.params if job else None, given)
+            settings, resolved = _resolve_run(settings, job.params if job else None, given,
+                                              coder_backend=args.coder_backend, coder_auth=args.coder_auth)
             mode = "world" if args.revise_world else "image" if args.regenerate_asset else "full"
             problems = preflight(settings, mode=mode)
             if args.dry_run:
@@ -392,7 +412,8 @@ def main(argv=None) -> None:
             return
         run(args.idea, job=job, settings=settings, from_stage=args.from_stage, params=given, title=args.title,
             outputs=args.outputs, revise_world=args.revise_world,
-            regenerate_asset=args.regenerate_asset, allow_stale=args.allow_stale)
+            regenerate_asset=args.regenerate_asset, allow_stale=args.allow_stale,
+            coder_backend=args.coder_backend, coder_auth=args.coder_auth)
     except ValueError as exc:
         parser.error(runlog.redact(str(exc), settings))
     except KeyboardInterrupt:
