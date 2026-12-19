@@ -67,7 +67,7 @@ async function withEdit(id, work) {
   }
 }
 
-const {editorAction, editorGlobal, createFromBody, readConfig} = pythonBridge({
+const {editorAction, editorGlobal, createFromBody, readConfig, readProfiles} = pythonBridge({
   python, repoRoot, outputsRoot, jobDir, broadcast, catalog,
 });
 
@@ -93,6 +93,11 @@ const server = createServer(async (request, response) => {
     }
     if (url.pathname === '/api/config' && request.method === 'GET') return sendJson(response, 200, await readConfig());
     if (url.pathname === '/api/config' && request.method === 'PUT') return sendJson(response, 200, await readConfig(await readBody(request)));
+    if (url.pathname === '/api/profiles' && request.method === 'GET') return sendJson(response, 200, await readProfiles());
+    if (url.pathname === '/api/profiles' && request.method === 'PUT') {
+      await readProfiles(await readBody(request, 2 << 20));
+      return sendJson(response, 200, await readConfig());
+    }
     if (url.pathname === '/api/coder/login-check' && request.method === 'POST') {
       const {backend} = await readBody(request, 1024);
       return sendJson(response, 200, await editorGlobal('coder_login_check', {backend}));
@@ -112,9 +117,9 @@ const server = createServer(async (request, response) => {
     if (url.pathname === '/api/edit' && request.method === 'POST') {
       const body = await readBody(request, 4 << 20);
       const job = String(body.job || '');
-      const actions = {chain: 'save_chain', screenplay: 'save_screenplay', storyboard: 'save_storyboard'};
-      const action = actions[String(body.kind || '')];
-      if (!action) throw httpError(400, 'kind must be chain, screenplay or storyboard');
+      const actions = {chain: 'save_chain', screenplay: 'save_screenplay', storyboard: 'save_storyboard', rename: 'rename'};
+      const action = Object.hasOwn(actions, body.kind) && actions[body.kind];
+      if (!action) throw httpError(400, 'kind must be chain, screenplay, storyboard or rename');
       jobDir(job);
       await assertIdle(job);
       const result = await withEdit(job, () => editorAction(job, action, body.payload || {}));

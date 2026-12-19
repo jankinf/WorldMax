@@ -35,6 +35,56 @@ export type Params = {
   protagonist: string;
   extra: string;
   video_backend: 'local' | 'api' | 'h3';
+  gateway_id?: string | null;
+  agent_id?: string | null;
+  video_id?: string | null;
+};
+
+export type GatewayProfile = {
+  id: string;
+  name: string;
+  base_url: string;
+  text_model: string;
+  image_model: string;
+  has_api_key?: boolean;
+  api_key?: string;
+};
+
+export type AgentProfile = {
+  id: string;
+  name: string;
+  backend: string;
+  auth: string;
+  gateway_id: string;
+  model: string;
+};
+
+export type VideoProfile = {
+  id: string;
+  name: string;
+  backend: string;
+  gateway_id: string;
+  model: string;
+  reference: string;
+  resolution: string;
+  h3_base_url: string;
+  h3_model: string;
+  h3_steps: number | string;
+  h3_media: string;
+  model_root: string;
+  text_device: string;
+  generation_device: string;
+  keep_steps: number | string;
+  seed: number | string;
+  has_api_key?: boolean;
+  api_key?: string;
+};
+
+export type Profiles = {
+  gateways: GatewayProfile[];
+  agents: AgentProfile[];
+  videos: VideoProfile[];
+  defaults: {gateway_id: string; agent_id: string; video_id: string};
 };
 
 export type ShotSchedule = {
@@ -52,6 +102,10 @@ export type JobStatus = {state?: 'running' | 'done' | 'failed' | 'interrupted';
   stage?: string; detail?: string; updated?: string};
 
 export type JobSummary = {
+  updated?: number;
+  final?: number;
+  first?: number;
+  reference?: number;
   id: string;
   title: string;
   idea: string;
@@ -214,6 +268,7 @@ export type Config = {
   default_coder_backend: string;
   default_coder_auth: string;
   config: Record<string, string | number | boolean>;
+  profiles?: Profiles;
   has_api_key: boolean;
   has_video_api_key: boolean;
   has_coder_api_key: boolean;

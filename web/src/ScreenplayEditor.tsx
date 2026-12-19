@@ -53,7 +53,7 @@ export function ScreenplayEditor({job, onSaved, onCancel}: Props) {
     setError('');
     try {
       const result = await postJson<EditResult>('/api/edit', {job: job.id, kind: 'screenplay', payload: draft});
-      onSaved(result, '剧本已保存；需要重新分镜后才能进入镜头。');
+      onSaved(result, 'screenplay.screenplaySavedRebuildTheStoryboardBefore');
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : String(exc));
     } finally {
@@ -65,31 +65,31 @@ export function ScreenplayEditor({job, onSaved, onCancel}: Props) {
     <div className="artifact-stack edit-form">
       <header className="artifact-head">
         <div>
-          <h2>{t('编辑剧本')}</h2>
-          <p>{draft.title} {t('· 台词只保留原文，不要把镜头语言写进行动段落。')}</p>
+          <h2>{t('screenplay.editScreenplay')}</h2>
+          <p>{draft.title} {t('screenplay.keepDialogueVerbatimAndCameraDirections')}</p>
         </div>
       </header>
       {draft.scenes.map((scene, index) => (
         <section className="edit-card" key={scene.plotId}>
-          <h3><span className="tag">{t('情节')} {scene.plotId}</span> {t('第 {index} 场', {index: index + 1})}</h3>
-          <Field label={t('场景标题')}><TextInput value={scene.sceneHeading} onChange={(value) => setScene(index, {sceneHeading: value})} /></Field>
-          <Field label={t('梗概')}><TextArea value={scene.synopsis} rows={2} onChange={(value) => setScene(index, {synopsis: value})} /></Field>
-          <Field label={t('动作段落')} hint={t('写看得见的走位、朝向和与道具的接触；不写景别和运镜')}>
+          <h3><span className="tag">{t('artifact.plot')} {scene.plotId}</span> {t('workspace.scene', {index: index + 1})}</h3>
+          <Field label={t('screenplay.sceneHeading')}><TextInput value={scene.sceneHeading} onChange={(value) => setScene(index, {sceneHeading: value})} /></Field>
+          <Field label={t('screenplay.synopsis')}><TextArea value={scene.synopsis} rows={2} onChange={(value) => setScene(index, {synopsis: value})} /></Field>
+          <Field label={t('screenplay.action')} hint={t('screenplay.describeVisibleMovementOrientationAndContact')}>
             <TextArea value={scene.actionBlock} rows={4} onChange={(value) => setScene(index, {actionBlock: value})} />
           </Field>
-          <h4>{t('台词')}</h4>
-          {scene.dialogues.length === 0 && <p className="muted">{t('（本场无对白）')}</p>}
+          <h4>{t('artifact.dialogue')}</h4>
+          {scene.dialogues.length === 0 && <p className="muted">{t('artifact.noDialogueInThisScene')}</p>}
           {scene.dialogues.map((line, lineIndex) => (
             <div className="dialogue-row" key={lineIndex}>
-              <select aria-label={t('角色名')} value={line.character} onChange={(event) => setLine(index, lineIndex, {character: event.target.value})}>
+              <select aria-label={t('workspace.speaker')} value={line.character} onChange={(event) => setLine(index, lineIndex, {character: event.target.value})}>
                 {castFor(scene.plotId).map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
-              <TextInput value={line.line} onChange={(value) => setLine(index, lineIndex, {line: value})} placeholder={t('台词')} />
-              <TextInput value={line.parenthetical || ''} onChange={(value) => setLine(index, lineIndex, {parenthetical: value})} placeholder={t('情绪/动作括注')} />
-              <button type="button" className="link-danger" aria-label={t('删除台词')} onClick={() => removeLine(index, lineIndex)}><Trash2 size={13} /></button>
+              <TextInput value={line.line} onChange={(value) => setLine(index, lineIndex, {line: value})} placeholder={t('artifact.dialogue')} />
+              <TextInput value={line.parenthetical || ''} onChange={(value) => setLine(index, lineIndex, {parenthetical: value})} placeholder={t('screenplay.deliveryOrAction')} />
+              <button type="button" className="link-danger" aria-label={t('workspace.removeDialogue')} onClick={() => removeLine(index, lineIndex)}><Trash2 size={13} /></button>
             </div>
           ))}
-          <button type="button" className="ghost-button" onClick={() => addLine(index)}><Plus size={13} /> {t('添加台词')}</button>
+          <button type="button" className="ghost-button" onClick={() => addLine(index)}><Plus size={13} /> {t('screenplay.addDialogue')}</button>
         </section>
       ))}
       <SaveBar busy={busy} error={error} onCancel={onCancel} onSave={() => void save()} />

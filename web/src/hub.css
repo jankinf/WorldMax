@@ -1,0 +1,75 @@
+.studio {--rail-width:58px}
+.rail-home {display:grid;place-items:center;flex:none}
+.rail-home:hover img {outline:2px solid var(--blue);outline-offset:2px}
+.rail-global {display:grid;gap:4px;padding:0 5px 7px;border-bottom:1px solid var(--line)}
+.rail-global button,.hub-icon,.hub-resume,.job-card-open {border:0;background:transparent;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.studio .rail-global button {position:relative;flex-direction:column;gap:3px;border-radius:9px;font-size:11px;color:var(--muted);padding:5px 0;min-height:46px}
+.studio .rail-global .rail-new {background:var(--blue);color:var(--canvas)}
+.rail-global .rail-new:hover {filter:brightness(1.09)}
+.studio .rail-global .sidebar-toggle:is(:hover,[aria-expanded=true],[aria-current]),.hub-icon:is(:hover,[aria-pressed=true]) {background:var(--blue-soft);color:var(--blue)}
+.rail-global b {position:absolute;top:0;right:0;background:var(--blue);color:var(--canvas);border-radius:10px;font-size:10px;padding:1px 4px}
+.hub-icon {flex:none;width:30px;height:30px;color:var(--muted);border-radius:6px}
+.hub-title,.hub-line,.hub-tools,.hub-layout,.hub-meta,.hub-search,.job-state {display:flex;align-items:center}
+.hub-title h1 {min-width:0}
+.hub-title input {max-width:100%;width:420px;padding:4px 8px;border:1px solid var(--blue);background:var(--surface);border-radius:5px;font-size:13px}
+.job-state {gap:6px;white-space:nowrap;font-size:12px;color:var(--muted)}
+.job-state:before {content:'';width:6px;height:6px;flex:none;background:currentColor;border-radius:50%}
+.job-state[data-state=running] {color:var(--blue)}
+.job-state[data-state=done] {color:var(--green)}
+.job-state[data-state=failed] {color:var(--red)}
+.job-state:is([data-state=stale],[data-state=interrupted]) {color:var(--amber)}
+.job-home {overflow:auto;flex:1;min-height:0;background:var(--surface-soft)}
+.hub-inner {max-width:1580px;margin:auto;padding:clamp(18px,3vw,54px)}
+.hub-line {justify-content:space-between;gap:10px;font-weight:600}
+.hub-line h1 {font-size:22px;letter-spacing:-.5px}
+.hub-line h1 small {font-size:14px;font-weight:400;color:var(--muted);margin-left:5px}
+.hub-resume {font-size:13px;justify-content:flex-start;color:var(--blue);padding:10px 0;gap:9px;max-width:100%;white-space:nowrap}
+.hub-resume span,.hub-copy strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.hub-resume:hover span {color:var(--blue)}
+.hub-tools {gap:10px;padding:18px 0;border-bottom:1px solid var(--line);margin-bottom:22px;flex-wrap:wrap}
+.hub-search,.hub-tools select,.hub-layout {background:var(--surface);border:1px solid var(--line);border-radius:9px;font-size:13px;height:36px}
+.hub-layout {padding:2px;gap:2px}
+.hub-tools select {padding:0 9px}
+.hub-search {min-width:0;gap:8px;padding:0 10px;color:var(--muted)}
+.hub-tools .hub-search {flex:1 1 200px;max-width:420px;margin-right:auto}
+.hub-search input {flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink)}
+.hub-search:focus-within {border-color:var(--blue)}
+.hub-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(285px,100%),1fr));gap:22px}
+.hub-cards article {position:relative;min-width:0;border-radius:14px;border:1px solid var(--line);background:var(--surface);transition:border-color .15s}
+.hub-cards article:hover {border-color:var(--blue)}
+.job-card-open {width:100%;text-align:left;padding:0;align-items:stretch;flex-direction:column;gap:0;border-radius:inherit;overflow:hidden}
+.hub-cover {aspect-ratio:16/9;position:relative;display:grid;place-items:center;background:var(--sidebar);color:var(--faint);overflow:hidden}
+.hub-cover :is(video,img) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hub-cover small {position:absolute;bottom:9px;right:9px;color:white;background:#10141ccc;border-radius:5px;font-size:11px;padding:3px 6px;pointer-events:none;font-variant-numeric:tabular-nums}
+.hub-copy {display:grid;gap:8px;min-width:0;padding:14px 40px 15px 15px;flex:1}
+.hub-copy strong {font-size:14px;font-weight:600}
+.hub-meta {gap:12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.hub-delete {position:absolute;bottom:28px;right:6px}
+.hub-delete:hover {color:var(--red);background:var(--surface-soft)}
+.hub-cards.as-list {grid-template-columns:100%;gap:7px}
+.as-list .job-card-open {flex-direction:row;align-items:center;padding:7px}
+.as-list .hub-cover {width:104px;border-radius:8px;flex:none}
+.as-list .hub-copy {padding-block:4px}
+.as-list .hub-delete {bottom:calc(50% - 15px)}
+.hub-empty {padding:44px 0;font-size:14px;color:var(--muted);text-align:center}
+.studio .job-drawer {left:var(--rail-width);width:300px;max-width:calc(100vw - var(--rail-width));background:var(--surface);padding:14px;gap:12px}
+.studio .sidebar-shade {left:var(--rail-width);background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.job-drawer .project-list {padding:0;min-height:0}
+.job-drawer .sidebar-label {margin:14px 0 6px;padding:0 9px}
+.job-drawer .project-open {display:grid;gap:6px;width:100%;padding:11px 10px;border-radius:8px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.job-drawer .project-open:hover {background:var(--surface-soft)}
+.job-drawer .project-open[aria-current=true] {background:var(--blue-soft);color:var(--blue)}
+.job-drawer .hub-resume {border-top:1px solid var(--line);justify-content:space-between;padding-inline:8px}
+@media(max-width:650px){
+  .studio {--rail-width:44px}
+  .rail-global {padding-inline:3px}
+  .studio .rail-global button {font-size:10px}
+  .topbar>.job-state {display:none}
+  .hub-line h1 {font-size:17px}
+  .hub-tools .hub-search {flex-basis:100%;max-width:none}
+  .hub-tools {justify-content:space-between;margin-bottom:14px}
+  .as-list .hub-cover {width:70px}
+  .as-list .hub-meta {gap:4px}
+  .as-list .hub-cover small {display:none}
+  .hub-title .hub-icon {width:22px}
+}

@@ -8,7 +8,7 @@ export function EditButton({onClick, disabled, label}: {
   const {t} = useI18n();
   return (
     <button type="button" className="ghost-button" onClick={onClick} disabled={disabled}>
-      <Pencil size={13} /> {label ?? t('编辑')}
+      <Pencil size={13} /> {label ?? t('artifact.edit')}
     </button>
   );
 }
@@ -20,9 +20,9 @@ export function SaveBar({busy, error, onCancel, onSave, saveLabel}: {
   return (
     <div className="edit-actions">
       <span className="edit-error" role="alert">{errorText(error)}</span>
-      <button type="button" className="ghost-button" onClick={onCancel} disabled={busy}>{t('取消')}</button>
+      <button type="button" className="ghost-button" onClick={onCancel} disabled={busy}>{t('app.cancel')}</button>
       <button type="button" className="primary-button" onClick={onSave} disabled={busy}>
-        {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} {saveLabel ?? t('保存')}
+        {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />} {saveLabel ?? t('settings.save')}
       </button>
     </div>
   );
@@ -77,7 +77,7 @@ export function ToggleChips({options, value, onChange, empty}: {
   options: string[]; value: string[]; onChange: (next: string[]) => void; empty?: string;
 }) {
   const {t} = useI18n();
-  if (options.length === 0) return <span className="muted">{empty ?? t('无可选项')}</span>;
+  if (options.length === 0) return <span className="muted">{empty ?? t('editing.noOptionsAvailable')}</span>;
   const toggle = (name: string) => {
     onChange(value.includes(name) ? value.filter((item) => item !== name) : [...value, name]);
   };
@@ -95,7 +95,7 @@ export function ToggleChips({options, value, onChange, empty}: {
 export function CloseIcon({onClick, disabled}: {onClick: () => void; disabled?: boolean}) {
   const {t} = useI18n();
   return (
-    <button type="button" className="icon-button" onClick={onClick} disabled={disabled} aria-label={t('关闭')}>
+    <button type="button" className="icon-button" onClick={onClick} disabled={disabled} aria-label={t('assets.close')}>
       <X size={16} />
     </button>
   );

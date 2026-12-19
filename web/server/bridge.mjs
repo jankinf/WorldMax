@@ -100,8 +100,10 @@ export function pythonBridge({python, repoRoot, outputsRoot, jobDir, broadcast, 
   }
 
   function normalizeParams(params) {
-    const {plots, shots, shots_limit: shotsLimit, shot_seconds: shotSeconds, genre, style, extra, keywords, protagonist, video_backend: backend} = params;
-    const clean = {plots, shots, shots_limit: shotsLimit, shot_seconds: shotSeconds, genre, style, extra, protagonist, video_backend: backend};
+    const {plots, shots, shots_limit: shotsLimit, shot_seconds: shotSeconds, genre, style, extra, keywords, protagonist, video_backend: backend,
+      gateway_id: gatewayId, agent_id: agentId, video_id: videoId} = params;
+    const clean = {plots, shots, shots_limit: shotsLimit, shot_seconds: shotSeconds, genre, style, extra, protagonist,
+      video_backend: backend, gateway_id: gatewayId, agent_id: agentId, video_id: videoId};
     if (Array.isArray(keywords)) clean.keywords = keywords;
     return Object.fromEntries(Object.entries(clean).filter(([, value]) => value !== undefined));
   }
@@ -126,5 +128,9 @@ export function pythonBridge({python, repoRoot, outputsRoot, jobDir, broadcast, 
       checkpoint: settings.config.model_root || ''};
   }
 
-  return {editorAction, editorGlobal, createFromBody, readConfig};
+  async function readProfiles(changes) {
+    return execJson(['-m', 'worldmax.core.profiles', changes ? 'save' : 'read'], changes);
+  }
+
+  return {editorAction, editorGlobal, createFromBody, readConfig, readProfiles};
 }

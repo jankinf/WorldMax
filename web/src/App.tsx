@@ -1,7 +1,7 @@
 import {planLabel} from './messages';
-import {LanguageSelect, useCatalog, useI18n, type MessageKey, type Translate} from './i18n';
+import {useCatalog, useI18n, type MessageKey, type Translate} from './i18n';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {ChevronDown, Clapperboard, Loader2, Moon, Play, Settings as SettingsIcon, Square, Sun, Trash2, X, Zap} from 'lucide-react';
+import {ChevronDown, Moon, Play, Plus, Settings as SettingsIcon, Square, Sun, Trash2, X} from 'lucide-react';
 import {ArtifactView, LogView, TABS, tabForStage} from './ArtifactViews';
 import {EventPanel} from './EventPanel';
 import {CanvasView} from './CanvasView';
@@ -9,9 +9,13 @@ import {NewProjectDialog} from './NewProjectDialog';
 import {RebuildDialog, describeStale} from './RebuildDialog';
 import {StageTimeline} from './StageTimeline';
 import {SettingsView} from './SettingsView';
-import {genreLabel, styleLabel} from './params';
+import {JobHome, JobDrawer, JobTitle, jobState} from './JobHub';
 import type {Catalog, Config, EditResult, JobDetail, JobSummary, RebuildPlan, RunEvent} from './types';
 
+import {BookOpen, FileText, LayoutGrid, Box, Images, Film, MonitorPlay, Terminal, Workflow, Menu, List, Clapperboard} from 'lucide-react';
+
+const tabIcons = {plot: BookOpen, screenplay: FileText, storyboard: LayoutGrid, world: Box,
+  assets: Images, shots: Film, final: MonitorPlay, log: Terminal, canvas: Workflow};
 type Theme = 'light' | 'dark';
 const THEME_KEY = 'worldmax-theme';
 
@@ -28,24 +32,40 @@ function resolveTheme(): Theme {
 const TAB_KEYS = new Set<string>(TABS.map((entry) => entry.key));
 const JOB_ROUTE = /^\/job\/([^/]+)(?:\/([^/]+))?\/?$/;
 
-/** The workspace keeps project and tab in the URL: /job/<id>/<tab>. */
-function routeFromLocation(): {id: string; tab: string} {
-  const match = JOB_ROUTE.exec(window.location.pathname);
-  const query = new URLSearchParams(window.location.search);
+function routeFromLocation() {
+  const match = JOB_ROUTE.exec(location.pathname);
+  const query = new URLSearchParams(location.search);
   const raw = match?.[2] || query.get('tab') || '';
-  return {
-    id: match ? decodeURIComponent(match[1]) : query.get('job') || '',
-    tab: TAB_KEYS.has(raw) ? raw : 'plot',
-  };
+  let id = query.get('job') || '';
+  try { if (match) id = decodeURIComponent(match[1]); } catch { id = ''; }
+  return {id, tab: TAB_KEYS.has(raw) ? raw : 'plot',
+    layer: query.get('dialog') === 'new' ? 'new' : id && query.get('panel') === 'jobs' ? 'jobs'
+      : id && raw === 'canvas' && query.get('preview') ? 'preview' : '',
+    preview: query.get('preview') || '',
+    status: query.get('status') || '', search: query.get('q') || '', list: query.get('view') === 'list'};
 }
 
-function jobPath(id: string, tab: string): string {
-  return id ? `/job/${encodeURIComponent(id)}/${tab}` : '/';
+type Route = ReturnType<typeof routeFromLocation>;
+function routeUrl(route: Route) {
+  const query = new URLSearchParams();
+  if (!route.id) {
+    if (route.status) query.set('status', route.status);
+    if (route.search) query.set('q', route.search);
+    if (route.list) query.set('view', 'list');
+  }
+  if (route.layer === 'preview' && route.id && route.tab === 'canvas') query.set('preview', route.preview);
+  if (route.layer === 'new') query.set('dialog', 'new');
+  if (route.layer === 'jobs' && route.id) query.set('panel', 'jobs');
+  return (route.id ? `/job/${encodeURIComponent(route.id)}/${route.tab}` : '/') + (query.size ? '?' + query : '');
+}
+
+function recent(id = '') {
+  try { return localStorage.getItem('worldmax-recent:' + id) || ''; } catch { return ''; }
 }
 
 function runningStatus(job: JobSummary, stages: Catalog['stages'], t: Translate) {
   const stage = job.status?.stage;
-  const name = stages.find((step) => step.key === stage)?.label || t('生成中');
+  const name = stages.find((step) => step.key === stage)?.label || t('app.generating');
   const progress = stage && job.stages[stage]?.progress;
   return progress && progress.total ? `${name} · ${progress.done}/${progress.total}` : name;
 }
@@ -55,18 +75,67 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(resolveTheme);
   const [config, setConfig] = useState<Config | null>(null);
   const [jobs, setJobs] = useState<JobSummary[]>([]);
-  const [selected, setSelected] = useState(() => routeFromLocation().id);
+  const [route, setRoute] = useState(routeFromLocation);
+  const {id: selected, tab, layer} = route;
+  const sidebarOpen = layer === 'jobs';
+  const newOpen = layer === 'new';
   const [detail, setDetail] = useState<JobDetail | null>(null);
-  const [tab, setTab] = useState(() => routeFromLocation().tab);
   const [ready, setReady] = useState(false);
   const [logLines, setLogLines] = useState<string[]>([]);
-  const [newOpen, setNewOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notice, setNotice] = useState<{error: string} | {message: MessageKey; count?: number} | {plan: RebuildPlan} | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<JobSummary | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useCallback((patch: Partial<Route>, replace = false) => {
+    const prev = routeFromLocation();
+    const next = {...prev, ...patch};
+    const url = routeUrl(next);
+    if (url !== location.pathname + location.search) {
+      const method = replace || prev.layer ? 'replaceState' : 'pushState';
+      history[method]({overlay: Boolean(next.layer && (!prev.layer && !replace || history.state?.overlay))}, '', url);
+    }
+    setRoute(next);
+    setProgressOpen(false);
+    setMenuOpen(false);
+  }, []);
+  const closeLayer = useCallback(() => {
+    if (history.state?.overlay) history.back();
+    else navigate({layer: ''}, true);
+  }, [navigate]);
+  function openNew() { setCreateError(''); navigate({layer: 'new'}); }
+  function home() { navigate({id: '', layer: '', status: '', search: '', list: false}); }
+  function openJob(id: string) {
+    if (id === selected) return closeLayer();
+    const saved = recent(id);
+    navigate({id, tab: TAB_KEYS.has(saved) ? saved : 'canvas', layer: ''});
+  }
+  function setTab(tab: string) { navigate({tab, layer: ''}); }
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen && !sidebarOpen) return;
+    const outside = (event: Event) => {
+      if (!menu.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelector('[role="dialog"]')) return;
+      event.stopPropagation();
+      if (sidebarOpen) closeLayer();
+      setMenuOpen(false);
+      if (menuOpen) menu.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [menuOpen, sidebarOpen, closeLayer]);
+  const canvas = Boolean(selected) && tab === 'canvas';
   const [rebuildRequest, setRebuildRequest] = useState<Record<string, unknown> | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
 
@@ -89,7 +158,6 @@ export default function App() {
   const latestDetail = useRef(0);
   const latestList = useRef(0);
   const jobsRef = useRef<JobSummary[]>([]);
-  const urlMode = useRef<'push' | 'replace'>('push');
   const refreshJobs = useCallback(async () => {
     const request = ++latestList.current;
     const response = await fetch('/api/jobs');
@@ -127,51 +195,41 @@ export default function App() {
     void (async () => {
       const response = await fetch('/api/config');
       if (response.ok) setConfig(await response.json());
-      const list = (await refreshJobs()) || [];
-      const route = routeFromLocation();
-      const fallback = list[0]?.id || '';
-      const known = Boolean(route.id) && list.some(job => job.id === route.id);
-      // A click made while the boot request is in flight already updated the
-      // state (tab, or a project once the list arrived); keep it and replace the
-      // initial history entry instead of overwriting it with the old URL.
-      if (route.id && !known) {
-        urlMode.current = 'replace';
-        setSelected(fallback);
-      } else if (!route.id && fallback) {
-        urlMode.current = 'replace';
-        setSelected(fallback);
-      }
+      const list = await refreshJobs();
+      const initial = routeFromLocation();
+      if (list && initial.id && !jobsRef.current.some(job => job.id === initial.id)) {
+        navigate({id: '', layer: ''}, true);
+      } else navigate({}, true);
       setReady(true);
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Project and tab live in the URL. User navigation pushes a history entry so
-  // Back/Forward work; bookkeeping writes (auto-follow during a run) replace.
-  useEffect(() => {
-    if (!ready) return;
-    const next = jobPath(selected, tab);
-    const mode = urlMode.current;
-    urlMode.current = 'push';
-    if (window.location.pathname + window.location.search === next) return;
-    if (mode === 'replace') window.history.replaceState({job: selected, tab}, '', next);
-    else window.history.pushState({job: selected, tab}, '', next);
-  }, [ready, selected, tab]);
+    })().catch(error => setNotice({error: String(error)}));
+  }, [navigate, refreshJobs]);
 
   useEffect(() => {
     const onPop = () => {
-      const route = routeFromLocation();
-      const list = jobsRef.current;
-      const known = route.id && (list.length === 0 || list.some(job => job.id === route.id));
-      setSelected(known ? route.id : '');
-      setTab(route.tab);
+      const next = routeFromLocation();
+      if (ready && next.id && !jobsRef.current.some(job => job.id === next.id)) navigate({id: '', layer: ''}, true);
+      else setRoute(next);
+      setProgressOpen(false);
+      setMenuOpen(false);
+      setDeleteTarget(null);
+      setSettingsOpen(false);
+      setRebuildRequest(null);
+      setCreateError('');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [ready, navigate]);
 
   useEffect(() => {
-    if (selected) void loadDetail(selected);
+    if (!current) return;
+    try {
+      localStorage.setItem('worldmax-recent:', current.id);
+      localStorage.setItem('worldmax-recent:' + current.id, tab);
+    } catch { /* private browsing */ }
+  }, [current?.id, tab]);
+
+  useEffect(() => {
+    void loadDetail(selected);
   }, [loadDetail, selected]);
 
   useEffect(() => {
@@ -210,9 +268,8 @@ export default function App() {
   }, [loadDetail, refreshJobs, selected]);
 
   useEffect(() => {
-    if (lastStage && catalog?.stages.some(stage => stage.key === lastStage)) {
-      urlMode.current = 'replace';
-      setTab(tabForStage(lastStage));
+    if (!layer && !canvas && tab !== 'log' && lastStage && tab !== tabForStage(lastStage) && catalog?.stages.some(stage => stage.key === lastStage)) {
+      navigate({tab: tabForStage(lastStage)}, true);
     }
     // only follow the pipeline, not the user's own tab clicks
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -234,9 +291,7 @@ export default function App() {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'create failed');
-      setNewOpen(false);
-      setSelected(payload.id);
-      setTab('plot');
+      if (routeFromLocation().layer === 'new') navigate({id: payload.id, tab: 'plot', layer: ''}, true);
       await run({id: payload.id}, []);
       await refreshJobs();
     } catch (error) {
@@ -272,8 +327,8 @@ export default function App() {
       return;
     }
     setDeleteTarget(null);
-    const list = (await refreshJobs()) || [];
-    if (selected === job.id) setSelected(list[0]?.id || '');
+    await refreshJobs();
+    if (selected === job.id) navigate({id: '', layer: ''}, true);
   }
 
   async function handleSaved(result: EditResult, message: MessageKey) {
@@ -295,66 +350,65 @@ export default function App() {
     void refreshJobs();
   }
 
+  const running = jobs.filter(job => job.running).length;
   return (
-    <div className="app-shell">
-      <aside className={`sidebar${sidebarOpen ? '' : ' is-collapsed'}`}>
-        <header className="brand">
-          <img src={theme === 'dark' ? '/worldmax-light.svg' : '/worldmax-dark.svg'} alt="WorldMax" width={168} />
-        </header>
-        <button type="button" className="new-project" onClick={() => { setCreateError(''); setNewOpen(true); }}>
-          <Zap size={16} /> {t('新建长视频')}
-        </button>
-        <div className="project-list">
-          {jobs.length === 0 && <p className="empty-list">{t('还没有项目。')}</p>}
-          {jobs.map((job) => {
-            const done = stages.filter(({key}) => job.stages[key]?.finished && !job.stages[key]?.error).length;
-            return (
-              <div key={job.id} className={`project-item${job.id === selected ? ' is-selected' : ''}`}>
-                <button type="button" className="project-open" onClick={() => { setSelected(job.id); setSidebarOpen(false); }}>
-                  <span className="project-title">
-                    {job.running && <Loader2 size={12} className="spin" />}
-                    {job.title || job.idea.slice(0, 24) || job.id}
-                  </span>
-                  <small>{done}/{stages.length} {t('阶段 ·')} {job.running
-                    ? runningStatus(job, stages, t)
-                    : job.status?.state === 'failed' ? t('失败 · 可续跑')
-                    : job.status?.state === 'interrupted' ? t('已中断 · 可续跑')
-                    : job.error ? t('出错') : stages.length && done === stages.length ? (job.params.shots_limit ? t('试跑完成') : t('完成')) : t('未完成')}</small>
-                  <span className="project-bar"><i style={{width: `${Math.round((done / Math.max(stages.length, 1)) * 100)}%`}} /></span>
-                </button>
-                <button type="button" className="project-remove" onClick={() => setDeleteTarget(job)} title={t('删除项目')}><Trash2 size={13} /></button>
-              </div>
-            );
-          })}
+    <div className={`app-shell studio${canvas ? ' graph-mode' : ''}`}>
+      <div className="studio-rail">
+        <a className="rail-home" href="/" title={t('hub.home')} aria-label={t('hub.home')}
+          onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault(); home();
+          }}><img className="rail-logo" src="/worldmax-mark.svg" alt="WorldMax" width={32} height={32} /></a>
+        <div className="rail-global">
+          <button className="rail-new" disabled={!catalog} onClick={openNew} title={t('app.newVideo')}><Plus size={19}/>{t('hub.new')}</button>
+          <button className="sidebar-toggle" aria-expanded={sidebarOpen} aria-label={t('hub.tasks')} title={t('hub.tasks')}
+            aria-current={!selected ? 'page' : undefined} onClick={() => selected ? (sidebarOpen ? closeLayer() : navigate({layer: 'jobs'})) : home()}>
+            <List size={18}/>{t('hub.tasks')}{running > 0 && <b>{running}</b>}
+          </button>
         </div>
-        <footer className="sidebar-footer">
-          <button type="button" className="ghost-button" onClick={() => setSettingsOpen(true)}><SettingsIcon size={14} /> {t('设置')}</button>
-          <button type="button" className="ghost-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />} {theme === 'dark' ? t('浅色') : t('深色')}
+        <nav className="tabs" aria-label="WorldMax">
+          {current && TABS.map(entry => {
+            const Icon = tabIcons[entry.key];
+            return <button key={entry.key} type="button" title={t(entry.label)} aria-label={t(entry.label)}
+              aria-current={tab === entry.key ? 'page' : undefined} className={tab === entry.key ? 'is-selected' : ''}
+              onClick={() => {setTab(entry.key); setProgressOpen(false);}}>
+              <Icon size={18} /><span>{t(entry.label)}</span>
+            </button>;
+          })}
+        </nav>
+        <div className="rail-menu" ref={menu}>
+          <button type="button" className="rail-trigger" aria-expanded={menuOpen} aria-controls="rail-options"
+            title={t('app.settings')} aria-label={t('app.settings')} onClick={() => setMenuOpen(open => !open)}>
+            <Menu size={20} />
           </button>
-        </footer>
-      </aside>
-
-      {sidebarOpen && <button type="button" className="sidebar-shade" aria-label={t('关闭')} onClick={() => setSidebarOpen(false)} />}
+          {menuOpen && <div id="rail-options" className="rail-popover">
+            <button type="button" onClick={() => {setMenuOpen(false); setSettingsOpen(true);}}>
+              <SettingsIcon size={16} />{t('app.settings')}
+            </button>
+            <button type="button" onClick={() => {setTheme(theme === 'dark' ? 'light' : 'dark'); setMenuOpen(false);}}>
+              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}{theme === 'dark' ? t('app.light') : t('app.dark')}
+            </button>
+          </div>}
+        </div>
+      </div>
+      {sidebarOpen && <>
+        <button className="sidebar-shade" aria-label={t('app.toggleSidebar')} onClick={closeLayer}/>
+        <JobDrawer jobs={jobs} selected={selected} onOpen={openJob} onHome={home} onClose={closeLayer}/>
+      </>}
       <main className="workspace">
-        <header className="topbar">
-          <button type="button" className="icon-button mobile-only" onClick={() => setSidebarOpen((open) => !open)} aria-label={t('侧栏')}>
-            <Clapperboard size={18} />
-          </button>
-          <div className="title-block">
-            <h1>{current ? current.title || current.idea.slice(0, 40) : 'WorldMax'}</h1>
-            {current && (
-              <p>
-                {genreLabel(catalog, String(current.params.genre || 'modern_urban'))} · {styleLabel(catalog, String(current.params.style || 'cinematic_realism'))} · {current.params.shots ?? '?'} {t('个镜头', {count: current.params.shots ?? '?'})}{current.params.shots_limit ? t('（试跑前 {count}）', {count: current.params.shots_limit}) : ''}
-              </p>
-            )}
-          </div>
+        {current && <header className="topbar">
+          <JobTitle key={current.id} job={current} refresh={refreshJobs} onError={error => setNotice({error})}/>
+          <span className="job-state" data-state={jobState(current)}>{current.running ? runningStatus(current, stages, t) : t(`hub.${jobState(current)}`)}</span>
           <div className="topbar-actions">
-            <LanguageSelect />
+            {current && <button type="button" className="stage-toggle" aria-expanded={progressOpen}
+              aria-label={t('app.stageProgress')} title={t('app.stageProgress')} onClick={() => setProgressOpen(open => !open)}>
+              <Clapperboard size={15} />{stages.filter(s => current.stages[s.key]?.finished && !current.stages[s.key]?.error).length}/{stages.length}
+              <ChevronDown size={12} />
+            </button>}
             {current?.external ? (
-              <span className="hint">{t('外部任务，请在启动它的终端停止。')}</span>
+              <span className="hint">{t('app.externalRunStopItInIts')}</span>
             ) : current?.running ? (
-              <button type="button" className="danger-button" onClick={() => void stop()}><Square size={14} /> {t('停止')}</button>
+              <button type="button" className="danger-button" onClick={() => void stop()}><Square size={14} /> {t('app.stop')}</button>
             ) : current ? (
               <RunMenu stages={stages} job={current} disabled={!current} onRun={(flags, from) => {
                 if (from) requestRebuild({from});
@@ -363,73 +417,69 @@ export default function App() {
               }} />
             ) : null}
           </div>
-        </header>
+        </header>}
 
         {notice && <div className="notice" onClick={() => setNotice(null)} role="status">
           {'error' in notice ? errorText(notice.error)
-            : 'plan' in notice ? t('重建已开始') + ' · ' + planLabel(notice.plan, t, label)
-            : notice.message === '分镜已保存。' && notice.count
-              ? t('分镜已保存，待重做镜头数为 {count}。', {count: notice.count})
+            : 'plan' in notice ? t('workspace.rebuildStarted') + ' · ' + planLabel(notice.plan, t, label)
+            : notice.message === 'storyboard.storyboardSaved' && notice.count
+              ? t('workspace.storyboardSavedShotsToRebuild', {count: notice.count})
               : t(notice.message)}
           <X size={13} />
         </div>}
         {current?.status?.state === 'failed' && (
           <div className="notice is-error" role="alert">
-            {t('在「{stage}」阶段失败', {stage: stages.find(({key}) => key === current.status?.stage)?.label || current.status.stage || 'WorldMax'})}
+            {t('workspace.failedAt', {stage: stages.find(({key}) => key === current.status?.stage)?.label || current.status.stage || 'WorldMax'})}
             {current.status.detail && ' · ' + errorText(current.status.detail)}
             <button type="button" className="link-button"
               onClick={() => Object.keys(current.stale || {}).length
                 ? requestRebuild({all_stale: true})
-                : void run(current, [])}>{t('从这里继续')}</button>
+                : void run(current, [])}>{t('app.resumeHere')}</button>
           </div>
         )}
-        {detail && Object.keys(detail.meta.stale || {}).length > 0 && !current?.running && (
+        {detail && detail.id === selected && Object.keys(detail.meta.stale || {}).length > 0 && !current?.running && (
           <div className="notice is-warning" role="status">
-            {t('有未重建的修改：{stages}。保存只写了文件，下游还是旧的。', {stages: describeStale(detail.meta.stale, label, separator)})}
-            <button type="button" className="link-button" onClick={() => requestRebuild({all_stale: true})}>{t('查看并重建')}</button>
+            {t('workspace.pendingChangesInDownstreamFilesStill', {stages: describeStale(detail.meta.stale, label, separator)})}
+            <button type="button" className="link-button" onClick={() => requestRebuild({all_stale: true})}>{t('app.reviewAndRebuild')}</button>
           </div>
         )}
 
         {current && catalog ? (
-          <StageTimeline catalog={catalog} job={current} lastStage={lastStage} lastDetail={lastDetail}
-            onPick={(stage) => setTab(tabForStage(stage))} />
+          <>
+            {progressOpen && <StageTimeline catalog={catalog} job={current} lastStage={lastStage} lastDetail={lastDetail}
+              onPick={(stage) => {setTab(tabForStage(stage)); setProgressOpen(false);}} />}
+
+            <section className="content">
+              {!detail || detail.id !== selected ? (
+                <div className="artifact-empty">{t('app.loading')}</div>
+              ) : tab === 'log' ? (
+                <div className="log-with-events">
+                  <LogView job={detail} lines={logLines} />
+                  <EventPanel job={detail.id} stages={stages.map(step => step.key)}
+                    shots={(detail.shots ?? []).map(shot => shot.idx)}
+                    running={Boolean(current?.running)} />
+                </div>
+              ) : tab === 'canvas' ? (
+                <CanvasView key={detail.id} job={detail} summary={current} catalog={catalog}
+                  preview={layer === 'preview' ? route.preview : ''} onClosePreview={closeLayer}
+                  onPreview={preview => navigate({layer: 'preview', preview})} onRebuild={requestRebuild} />
+              ) : (
+                <ArtifactView job={detail} tab={tab} catalog={catalog}
+                  onSaved={(result, message) => void handleSaved(result, message)}
+                  onRequestRebuild={requestRebuild} />
+              )}
+            </section>
+          </>
+        ) : !ready || selected ? <div className="artifact-empty">{t('app.loading')}</div> : jobs.length ? (
+          <JobHome jobs={jobs} recent={recent()} onOpen={openJob} onNew={openNew} onDelete={setDeleteTarget}
+            status={route.status} search={route.search} list={route.list} change={navigate}/>
         ) : (
           <section className="welcome">
             <img src={theme === 'dark' ? '/worldmax-light.svg' : '/worldmax-dark.svg'} alt="WorldMax" />
-            <p>{t('一句话创意，建一个世界，在里面拍一部长片。')}</p>
-            <button type="button" className="primary-button" onClick={() => setNewOpen(true)}><Play size={15} /> {t('新建长视频')}</button>
+            <p>{t('app.startWithAnIdeaBuildA')}</p>
+            <button type="button" className="primary-button" onClick={openNew}><Play size={15} /> {t('app.newVideo')}</button>
           </section>
         )}
-
-        <nav className="tabs">
-          {TABS.map((entry) => (
-            <button key={entry.key} type="button" className={tab === entry.key ? 'is-selected' : ''} onClick={() => setTab(entry.key)}>
-              {t(entry.label)}
-            </button>
-          ))}
-        </nav>
-
-        <section className="content">
-          {!detail || !current || detail.id !== selected ? (
-            <div className="artifact-empty">{t('选一个项目，或者新建一个。')}</div>
-          ) : tab === 'log' ? (
-            <div className="log-with-events">
-              <LogView job={detail} lines={logLines} />
-              <EventPanel job={detail.id} stages={stages.map(step => step.key)}
-                shots={(detail.shots ?? []).map(shot => shot.idx)}
-                running={Boolean(current?.running)} />
-            </div>
-          ) : catalog && tab === 'canvas' ? (
-            <CanvasView job={detail} summary={current} catalog={catalog}
-              onRebuild={requestRebuild} />
-          ) : catalog ? (
-            <ArtifactView job={detail} tab={tab} catalog={catalog}
-              onSaved={(result, message) => void handleSaved(result, message)}
-              onRequestRebuild={requestRebuild} />
-          ) : (
-            <div className="artifact-empty">{t('正在加载…')}</div>
-          )}
-        </section>
 
         {current?.running && (
           <footer className="live-log" ref={logRef}>
@@ -440,7 +490,8 @@ export default function App() {
 
       {newOpen && catalog && (
         <NewProjectDialog open={newOpen} catalog={catalog} busy={creating} error={createError}
-          videoBackend={config?.video_backend ?? 'api'} onCreate={(body) => void create(body)} onClose={() => setNewOpen(false)} />
+          videoBackend={config?.video_backend ?? 'api'} profiles={config?.profiles}
+          onCreate={(body) => void create(body)} onClose={closeLayer} />
       )}
       {detail?.id === selected && rebuildRequest && (
         <RebuildDialog job={detail} request={rebuildRequest}
@@ -454,15 +505,14 @@ export default function App() {
           <section className="delete-dialog" role="dialog" aria-modal="true">
             <header className="dialog-head">
               <span className="dialog-icon"><Trash2 size={18} /></span>
-              <LanguageSelect />
             </header>
             <div className="dialog-copy">
-              <h2>{t('删除项目？')}</h2>
-              <p><strong>{deleteTarget.title || deleteTarget.idea.slice(0, 30)}</strong> {t('的剧本、世界、镜头和成片都会被删掉。')}</p>
+              <h2>{t('app.deleteProject2')}</h2>
+              <p><strong>{deleteTarget.title || deleteTarget.idea.slice(0, 30)}</strong> {t('app.andItsScreenplayWorldShotsAnd')}</p>
             </div>
             <div className="dialog-actions">
-              <button type="button" onClick={() => setDeleteTarget(null)}>{t('取消')}</button>
-              <button type="button" className="danger" onClick={() => void remove(deleteTarget)}>{t('删除')}</button>
+              <button type="button" onClick={() => setDeleteTarget(null)}>{t('app.cancel')}</button>
+              <button type="button" className="danger" onClick={() => void remove(deleteTarget)}>{t('app.delete')}</button>
             </div>
           </section>
         </div>
@@ -485,33 +535,33 @@ function RunMenu({job, stages, disabled, onRun}: {
   return (
     <div className="run-menu">
       <button type="button" className="primary-button" disabled={disabled} onClick={() => onRun([], undefined)}>
-        <Play size={14} /> {overrides.shots_limit ? (pending.length ? t('继续试跑') : t('重新拼接试片')) : (pending.length ? t('继续生成') : t('重新拼接'))}
+        <Play size={14} /> {overrides.shots_limit ? (pending.length ? t('app.resumePreview') : t('app.reassemblePreview')) : (pending.length ? t('app.resume') : t('app.reassemble'))}
       </button>
-      <button type="button" className="icon-button" onClick={() => setOpen((value) => !value)} aria-label={t('更多运行方式')}>
+      <button type="button" className="icon-button" onClick={() => setOpen((value) => !value)} aria-label={t('app.moreRunOptions')}>
         <ChevronDown size={16} />
       </button>
       {open && (
         <div className="run-menu-pop">
-          <p>{t('参数保存在项目里，继续生成会沿用它们。')}</p>
+          <p>{t('app.resumingUsesTheSettingsSavedWith')}</p>
           {overrides.shots_limit ? (
             <button type="button" onClick={() => { setOpen(false); onRun(['--all-shots']); }}>
-              {t('补齐整片（当前试跑前 {count} 个镜头）', {count: overrides.shots_limit})}
+              {t('workspace.finishFilmPreviewLimit', {count: overrides.shots_limit})}
             </button>
           ) : (
             <button type="button" onClick={() => { setOpen(false); onRun(['--shots-limit', String(half)]); }}>
-              {t('先试跑前 {count} 个镜头', {count: half})}
+              {t('workspace.previewFirstShots', {count: half})}
             </button>
           )}
           <hr />
-          <p>{t('按范围重建（只重做受影响的部分，旧文件进 archive/）：')}</p>
+          <p>{t('app.rebuildAffectedStagesAndMoveOld')}</p>
           {stages.filter(({key}) => key !== 'script').map(({key: stage, label}) => (
             <button key={stage} type="button" onClick={() => { setOpen(false); onRun([], stage); }}>
-              {t('从「{stage}」重建', {stage: label})}
+              {t('workspace.rebuildFrom', {stage: label})}
             </button>
           ))}
           <hr />
           <button type="button" onClick={() => { setOpen(false); onRun(['--video-backend', 'api']); }}>
-            {t('用网关 API 生成剩下还没出片的镜头')}
+            {t('app.generateRemainingClipsViaTheGateway')}
           </button>
         </div>
       )}

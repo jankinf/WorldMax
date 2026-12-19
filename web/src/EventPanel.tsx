@@ -79,37 +79,37 @@ export function EventPanel({job, stages, shots, running, filter}: {
   return (
     <aside className="event-panel">
       <header>
-        <h3>{t('结构化事件')}</h3>
-        <button type="button" onClick={() => setTick(value => value + 1)}>{t('刷新')}</button>
+        <h3>{t('artifact.structuredEvents')}</h3>
+        <button type="button" onClick={() => setTick(value => value + 1)}>{t('artifact.refresh')}</button>
       </header>
       <div className="event-filters">
-        <label>{t('执行')}
+        <label>{t('artifact.run')}
           <select value={run} onChange={event => setRun(event.target.value)}>
-            <option value="">{t('全部')}</option>
+            <option value="">{t('artifact.all')}</option>
             {(data?.runs ?? []).map(item => (
               <option key={item.run_id} value={item.run_id}>{item.operation || item.run_id}</option>
             ))}
           </select>
         </label>
-        <label>{t('阶段')}
+        <label>{t('artifact.stage')}
           <select value={stage} onChange={event => setStage(event.target.value)}>
-            <option value="">{t('全部')}</option>
+            <option value="">{t('artifact.all')}</option>
             {stages.map(key => <option key={key} value={key}>{label(key)}</option>)}
           </select>
         </label>
-        <label>{t('镜头')}
+        <label>{t('app.shots')}
           <select value={shot} onChange={event => setShot(event.target.value)}>
-            <option value="">{t('全部')}</option>
-            {shots.map(idx => <option key={idx} value={idx}>#{idx}</option>)}
+            <option value="">{t('artifact.all')}</option>
+            {shots.map(idx => <option key={idx} value={idx}>#{idx + 1}</option>)}
           </select>
         </label>
       </div>
       <p className="event-summary">
         {data?.truncated
-          ? t('仅显示最近 {count} 条', {count: data.events.length})
-          : t('共 {count} 条', {count: data?.events.length ?? 0})}
+          ? t('artifact.showingTheLatestEvents', {count: data.events.length})
+          : t('artifact.events', {count: data?.events.length ?? 0})}
       </p>
-      {failed ? <p className="event-empty">{t('事件数据不可用')}</p> : (
+      {failed ? <p className="event-empty">{t('artifact.structuredEventsUnavailable')}</p> : (
         <ol className="event-list">
           {(data?.events ?? []).map((row, index) => {
             const extra = extras(row);
@@ -119,7 +119,7 @@ export function EventPanel({job, stages, shots, running, filter}: {
                   <span className="event-time">{row.time.slice(11, 23)}</span>
                   <code>{row.event}</code>
                   {row.stage && <span className="event-tag">{label(row.stage)}</span>}
-                  {row.shot !== undefined && <span className="event-tag">#{row.shot}</span>}
+                  {row.shot !== undefined && <span className="event-tag">#{row.shot + 1}</span>}
                   {row.elapsed_ms !== undefined &&
                     <span className="event-tag">{(row.elapsed_ms / 1000).toFixed(1)}s</span>}
                 </div>
@@ -127,7 +127,7 @@ export function EventPanel({job, stages, shots, running, filter}: {
                 {extra.length > 0 && <p className="event-extra">{extra.join(' · ')}</p>}
                 {row.frames && row.frames.length > 0 && (
                   <details>
-                    <summary>{t('调用栈')}</summary>
+                    <summary>{t('artifact.stackFrames')}</summary>
                     <ol>{row.frames.map((frame, i) => (
                       <li key={i}>{frame.file}:{frame.line} · {frame.function}</li>
                     ))}</ol>
@@ -138,7 +138,7 @@ export function EventPanel({job, stages, shots, running, filter}: {
           })}
         </ol>
       )}
-      {!failed && !data?.events.length && <p className="event-empty">{t('暂无事件')}</p>}
+      {!failed && !data?.events.length && <p className="event-empty">{t('artifact.noEventsYet')}</p>}
     </aside>
   );
 }

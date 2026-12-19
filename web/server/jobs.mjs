@@ -22,9 +22,13 @@ export async function listJobs(outputsRoot, runs) {
     const run = runs.get(entry.name);
     // A pipeline started outside the web (CLI, notebook) leaves run.lock behind while it runs.
     const liveElsewhere = !run?.child && Boolean(await lockPid(dir));
+    const version = async file => (await stat(path.join(dir, file)).catch(() => null))?.mtimeMs;
+    const [updated, final, first, reference] = await Promise.all([
+      'job.json', 'final/final.mp4', 'shots/shot_000/video.mp4', 'shots/shot_000/reference.png',
+    ].map(version));
     jobs.push({
-      id: entry.name,
-      title: meta.title || '',
+      id: entry.name, updated, final, first, reference,
+      title: meta.displayTitle || meta.title || '',
       idea: meta.idea || '',
       created: meta.created || '',
       params: meta.params || {},

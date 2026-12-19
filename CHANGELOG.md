@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Settings now manages reusable service profiles: any number of model gateways, coding agents and video services (gateway API, H3 service, local inference), with defaults for new projects. New projects pick an agent and video service and pin them in `job.json`; `--agent-id`, `--video-id` and `--gateway-id` override a single run. Profiles are stored in the git-ignored `profiles.json` (mode 0600, secrets never returned to the browser); `.env` keeps runtime knobs and existing setups without profiles are unchanged.
+- Rebuilt internationalization on i18next. UI strings live in JSON resource files (`web/src/locales/zh-CN.json`, `en.json`) with namespaced keys, a generated `MessageKey` type checked at compile time, CLDR plural rules and `{{placeholder}}` interpolation; backend source labels are translated through a separate `catalog` namespace. The hand-written mini-i18n and its English table are removed.
+- Language switching moved out of the toolbars into the settings panel. The settings panel is rebuilt as a two-pane layout: a category nav (General, Gateway and models, Coding agent, World and video, Execution) with scroll spy, a settings search box that filters rows and sections, and row-style fields with a label and hint on the left and the control on the right.
+- Restore compact navigation on wide and narrow screens. The left rail has the WorldMax logo above the views and a flyout for settings and theme below. Projects and stage progress open on demand.
+
 - The workspace keeps the selected project and tab in the URL (`/job/<id>/<tab>`). Copying the address, reloading or using browser Back/Forward restores the same view; an unknown project falls back to the newest one.
 
 - Add a canvas tab and a structured-event panel to the workspace. The canvas shows stage headers and one node per shot and scope, with edges for stage order, in-shot dependencies and anchor chains; pan, zoom, fit, minimap and marquee selection are supported. Clicking a node filters `logs/*.jsonl` events by stage and shot, exposing failures, stack frames and retries. Marquee selections open the existing rebuild preview through a new `videoShots` request key, so a video-only rebuild does not repaint reference frames.

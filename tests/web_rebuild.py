@@ -18,8 +18,15 @@ def check(browser, base, job):
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(base)
+    page.locator('.job-card-open').first.click()
+    expect(page.locator('.canvas-viewport')).to_be_visible()
+    page.locator('.hub-title h1').dblclick()
+    page.locator('.hub-title input').fill('重命名验证')
+    page.locator('.hub-title input').press('Enter')
+    expect(page.locator('.hub-title h1')).to_have_text('重命名验证')
     with job.exclusive():
         page.reload()
+        expect(page.locator('.hub-title h1')).to_have_text('重命名验证')
         expect(page.get_by_text("外部任务，请在启动它的终端停止。")).to_be_visible()
         expect(page.get_by_role("button", name="停止", exact=True)).to_have_count(0)
         assert page.request.post(base + "/api/stop", data={"job": job.root.name}).status == 409

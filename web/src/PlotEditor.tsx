@@ -52,7 +52,7 @@ export function PlotEditor({job, catalog, onSaved, onCancel}: Props) {
     setError('');
     try {
       const result = await postJson<EditResult>('/api/edit', {job: job.id, kind: 'chain', payload: draft});
-      onSaved(result, '情节链已保存；先重建，再继续生成。');
+      onSaved(result, 'plot.plotChainSavedRebuildBeforeResuming');
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : String(exc));
     } finally {
@@ -80,103 +80,103 @@ export function PlotEditor({job, catalog, onSaved, onCancel}: Props) {
     <div className="artifact-stack edit-form">
       <header className="artifact-head">
         <div>
-          <h2>{t('编辑情节链')}</h2>
-          <p>{t('三张表是世界要建的对象；情节引用它们的名字。改完保存后，按提示重建世界或分镜。')}</p>
+          <h2>{t('plot.editPlotChain')}</h2>
+          <p>{t('plot.plotsReferenceCharactersLocationsAndProps')}</p>
         </div>
       </header>
 
       <section className="edit-card">
-        <h3>{t('基本信息')}</h3>
+        <h3>{t('plot.basics')}</h3>
         <div className="edit-grid">
-          <Field label={t('片名')}><TextInput value={script.title} onChange={(value) => setScript({title: value})} /></Field>
-          <Field label={t('题材')}>
+          <Field label={t('plot.title')}><TextInput value={script.title} onChange={(value) => setScript({title: value})} /></Field>
+          <Field label={t('newProject.genre')}>
             <Select value={script.genre} options={Object.fromEntries(catalog.genres.map((genre) => [genre.key, genre.label]))}
               onChange={(value) => setScript({genre: value})} />
           </Field>
-          <Field label={t('视觉风格')}>
+          <Field label={t('newProject.visualStyle')}>
             <Select value={script.visualStyle} options={Object.fromEntries(catalog.styles.map((style) => [style.key, style.label]))}
               onChange={(value) => setScript({visualStyle: value})} />
           </Field>
-          <Field label={t('画幅')}><TextInput value={script.aspectRatio || '16:9'} onChange={() => {}} disabled /></Field>
+          <Field label={t('plot.aspectRatio')}><TextInput value={script.aspectRatio || '16:9'} onChange={() => {}} disabled /></Field>
         </div>
-        <Field label={t('一句话梗概')}><TextArea value={script.logline} rows={2} onChange={(value) => setScript({logline: value})} /></Field>
-        <Field label={t('基调与主题')}><TextArea value={script.toneAndTheme || ''} rows={2} onChange={(value) => setScript({toneAndTheme: value})} /></Field>
-        <Field label={t('画面风格提示词（英文）')} hint={t('会拼进每个镜头的渲染与视频提示')}>
+        <Field label={t('plot.logline')}><TextArea value={script.logline} rows={2} onChange={(value) => setScript({logline: value})} /></Field>
+        <Field label={t('plot.toneAndTheme')}><TextArea value={script.toneAndTheme || ''} rows={2} onChange={(value) => setScript({toneAndTheme: value})} /></Field>
+        <Field label={t('plot.visualStylePromptEnglish')} hint={t('plot.includedInEveryShotSRender')}>
           <TextArea value={script.stylePrompt} rows={2} onChange={(value) => setScript({stylePrompt: value})} />
         </Field>
       </section>
 
       <section className="edit-card">
-        <h3>{t('角色')} <small>{t('名字即身份；改名不会自动改情节里的引用')}</small></h3>
+        <h3>{t('artifact.characters')} <small>{t('plot.updatePlotReferencesManuallyAfterRenaming')}</small></h3>
         {characters.map((character, index) => (
           <div className="edit-row" key={`character-${index}`}>
             <div className="edit-grid">
-              <Field label={t('名字')}><TextInput value={character.name} onChange={(value) => setTable('globalCharacters', index, {name: value})} /></Field>
-              <Field label={t('定位')}><TextInput value={character.role || ''} onChange={(value) => setTable('globalCharacters', index, {role: value})} /></Field>
-              <Field label={t('性格关键词')}><TextInput value={character.personality || ''} onChange={(value) => setTable('globalCharacters', index, {personality: value})} /></Field>
+              <Field label={t('plot.name')}><TextInput value={character.name} onChange={(value) => setTable('globalCharacters', index, {name: value})} /></Field>
+              <Field label={t('plot.role')}><TextInput value={character.role || ''} onChange={(value) => setTable('globalCharacters', index, {role: value})} /></Field>
+              <Field label={t('plot.personalityTraits')}><TextInput value={character.personality || ''} onChange={(value) => setTable('globalCharacters', index, {personality: value})} /></Field>
             </div>
-            <Field label={t('外貌与穿搭')} hint={t('会作为全片定妆照的唯一依据')}>
+            <Field label={t('plot.appearanceAndClothing')} hint={t('plot.theSoleSourceForTheCharacter')}>
               <TextArea value={character.appearance} rows={3} onChange={(value) => setTable('globalCharacters', index, {appearance: value})} />
             </Field>
-            <button type="button" className="link-danger" onClick={() => removeRow('globalCharacters', index)}><Trash2 size={13} /> {t('删除角色')}</button>
+            <button type="button" className="link-danger" onClick={() => removeRow('globalCharacters', index)}><Trash2 size={13} /> {t('plot.removeCharacter')}</button>
           </div>
         ))}
-        <button type="button" className="ghost-button" onClick={() => addRow('globalCharacters', {name: t('新角色'), role: '', appearance: '', personality: ''})}><Plus size={13} /> {t('添加角色')}</button>
+        <button type="button" className="ghost-button" onClick={() => addRow('globalCharacters', {name: t('plot.newCharacter'), role: '', appearance: '', personality: ''})}><Plus size={13} /> {t('plot.addCharacter')}</button>
       </section>
 
       <section className="edit-card">
-        <h3>{t('场景')}</h3>
+        <h3>{t('artifact.locations')}</h3>
         {locations.map((location, index) => (
           <div className="edit-row" key={`location-${index}`}>
-            <Field label={t('名字')}><TextInput value={location.name} onChange={(value) => setTable('globalLocations', index, {name: value})} /></Field>
-            <Field label={t('常态外观')}><TextArea value={location.description} rows={2} onChange={(value) => setTable('globalLocations', index, {description: value})} /></Field>
-            <button type="button" className="link-danger" onClick={() => removeRow('globalLocations', index)}><Trash2 size={13} /> {t('删除场景')}</button>
+            <Field label={t('plot.name')}><TextInput value={location.name} onChange={(value) => setTable('globalLocations', index, {name: value})} /></Field>
+            <Field label={t('plot.defaultAppearance')}><TextArea value={location.description} rows={2} onChange={(value) => setTable('globalLocations', index, {description: value})} /></Field>
+            <button type="button" className="link-danger" onClick={() => removeRow('globalLocations', index)}><Trash2 size={13} /> {t('plot.removeLocation')}</button>
           </div>
         ))}
-        <button type="button" className="ghost-button" onClick={() => addRow('globalLocations', {name: t('新场景'), description: ''})}><Plus size={13} /> {t('添加场景')}</button>
+        <button type="button" className="ghost-button" onClick={() => addRow('globalLocations', {name: t('plot.newLocation'), description: ''})}><Plus size={13} /> {t('plot.addLocation')}</button>
       </section>
 
       <section className="edit-card">
-        <h3>{t('道具')}</h3>
+        <h3>{t('artifact.props2')}</h3>
         {props.map((prop, index) => (
           <div className="edit-row" key={`prop-${index}`}>
-            <Field label={t('名字')}><TextInput value={prop.name} onChange={(value) => setTable('globalProps', index, {name: value})} /></Field>
-            <Field label={t('常态外观')}><TextArea value={prop.description} rows={2} onChange={(value) => setTable('globalProps', index, {description: value})} /></Field>
-            <button type="button" className="link-danger" onClick={() => removeRow('globalProps', index)}><Trash2 size={13} /> {t('删除道具')}</button>
+            <Field label={t('plot.name')}><TextInput value={prop.name} onChange={(value) => setTable('globalProps', index, {name: value})} /></Field>
+            <Field label={t('plot.defaultAppearance')}><TextArea value={prop.description} rows={2} onChange={(value) => setTable('globalProps', index, {description: value})} /></Field>
+            <button type="button" className="link-danger" onClick={() => removeRow('globalProps', index)}><Trash2 size={13} /> {t('plot.removeProp')}</button>
           </div>
         ))}
-        <button type="button" className="ghost-button" onClick={() => addRow('globalProps', {name: t('新道具'), description: ''})}><Plus size={13} /> {t('添加道具')}</button>
+        <button type="button" className="ghost-button" onClick={() => addRow('globalProps', {name: t('plot.newProp'), description: ''})}><Plus size={13} /> {t('plot.addProp')}</button>
       </section>
 
       <section className="edit-card">
-        <h3>{t('情节节点')} <small>{t('增删节拍请用底部「高级：JSON」或重新导入剧本')}</small></h3>
+        <h3>{t('newProject.plotBeats')} <small>{t('plot.toAddOrRemoveBeatsEdit')}</small></h3>
         {draft.plots.map((plot, index) => (
           <div className="beat-edit" key={plot.plotId}>
-            <div className="beat-edit-head"><b>{t('情节')} {plot.plotId}</b><span className="tag">{catalog.plotStages[plot.plotStage] || plot.plotStage}</span></div>
+            <div className="beat-edit-head"><b>{t('artifact.plot')} {plot.plotId}</b><span className="tag">{catalog.plotStages[plot.plotStage] || plot.plotStage}</span></div>
             <div className="edit-grid">
-              <Field label={t('小标题')}><TextInput value={plot.title} onChange={(value) => setPlot(index, {title: value})} /></Field>
-              <Field label={t('场景')}>
+              <Field label={t('plot.beatTitle')}><TextInput value={plot.title} onChange={(value) => setPlot(index, {title: value})} /></Field>
+              <Field label={t('artifact.locations')}>
                 <Select value={plot.location} options={locationOptions} onChange={(value) => setPlot(index, {location: value})} />
               </Field>
-              <Field label={t('时间')}><TextInput value={plot.timeOfDay || ''} onChange={(value) => setPlot(index, {timeOfDay: value})} /></Field>
-              <Field label={t('叙事阶段')}>
+              <Field label={t('plot.timeOfDay')}><TextInput value={plot.timeOfDay || ''} onChange={(value) => setPlot(index, {timeOfDay: value})} /></Field>
+              <Field label={t('plot.storyStage')}>
                 <Select value={plot.plotStage} options={catalog.plotStages} onChange={(value) => setPlot(index, {plotStage: value})} />
               </Field>
-              <Field label={t('氛围')}>
+              <Field label={t('plot.mood')}>
                 <Select value={plot.atmosphere} options={catalog.atmospheres} onChange={(value) => setPlot(index, {atmosphere: value})} />
               </Field>
-              <Field label={t('情绪强度 1–10')}>
+              <Field label={t('plot.emotionalIntensity110')}>
                 <TextInput type="number" value={plot.emotionalIntensity} onChange={(value) => setPlot(index, {emotionalIntensity: Number(value) || 5})} />
               </Field>
             </div>
-            <Field label={t('核心事件')}><TextArea value={plot.actionPrompt} rows={2} onChange={(value) => setPlot(index, {actionPrompt: value})} /></Field>
-            <Field label={t('出场角色')}><ToggleChips options={characterNames} value={plot.involvedCharacters || []} onChange={(value) => setPlot(index, {involvedCharacters: value})} /></Field>
-            <Field label={t('关键道具')}><ToggleChips options={propNames} value={plot.keyProps || []} onChange={(value) => setPlot(index, {keyProps: value, propStates: Object.fromEntries(Object.entries(plot.propStates || {}).filter(([name]) => value.includes(name)))})} /></Field>
-            <Field label={t('场景变化')}><TextInput value={plot.locationState || ''} onChange={(value) => setPlot(index, {locationState: value})} /></Field>
+            <Field label={t('plot.mainAction')}><TextArea value={plot.actionPrompt} rows={2} onChange={(value) => setPlot(index, {actionPrompt: value})} /></Field>
+            <Field label={t('plot.cast')}><ToggleChips options={characterNames} value={plot.involvedCharacters || []} onChange={(value) => setPlot(index, {involvedCharacters: value})} /></Field>
+            <Field label={t('plot.keyProps')}><ToggleChips options={propNames} value={plot.keyProps || []} onChange={(value) => setPlot(index, {keyProps: value, propStates: Object.fromEntries(Object.entries(plot.propStates || {}).filter(([name]) => value.includes(name)))})} /></Field>
+            <Field label={t('plot.locationChanges')}><TextInput value={plot.locationState || ''} onChange={(value) => setPlot(index, {locationState: value})} /></Field>
             {(plot.keyProps || []).length > 0 && (
               <div className="prop-state-grid">
                 {(plot.keyProps || []).map((name) => (
-                  <Field key={name} label={t('{name} 的状态', {name})}>
+                  <Field key={name} label={t('workspace.stateOf', {name})}>
                     <TextInput value={(plot.propStates || {})[name] || ''}
                       onChange={(value) => setPlot(index, {propStates: {...(plot.propStates || {}), [name]: value}})} />
                   </Field>
@@ -184,31 +184,31 @@ export function PlotEditor({job, catalog, onSaved, onCancel}: Props) {
               </div>
             )}
             <div className="edit-grid">
-              <Field label={t('目标')}><TextArea value={plot.goal || ''} rows={2} onChange={(value) => setPlot(index, {goal: value})} /></Field>
-              <Field label={t('阻力')}><TextArea value={plot.obstacle || ''} rows={2} onChange={(value) => setPlot(index, {obstacle: value})} /></Field>
-              <Field label={t('选择')}><TextArea value={plot.choice || ''} rows={2} onChange={(value) => setPlot(index, {choice: value})} /></Field>
-              <Field label={t('后果')}><TextArea value={plot.consequence || ''} rows={2} onChange={(value) => setPlot(index, {consequence: value})} /></Field>
+              <Field label={t('artifact.goal')}><TextArea value={plot.goal || ''} rows={2} onChange={(value) => setPlot(index, {goal: value})} /></Field>
+              <Field label={t('artifact.obstacle')}><TextArea value={plot.obstacle || ''} rows={2} onChange={(value) => setPlot(index, {obstacle: value})} /></Field>
+              <Field label={t('artifact.choice')}><TextArea value={plot.choice || ''} rows={2} onChange={(value) => setPlot(index, {choice: value})} /></Field>
+              <Field label={t('artifact.consequence')}><TextArea value={plot.consequence || ''} rows={2} onChange={(value) => setPlot(index, {consequence: value})} /></Field>
             </div>
             <div className="edit-grid">
-              <Field label={t('视觉高点')}><TextArea value={plot.visualBeat || ''} rows={2} onChange={(value) => setPlot(index, {visualBeat: value})} /></Field>
-              <Field label={t('台词提示')}><TextArea value={plot.dialogueHint || ''} rows={2} onChange={(value) => setPlot(index, {dialogueHint: value})} /></Field>
+              <Field label={t('plot.visualHighlight')}><TextArea value={plot.visualBeat || ''} rows={2} onChange={(value) => setPlot(index, {visualBeat: value})} /></Field>
+              <Field label={t('plot.dialogueCue')}><TextArea value={plot.dialogueHint || ''} rows={2} onChange={(value) => setPlot(index, {dialogueHint: value})} /></Field>
             </div>
           </div>
         ))}
       </section>
 
       <section className="edit-card">
-        <h3><GitBranch size={14} /> {t('关系边')} <small>{t('因果/反转要覆盖每对相邻情节；伏笔至少 2 组')}</small></h3>
+        <h3><GitBranch size={14} /> {t('plot.relationships')} <small>{t('plot.linkEachAdjacentPairWithCause')}</small></h3>
         {draft.relationships.map((edge, index) => (
           <div className="relationship-row" key={`relationship-${index}`}>
-            <Select value={String(edge.fromPlotId)} options={draft.plots.map((plot) => ({value: String(plot.plotId), label: `${t('情节')} ${plot.plotId}`}))}
+            <Select value={String(edge.fromPlotId)} options={draft.plots.map((plot) => ({value: String(plot.plotId), label: `${t('artifact.plot')} ${plot.plotId}`}))}
               onChange={(value) => setRel(index, {fromPlotId: Number(value)})} />
             <span>→</span>
-            <Select value={String(edge.toPlotId)} options={draft.plots.map((plot) => ({value: String(plot.plotId), label: `${t('情节')} ${plot.plotId}`}))}
+            <Select value={String(edge.toPlotId)} options={draft.plots.map((plot) => ({value: String(plot.plotId), label: `${t('artifact.plot')} ${plot.plotId}`}))}
               onChange={(value) => setRel(index, {toPlotId: Number(value)})} />
             <Select value={edge.type} options={catalog.relationshipTypes} onChange={(value) => setRel(index, {type: value})} />
-            <TextInput value={edge.note || ''} onChange={(value) => setRel(index, {note: value})} placeholder={t('说明')} />
-            <button type="button" className="link-danger" aria-label={t('删除关系')} onClick={() => setDraft((current) => ({...current, relationships: current.relationships.filter((_, i) => i !== index)}))}><Trash2 size={13} /></button>
+            <TextInput value={edge.note || ''} onChange={(value) => setRel(index, {note: value})} placeholder={t('plot.note')} />
+            <button type="button" className="link-danger" aria-label={t('workspace.removeRelationship')} onClick={() => setDraft((current) => ({...current, relationships: current.relationships.filter((_, i) => i !== index)}))}><Trash2 size={13} /></button>
           </div>
         ))}
         <button type="button" className="ghost-button" onClick={() => setDraft((current) => ({
@@ -218,19 +218,19 @@ export function PlotEditor({job, catalog, onSaved, onCancel}: Props) {
             toPlotId: current.plots[1]?.plotId || current.plots[0]?.plotId || 1,
             type: 'causes', note: '',
           }],
-        }))}><Plus size={13} /> {t('添加关系')}</button>
+        }))}><Plus size={13} /> {t('plot.addRelationship')}</button>
       </section>
 
       <details className="edit-card" onToggle={(event) => {
         if ((event.target as HTMLDetailsElement).open) openRaw();
         else setRawOpen(false);
       }}>
-        <summary>{t('高级：直接编辑 JSON（含 storyArc）')}</summary>
+        <summary>{t('plot.advancedJsonEditorIncludesStoryarc')}</summary>
         {rawOpen && (
           <>
             <TextArea value={raw} rows={18} onChange={setRaw} />
-            {rawError && <p className="form-error">{t('无效的情节链 JSON')} · {rawError}</p>}
-            <button type="button" className="ghost-button" onClick={applyRaw}>{t('应用 JSON 到表单')}</button>
+            {rawError && <p className="form-error">{t('workspace.invalidPlotChainJson')} · {rawError}</p>}
+            <button type="button" className="ghost-button" onClick={applyRaw}>{t('plot.applyJsonToForm')}</button>
           </>
         )}
       </details>
