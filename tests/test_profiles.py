@@ -261,6 +261,71 @@ def test_public_settings_expose_profiles_but_not_keys():
         assert [row["name"] for row in public["profiles"]["videos"]] == ["云端视频 A", "云端视频 B", "H3-u421", "本地 H3"]
 
 
+@patch.dict(os.environ, {}, clear=True)
+def test_public_backend_falls_back_to_dotenv(tmp_path):
+    (tmp_path / ".env").write_text("WORLDMAX_VIDEO_BACKEND=local\n")
+    assert public_settings(tmp_path)["video_backend"] == "local"
+    save_profiles(tmp_path, {"agents": [{"name": "agent"}]})
+    assert public_settings(tmp_path)["video_backend"] == "local"
+    save(tmp_path)
+    assert public_settings(tmp_path)["video_backend"] == "h3"
+    os.environ["WORLDMAX_VIDEO_BACKEND"] = "api"
+    assert public_settings(tmp_path)["video_backend"] == "api"
+
+
+@patch.dict(os.environ, {}, clear=True)
+def test_run_keeps_environment_over_selected_profiles(tmp_path, monkeypatch):
+    save(tmp_path)
+    monkeypatch.setattr(profiles_mod, "ROOT", tmp_path)
+    os.environ.update(WORLDMAX_TEXT_MODEL="env-text", WORLDMAX_H3_STEPS="12",
+                      WORLDMAX_CODER_BACKEND="copilot", WORLDMAX_VIDEO_BACKEND="api")
+    settings = Settings.load(tmp_path)
+    for stored in ({"agent_id": "ag_codex"}, {"video_id": "vd_h3", "gateway_id": "gw_video"}):
+        effective, params = pipeline._resolve_run(settings, stored, None)
+        assert (effective.text_model, effective.h3_steps, effective.coder_backend) == ("env-text", 12, "copilot")
+        assert effective.video_backend == params["video_backend"] == "api"
+
+
+@patch.dict(os.environ, {}, clear=True)
+def test_create_and_resume_keep_original_services(tmp_path, monkeypatch):
+    original = save(tmp_path)["defaults"]
+    monkeypatch.setattr(profiles_mod, "ROOT", tmp_path)
+    monkeypatch.setattr("worldmax.core.config.ROOT", tmp_path)
+    monkeypatch.setattr(pipeline, "preflight", lambda *args, **kwargs: [])
+    with redirect_stdout(io.StringIO()) as out:
+        pipeline.main(["generate", "demo", "--create-only", "--outputs", str(tmp_path)])
+    job = pipeline.Job.open(json.loads(out.getvalue())["job"])
+    assert original.items() <= job.params.items()
+    changed = with_ids()
+    changed["defaults"].update(gateway_id="gw_video", agent_id="ag_claude", video_id="vd_api")
+    save_profiles(tmp_path, changed)
+    with patch.object(pipeline, "_execute") as execute:
+        pipeline.main(["resume", str(job.root), "--gateway-id", "gw_video", "--agent-id", "ag_claude",
+                       "--video-id", "vd_api", "--shots-limit", "1"])
+        active = execute.call_args.args[1]
+        assert (active.base_url, active.coder_backend, active.video_backend) == (OTHER, "claude", "api")
+        assert original.items() <= job.params.items()
+        assert job.params["video_backend"] == "h3" and job.params["shots_limit"] == 1
+        pipeline.main(["resume", str(job.root)])
+        active = execute.call_args.args[1]
+        assert (active.base_url, active.coder_backend, active.h3_steps) == (SHARED, "codex", 30)
+        assert active.video_backend == "h3"
+
+
+@patch.dict(os.environ, {}, clear=True)
+def test_legacy_resume_does_not_adopt_temporary_video_service(tmp_path, monkeypatch):
+    save(tmp_path)
+    monkeypatch.setattr(profiles_mod, "ROOT", tmp_path)
+    job = pipeline.Job.create("legacy", outputs=tmp_path, params={"video_backend": "local"})
+    with patch.object(pipeline, "preflight", return_value=[]), patch.object(pipeline, "_execute") as execute:
+        pipeline.run(job=job, settings=Settings.load(tmp_path), params={"video_id": "vd_h3"})
+        assert execute.call_args.args[1].video_backend == "h3"
+        assert job.params["video_backend"] == "local"
+        assert not any(key in job.params for key in ("gateway_id", "agent_id", "video_id"))
+        pipeline.run(job=job, settings=Settings.load(tmp_path))
+        assert execute.call_args.args[1].video_backend == "local"
+
+
 def test_malformed_profiles_are_rejected_on_an_empty_root():
     cases = [
         ({"gateways": [{"name": "g", "base_url": "http://"}]}, "http://"),

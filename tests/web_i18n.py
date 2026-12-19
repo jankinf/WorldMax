@@ -172,7 +172,9 @@ def check_new_project(browser):
     keyword = dialog.locator('input[placeholder*="逗号"]')
     keyword.press_sequentially("abc,def")
     expect(keyword).to_have_value("abc,def")
-    assert page.evaluate("JSON.parse(localStorage.getItem('worldmax-new-project')).keywords") == ["abc", "def"]
+    draft = page.evaluate("JSON.parse(localStorage.getItem('worldmax-new-project'))")
+    assert draft["keywords"] == ["abc", "def"]
+    assert (draft["gateway_id"], draft["agent_id"], draft["video_id"]) == ("gw_main", "ag_claude", "vd_h3")
     dialog.locator("summary").click()
     dialog.locator("textarea").first.fill("世界 · Keep {count}")
     dialog.get_by_role("button", name="取消", exact=True).click()

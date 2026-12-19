@@ -31,7 +31,9 @@ def public_settings(root: Path) -> dict:
         if value in choices:
             config[field] = value
     profiles = public_profiles(root)
-    effective = apply_profiles(Settings(), profiles, root=root)
+    # With no default video profile the new-project form must inherit the legacy backend.
+    base = Settings(video_backend=config.get("video_backend", "api"))
+    effective = apply_profiles(base, profiles, root=root)
     return {
         "config": config,
         "profiles": profiles,

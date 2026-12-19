@@ -44,7 +44,7 @@ export function NewProjectDialog({open, catalog, videoBackend, profiles, busy, e
       const service = profiles?.videos.find((item) => item.id === videoId);
       const agentId = draft.agent_id && profiles?.agents.some((item) => item.id === draft.agent_id)
         ? draft.agent_id : (profiles?.defaults.agent_id || null);
-      const next = {...draft, video_id: videoId, agent_id: agentId,
+      const next = {...draft, gateway_id: profiles?.defaults.gateway_id || null, video_id: videoId, agent_id: agentId,
         video_backend: (service?.backend as Params['video_backend'] | undefined) ?? draft.video_backend};
       setParams(next);
       setKeywordText(next.keywords.join(', '));
@@ -307,7 +307,7 @@ export function NewProjectDialog({open, catalog, videoBackend, profiles, busy, e
                 onChange={(event) => {
                   const videoId = event.target.value;
                   const service = profiles?.videos.find((item) => item.id === videoId);
-                  const backend = (service?.backend as Params['video_backend'] | undefined) ?? params.video_backend;
+                  const backend = (service?.backend as Params['video_backend'] | undefined) ?? videoBackend;
                   const next = {...params, video_id: videoId || null, video_backend: backend};
                   setParams(next);
                   saveDraft(next);

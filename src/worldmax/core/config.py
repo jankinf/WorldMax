@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -133,7 +133,7 @@ class Settings:
         values = {}
         for item in fields(cls):
             key = "WORLDMAX_" + item.name.upper()
-            value = os.getenv(key) or file_values.get(key)
+            value = file_values.get(key)
             if value:
                 values[item.name] = value
         settings = cls(**values)
@@ -141,7 +141,12 @@ class Settings:
         # explicit environment variables stay the highest-priority override.
         from .profiles import apply_profiles, load_profiles
         settings = apply_profiles(settings, load_profiles(root), root=root)
-        for item in fields(cls):
+        return settings.with_environment(root)
+
+    def with_environment(self, root: Path) -> "Settings":
+        """Apply process overrides last and validate the resulting service selection."""
+        settings = replace(self)
+        for item in fields(settings):
             key = "WORLDMAX_" + item.name.upper()
             value = os.getenv(key)
             if value:

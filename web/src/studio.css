@@ -97,4 +97,3 @@
 @container (max-width:1050px){.studio .canvas-legend {display:none}}
 @container (max-width:600px){.studio .canvas-minimap {width:74px;height:42px;bottom:64px}.studio .canvas-tools {gap:0}.canvas-count {display:none}}
 @media(max-width:850px){.graph-inspector {position:absolute; z-index:4; right:0; bottom:0; top:0; max-width:90%}}
-

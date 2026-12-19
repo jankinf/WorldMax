@@ -105,13 +105,32 @@ def resolve_params(stored: dict | None, given: dict | None) -> dict:
     return params
 
 
+PROFILE_IDS = ("gateway_id", "agent_id", "video_id")
+
+
+def _pin_defaults(params: dict, profiles: dict) -> None:
+    for key in PROFILE_IDS:
+        if params.get(key):
+            continue
+        default = profiles["defaults"].get(key)
+        if key == "video_id" and default and params.get("video_backend"):
+            # An explicit backend (e.g. --video-backend local) can opt out of a different default.
+            if not any(v["id"] == default and v["backend"] == params["video_backend"] for v in profiles["videos"]):
+                continue
+        params[key] = default or None
+
+
 def _resolve_run(settings: Settings, stored: dict | None, given: dict | None, *,
                  coder_backend: str | None = None, coder_auth: str | None = None) -> tuple[Settings, dict]:
     params = resolve_params(stored, given)
-    selection = {key: params.get(key) for key in ("gateway_id", "agent_id", "video_id")}
-    if any(selection.values()):
-        settings = apply_profiles(settings, load_profiles(), **selection)
-    if selection["video_id"]:
+    if stored is None or any(params.get(key) for key in PROFILE_IDS):
+        profiles = load_profiles()
+        if stored is None:
+            _pin_defaults(params, profiles)
+        selection = {key: params[key] for key in PROFILE_IDS}
+        if any(selection.values()):
+            settings = apply_profiles(settings, profiles, **selection).with_environment(ROOT)
+    if params["video_id"]:
         # A pinned video service defines its own backend.
         params["video_backend"] = settings.video_backend
     else:
@@ -126,7 +145,9 @@ def _resolve_run(settings: Settings, stored: dict | None, given: dict | None, *,
 
 def create(idea: str, *, title: str = "", params: dict | None = None,
            outputs: Path | None = None) -> Job:
-    return Job.create(idea, title=title, params=resolve_params(None, params), outputs=outputs or ROOT / "outputs")
+    resolved = resolve_params(None, params)
+    _pin_defaults(resolved, load_profiles())
+    return Job.create(idea, title=title, params=resolved, outputs=outputs or ROOT / "outputs")
 
 
 def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | None = None,
@@ -159,7 +180,7 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         if edit_mode:
             raise ValueError("--revise-world / --regenerate-asset need an existing job (resume DIR)")
         effective, resolved = prepare(None)
-        job = create(idea, title=title, params=resolved, outputs=outputs)
+        job = Job.create(idea, title=title, params=resolved, outputs=outputs)
         report(f"[pipeline] new job: {job}")
     operation = ("generate" if new_job else "revise_world" if revise_world else
                  "regenerate_asset" if regenerate_asset else
@@ -189,7 +210,12 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
                 runlog.event("rebuild", stage=from_stage, archived=bool(moved))
                 report(f"[pipeline] redoing from {from_stage}; previous results moved to {moved}"
                        if moved else f"[pipeline] redoing from {from_stage}; nothing to move")
-            job.update_params(resolved)
+            # Resume overrides choose services for this execution, not subsequent runs.
+            stored = job.params
+            transient = (*PROFILE_IDS, "video_backend") if resolved["video_id"] else PROFILE_IDS
+            persisted = {k: v for k, v in resolved.items() if k not in transient}
+            persisted.update({k: stored[k] for k in transient if k in stored})
+            job.update_params(persisted)
         runlog.event("settings", video_backend=effective.video_backend, coder_backend=effective.coder_backend,
                      coder_auth=effective.coder_auth, **{k: resolved[k] for k in
                      ("plots", "shots", "shot_seconds", "shots_limit")})
@@ -343,12 +369,10 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     parser.add_argument("--video-backend", choices=("api", "local", "h3"),
                         help="override the video backend. Local needs a GPU and checkpoint; "
                              "h3 needs a served MiniMax-H3 ref2va endpoint.")
-    parser.add_argument("--gateway-id", dest="gateway_id",
-                        help="profile gateway id used instead of the default gateway")
-    parser.add_argument("--agent-id", dest="agent_id",
-                        help="profile coding agent id; pinned to the job")
-    parser.add_argument("--video-id", dest="video_id",
-                        help="profile video service id; pinned to the job and defines the backend")
+    scope_help = "saved for new jobs; applies only to this run on resume"
+    parser.add_argument("--gateway-id", help=f"gateway profile ID; {scope_help}")
+    parser.add_argument("--agent-id", help=f"coding agent profile ID; {scope_help}")
+    parser.add_argument("--video-id", help=f"video service ID (selects backend); {scope_help}")
     if command != "generate":
         parser.add_argument("--from", dest="from_stage", choices=STAGES,
                             help="redo this stage and everything after it (old results go to archive/)")
@@ -407,7 +431,7 @@ def main(argv=None) -> None:
                 return
             if problems:
                 raise RuntimeError("WorldMax cannot start:\n  " + "\n  ".join(problems))
-            job = create(args.idea, title=args.title, params=resolved, outputs=args.outputs)
+            job = Job.create(args.idea, title=args.title, params=resolved, outputs=args.outputs)
             print(json.dumps({"job": str(job.root)}, ensure_ascii=False))
             return
         run(args.idea, job=job, settings=settings, from_stage=args.from_stage, params=given, title=args.title,
