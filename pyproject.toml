@@ -4,12 +4,14 @@ version = "0.1.0"
 license = "Apache-2.0"
 requires-python = ">=3.10"
 dependencies = [
+    "fastapi>=0.115,<1",
     "filelock>=3.16,<4",
     "httpx>=0.27,<1",
     "pillow>=10,<14",
     "playwright>=1.50,<2",
     "python-dotenv>=1.1,<2",
     "pyyaml>=6,<7",
+    "uvicorn>=0.34,<1",
 ]
 
 [project.optional-dependencies]
@@ -35,6 +37,7 @@ gpu = [
 dev = [
     "pytest>=8.4,<10",
     "ruff>=0.14",
+    "ty>=1.5,<2",
     "vulture>=2.14",
 ]
 
@@ -69,5 +72,5 @@ extend-exclude = [".venv-gpu", "outputs", "models", "vendor"]
 select = ["E4", "E7", "E9", "F"]
 
 [tool.vulture]
-ignore_decorators = ["@pytest.fixture"]
+ignore_decorators = ["@pytest.fixture", "@app.get", "@app.post", "@app.put", "@app.delete", "@app.middleware", "@app.exception_handler"]
 paths = ["src", "tests"]

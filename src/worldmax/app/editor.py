@@ -401,6 +401,33 @@ def coder_login_check(payload: dict) -> dict:
     return {"status": "runtime" if backend == "copilot" else "signed_in"}
 
 
+def dispatch(action, payload, root=None):
+    """Share locking, validation and recording across editor entry points."""
+    handlers = {
+        "save_chain": save_chain, "save_screenplay": save_screenplay,
+        "save_storyboard": save_storyboard, "intake_set": intake_set,
+        "intake_validate": intake_validate, "asset": asset_action,
+        "archive": archive_action, "plan_rebuild": plan_rebuild,
+        "request_world_revision": request_world_revision,
+    }
+    if action == "template":
+        return template(payload)
+    if action == "coder_login_check":
+        return coder_login_check(payload)
+    if action == "intake_validate":
+        return intake_validate(None, payload)
+    if not root:
+        raise EditorError("--job is required for this action", "conflict")
+    job = Job.open(root)
+    if action == "plan_rebuild":
+        return plan_rebuild(job, payload)
+    try:
+        with job.exclusive(), recording(job.root, action):
+            return handlers[action](job, payload)
+    except JobBusyError as exc:
+        raise EditorError(str(exc), "conflict") from exc
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="python -m worldmax.app.editor",
                                      description="WorldMax web edit operations (JSON on stdin)")
@@ -414,32 +441,8 @@ def main(argv=None) -> None:
                          ensure_ascii=False))
         sys.exit(2)
 
-    handlers = {
-        "save_chain": save_chain, "save_screenplay": save_screenplay,
-        "save_storyboard": save_storyboard, "intake_set": intake_set,
-        "intake_validate": intake_validate, "asset": asset_action,
-        "archive": archive_action, "plan_rebuild": plan_rebuild,
-        "request_world_revision": request_world_revision,
-    }
     try:
-        if args.action == "template":
-            result = template(payload)
-        elif args.action == "coder_login_check":
-            result = coder_login_check(payload)
-        elif args.action == "intake_validate":
-            result = intake_validate(None, payload)
-        else:
-            if not args.job:
-                raise EditorError("--job is required for this action", "conflict")
-            job = Job.open(args.job)
-            if args.action == "plan_rebuild":
-                result = plan_rebuild(job, payload)
-            else:
-                try:
-                    with job.exclusive(), recording(job.root, args.action):
-                        result = handlers[args.action](job, payload)
-                except JobBusyError as exc:
-                    raise EditorError(str(exc), "conflict") from exc
+        result = dispatch(args.action, payload, args.job)
     except EditorError as exc:
         print(json.dumps({"ok": False, "kind": exc.kind, "error": str(exc)}, ensure_ascii=False))
         sys.exit(2 if exc.kind == "validation" else 1)

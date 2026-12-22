@@ -1,8 +1,6 @@
 """Command dispatch for the installed CLI and the source launcher."""
-import os
 import sys
 from importlib.metadata import version
-from pathlib import Path
 
 HELP = """WorldMax
   worldmax doctor              Check configuration and local tools
@@ -25,10 +23,8 @@ def main(args=None):
         print("WorldMax", version("worldmax"))
         return 0
     if args[0] == "web":
-        root = Path(__file__).resolve().parents[2]
-        os.chdir(root)
-        os.environ.setdefault("WORLDMAX_PYTHON", sys.executable)
-        os.execvp("bash", ["bash", "web/launch.sh", *args[1:]])
+        from .web import launch
+        return launch.main(args[1:])
     if args[0] in ("inspect", "logs"):
         from .app import diagnostics
         return diagnostics.main(args[0], args[1:])
