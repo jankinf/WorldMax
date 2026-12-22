@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as HTTPError
 
-from worldmax.app import editor
+from worldmax.app import diagnostics, editor
 from worldmax.core.config import ROOT, ConfigError
 from worldmax.core.job import JobBusyError
 from worldmax.core.jsonutil import read_json
@@ -126,6 +126,14 @@ def application(root=ROOT, outputs=None, static=True):
     @app.get("/api/job")
     async def detail(id: str):
         return jobs.detail(lookup(id), runs)
+
+    @app.get("/api/diagnostics")
+    def diagnostics_view(job: str):
+        folder = lookup(job).root / "logs"
+        if folder.is_symlink():
+            return None
+        latest = max((p for p in folder.glob("*.jsonl") if not p.is_symlink() and p.is_file()), default=None)
+        return diagnostics.summary(latest) if latest else None
 
     @app.delete("/api/job")
     async def delete(id: str):
