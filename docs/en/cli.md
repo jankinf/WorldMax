@@ -2,7 +2,9 @@
 
 [Guide](README.md) · [简体中文](../zh-CN/cli.md)
 
-Run these commands from the repository root. With the environment activated, you can also use `./worldmax` in place of `uv run --locked worldmax`.
+Run commands from the repository root. The `./worldmax` launcher uses `.venv` automatically. You can also use `uv run --locked worldmax` as shown below.
+
+Run `./worldmax setup` to initialize local settings and install Chromium. It preserves existing `.env` files. Set `WORLDMAX_CHROMIUM` to a browser executable to use your own installation, or pass `--skip-browser` to defer installation.
 
 ## First run
 
@@ -19,7 +21,7 @@ Check model access and quota, then remove `--dry-run` to start. Generation can i
 |---|---|---|
 | `--plots` | 8 | At least three beats for a new idea |
 | `--shots` | 16 | Target one to four shots per beat. Higher targets are capped |
-| `--shot-seconds` | 10 | Choose 5, 10 or 15 seconds for 121, 242 or 363 frames |
+| `--shot-seconds` | `WORLDMAX_SHOT_SECONDS` (10) | Choose 5, 10 or 15 seconds for 121, 242 or 363 frames |
 | `--shots-limit` | All | Work on the first N shots |
 | `--video-backend` | Configured value, initially `api` | Also accepts `local`. The job saves this choice |
 | `--coder-backend`, `--coder-auth` | Configured values, initially `codex` and `api` | Override for one invocation. Repeat on resume or configure in `.env` |

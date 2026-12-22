@@ -2,7 +2,11 @@
 
 [Guide](README.md) · [简体中文](../zh-CN/workspace.md)
 
-Install Node.js and npm. Run `uv run --locked worldmax web` from the repository root. The first launch downloads frontend dependencies. Open the address printed in the terminal, usually [127.0.0.1:4174](http://127.0.0.1:4174). Switching languages changes the interface while preserving your project text.
+For a source checkout, install Node.js 22 and npm. The first launch builds the UI automatically. Restart after updating frontend sources. CLI-only use and release bundles with `web/dist` need neither tool.
+
+FastAPI serves the built files directly.
+
+Run `./worldmax web` from the repository root. Open the address printed in the terminal, usually [127.0.0.1:4174](http://127.0.0.1:4174). Switching languages changes the interface while preserving your project text.
 
 ## Choose an input
 
@@ -26,3 +30,11 @@ Install Node.js and npm. Run `uv run --locked worldmax web` from the repository 
 4. Compare the proxy, reference and generated clip under Shots. Play or download `final.mp4` from the film view. The previous film can stay visible until its replacement passes validation.
 
 Resolve pending edits before resuming. For a limited preview, use **Finish film** to clear the limit. See [logs and recovery](diagnostics.md) if blocked.
+
+## Stopping work
+
+Closing a browser tab leaves the server and its tasks running. Stopping the server
+requests shutdown of its own workers and allows ten seconds for cleanup. CLI jobs
+are independent. A rebuild with no startup confirmation after two minutes receives
+a stop request. Before resuming, check [pending gateway tasks](../gateway.md#recovery).
+Stopping the local process does not cancel a request already accepted by a provider.

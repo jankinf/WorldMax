@@ -2,7 +2,9 @@
 
 [使用指南](README.md) · [English](../en/cli.md)
 
-在仓库根目录执行。下文使用 `uv run --locked worldmax`，激活环境后也可使用 `./worldmax`。
+在仓库根目录操作。`./worldmax` 自动使用 `.venv`，也可用下文的 `uv run --locked worldmax`。
+
+运行 `./worldmax setup` 创建本地配置并安装 Chromium。已有的 `.env` 会保留。使用系统浏览器时，设置 `WORLDMAX_CHROMIUM` 指向可执行文件，或用 `--skip-browser` 暂缓安装。
 
 ## 第一次生成
 
@@ -19,7 +21,7 @@ uv run --locked worldmax generate "机器人在温室给花浇水" --plots 3 --s
 |---|---|---|
 | `--plots` | 8 | 创意生成至少 3 个情节节点 |
 | `--shots` | 16 | 分镜目标，每个情节 1 到 4 镜。超过上限会下调 |
-| `--shot-seconds` | 10 | 选择 5、10 或 15 秒，对应 121、242、363 帧 |
+| `--shot-seconds` | `WORLDMAX_SHOT_SECONDS` (10) | 选择 5、10 或 15 秒，对应 121、242、363 帧 |
 | `--shots-limit` | 全片 | 从第一镜起选前 N 镜 |
 | `--video-backend` | 按配置，默认 `api` | 可选 `local`，任务保存所选后端 |
 | `--coder-backend`、`--coder-auth` | 按配置，默认 `codex` 和 `api` | 仅本次覆盖，续跑时需再次传入或写入 `.env` |
