@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
@@ -12,9 +13,18 @@ from threading import RLock
 from traceback import walk_tb
 from uuid import uuid4
 
-_sink = ContextVar("run_log", default=None)
+_sink: ContextVar[Callable[..., None] | None] = ContextVar("run_log", default=None)
 _context = ContextVar("run_fields", default={})
 _settings = ContextVar("run_settings", default=None)
+
+
+def level(row):
+    name = row["event"]
+    if name.endswith((".failed", ".rejected", ".unconfirmed")):
+        return "error"
+    if "error" in row or name.endswith(("retry", ".invalid", ".interrupted", ".repair")):
+        return "warning"
+    return "info"
 
 
 def event(name, **fields):
@@ -73,6 +83,7 @@ def recording(root: Path, operation: str, *, report=None, settings=None):
             with lock:
                 now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
                 row = dict(time=now, run_id=run_id, event=name, **fields)
+                row["level"] = level(row)
                 stream.write(json.dumps(row, ensure_ascii=False) + "\n")
                 stream.flush()
                 if name.startswith("run."):
@@ -84,7 +95,8 @@ def recording(root: Path, operation: str, *, report=None, settings=None):
                 safe = redact(line)
                 history.write(safe + "\n")
                 history.flush()
-                report(safe)
+                if report is not None:
+                    report(safe)
 
         config = _settings.set(settings)
         token = _sink.set(write)

@@ -9,13 +9,15 @@ HELP = """WorldMax
   worldmax web [--dev]         Start the workspace at http://127.0.0.1:4174
   worldmax generate "IDEA"     Generate a new film (may incur charges)
   worldmax resume DIR          Continue a job with its saved shot limit
+  worldmax inspect DIR         Summarize the latest execution
+  worldmax logs DIR            Show diagnostic events and errors
   worldmax --version           Print the project version
 
 Use --help after any command for options."""
 
 
-def main():
-    args = sys.argv[1:]
+def main(args=None):
+    args = sys.argv[1:] if args is None else args
     if not args or args[0] in ("-h", "--help"):
         print(HELP)
         return 0
@@ -27,6 +29,9 @@ def main():
         os.chdir(root)
         os.environ.setdefault("WORLDMAX_PYTHON", sys.executable)
         os.execvp("bash", ["bash", "web/launch.sh", *args[1:]])
+    if args[0] in ("inspect", "logs"):
+        from .app import diagnostics
+        return diagnostics.main(args[0], args[1:])
     if args[0] == "doctor":
         from .app import doctor
         return doctor.main(args[1:])
