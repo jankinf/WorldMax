@@ -20,7 +20,7 @@ import worldmax.agents.storyboard as storyboard
 import worldmax.agents.video_producer as video_producer
 import worldmax.agents.world_coder as world_coder
 from worldmax.agents.reference_assets import asset_edit
-from worldmax.core.config import CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings, shot_timing
+from worldmax.core.config import CODER_AUTH_MODES, CODER_BACKENDS, DEFAULT_SHOT_SECONDS, SHOT_SECONDS_CHOICES, VIDEO_BACKENDS, ROOT, Settings, shot_timing
 from worldmax.core import runlog
 from worldmax.core.job import STAGES, Job
 from worldmax.core.jsonutil import read_json
@@ -84,7 +84,7 @@ def _stage(job: Job, name: str, report, work):
 
 def resolve_params(stored: dict | None, given: dict | None) -> dict:
     """Defaults, then what the job stored, then what was given now (``None`` = not given)."""
-    params = dict(DEFAULTS)
+    params: dict = dict(DEFAULTS)
     params.update({k: v for k, v in (stored or {}).items() if k in DEFAULTS})
     params.update({k: v for k, v in (given or {}).items() if k in DEFAULTS and v is not None})
     if given and given.get("all_shots"):
@@ -98,14 +98,14 @@ def resolve_params(stored: dict | None, given: dict | None) -> dict:
         raise ValueError("--plots must be at least 3 (setup, turn, resolution)")
     if params["shots"] < params["plots"]:
         raise ValueError(f"--shots must be at least the number of beats ({params['plots']})")
-    params["shot_seconds"] = int(params.get("shot_seconds") or 10)
-    if params["shot_seconds"] not in (5, 10, 15):
+    params["shot_seconds"] = int(params.get("shot_seconds") or DEFAULT_SHOT_SECONDS)
+    if params["shot_seconds"] not in SHOT_SECONDS_CHOICES:
         raise ValueError("--shot-seconds must be 5, 10 or 15")
     return params
 
 
-def _resolve_run(settings: Settings, stored: dict | None, given: dict | None) -> tuple[Settings, dict]:
-    params = resolve_params(stored, given)
+def resolve_run(settings: Settings, stored: dict | None, given: dict | None) -> tuple[Settings, dict]:
+    params = resolve_params({"shot_seconds": settings.shot_seconds, **(stored or {})}, given)
     params["video_backend"] = params["video_backend"] or settings.video_backend
     return replace(settings, video_backend=params["video_backend"]), params
 
@@ -127,7 +127,7 @@ def run(idea: str | None = None, *, job: Job | None = None, from_stage: str | No
         raise ValueError("Scoped rebuilds require an existing job and no other edit mode.")
 
     def prepare(stored):
-        effective, resolved = _resolve_run(settings, stored, params)
+        effective, resolved = resolve_run(settings, stored, params)
         problems = (preflight(effective, mode="world" if revise_world else "image")
                     if edit_mode else preflight(effective))
         if problems:
@@ -291,7 +291,6 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     elif command == "generate":
         parser.add_argument("idea", metavar="IDEA", help="the film idea in one sentence")
     else:
-        # The Web bridge supplies the job directory as a named option.
         parser.add_argument("idea", nargs="?", help="the film idea in one sentence")
         parser.add_argument("--job", type=Path, metavar="DIR", help="resume an existing job directory")
     if command != "resume":
@@ -301,12 +300,14 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         parser.add_argument("--outputs", type=Path, help="where new jobs go")
 
     def default(key):
+        if key == "shot_seconds" and command != "resume":
+            return f"configured default or {DEFAULT_SHOT_SECONDS}"
         return "saved value" if command == "resume" else f"default {DEFAULTS[key]}"
 
     parser.add_argument("--plots", type=int, metavar="N", help=f"beats in the plot chain ({default('plots')})")
     parser.add_argument("--shots", type=int, metavar="N",
                         help=f"target number of shots ({default('shots')})")
-    parser.add_argument("--shot-seconds", dest="shot_seconds", type=int, choices=(5, 10, 15),
+    parser.add_argument("--shot-seconds", dest="shot_seconds", type=int, choices=SHOT_SECONDS_CHOICES,
                         help=f"length of one shot in seconds ({default('shot_seconds')})")
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--shots-limit", type=int, metavar="N",
@@ -324,7 +325,7 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
                         help="override WORLDMAX_CODER_BACKEND for this invocation")
     parser.add_argument("--coder-auth", choices=CODER_AUTH_MODES,
                         help="use gateway API credentials or the coding CLI's local account for this invocation")
-    parser.add_argument("--video-backend", choices=("api", "local"),
+    parser.add_argument("--video-backend", choices=VIDEO_BACKENDS,
                         help="override the video backend. Local requires a GPU and checkpoint.")
     if command != "generate":
         parser.add_argument("--from", dest="from_stage", choices=STAGES,
@@ -371,7 +372,7 @@ def main(argv=None) -> None:
         if args.coder_auth:
             settings.coder_auth = args.coder_auth
         if args.dry_run or args.create_only:
-            settings, resolved = _resolve_run(settings, job.params if job else None, given)
+            settings, resolved = resolve_run(settings, job.params if job else None, given)
             mode = "world" if args.revise_world else "image" if args.regenerate_asset else "full"
             problems = preflight(settings, mode=mode)
             if args.dry_run:

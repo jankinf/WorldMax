@@ -1,6 +1,13 @@
 // Chinese UI copy doubles as the source key. Keep project content out of this table.
 export const english = {
 
+  '默认镜头时长': 'Default shot length',
+  '新建任务的每镜秒数，已保存的任务沿用原值': 'Seconds per shot for new jobs. Saved jobs keep their timing.',
+  '视频参考模式': 'Video reference mode',
+  'reference 使用白模视频，keyframes 使用首尾帧': 'Use reference for the proxy clip or keyframes for the first and last frames.',
+  '视频并发': 'Concurrent video tasks',
+  '同时提交的视频任务数，仅网关模式生效': 'Maximum parallel tasks on the video gateway.',
+  '{seconds} 秒': '{seconds} s',
   // App
   "本次试跑约": "Trial duration",
   "尚未生成": "Not generated yet",

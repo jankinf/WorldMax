@@ -80,6 +80,8 @@ const GROUPS: {title: MessageKey; note: MessageKey; fields: {key: string; label:
     note: '默认用网关 API。选择本地 MiniMax-H3 时需要 GPU 和模型权重。',
     fields: [
       {key: 'video_backend', label: '视频后端', hint: 'api（默认）或 local'},
+      {key: 'shot_seconds', label: '默认镜头时长', hint: '新建任务的每镜秒数，已保存的任务沿用原值'},
+      {key: 'video_reference', label: '视频参考模式', hint: 'reference 使用白模视频，keyframes 使用首尾帧'},
       {key: 'model_root', label: 'Checkpoint 路径', hint: 'MiniMax-H3-ref2va 目录'},
       {key: 'text_device', label: '文本编码 GPU', hint: '例如 cuda:1'},
       {key: 'generation_device', label: '生成 GPU', hint: '例如 cuda:0'},
@@ -92,6 +94,7 @@ const GROUPS: {title: MessageKey; note: MessageKey; fields: {key: string; label:
     note: '影响耗时与花费。',
     fields: [
       {key: 'coder_repairs', label: 'coder 修复轮次', hint: '世界或镜头验证失败后再修几次', type: 'number'},
+      {key: 'video_workers', label: '视频并发', hint: '同时提交的视频任务数，仅网关模式生效', type: 'number'},
       {key: 'image_workers', label: '图像并发', hint: '同时画几张参考图', type: 'number'},
       {key: 'coding_timeout', label: '单次 coding 超时（秒）', hint: '超时视为本次失败', type: 'number'},
       {key: 'clip_retries', label: '视频重试次数', hint: '每段镜头失败后重试几次', type: 'number'},
@@ -134,7 +137,7 @@ export function SettingsView({config, onSaved, onClose}: {
     setSaving(true);
     setStatus('');
     const changes = Object.fromEntries(Object.entries(values).filter(([key]) => {
-      if (key === 'coder_backend' || key === 'coder_auth') return !config.overridden.includes(key);
+      if (config.overridden.includes(key)) return false;
       return visible(key);
     }));
     try {
@@ -191,10 +194,18 @@ export function SettingsView({config, onSaved, onClose}: {
                       <option value="api">{t('网关 API（默认）')}</option>
                       <option value="subscription">{t('本机 CLI 登录（订阅）')}</option>
                     </select>
+                  ) : config.choices?.[field.key] ? (
+                    <select value={values[field.key] || config.defaults?.[field.key] || config.choices[field.key][0]}
+                      disabled={config.overridden.includes(field.key)}
+                      onChange={(event) => setValues((current) => ({...current, [field.key]: event.target.value}))}>
+                      {config.choices[field.key].map(value => <option key={value}>{value}</option>)}
+                    </select>
                   ) : <input
+                    disabled={config.overridden.includes(field.key)}
                     type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}
                     value={values[field.key] ?? ''}
-                    placeholder={field.secret ? t('留空 = 不修改') : ''}
+                    min={config.bounds?.[field.key]?.[0]} max={config.bounds?.[field.key]?.[1] ?? undefined}
+                    placeholder={field.secret ? t('留空 = 不修改') : String(config.defaults?.[field.key] ?? '')}
                     autoComplete="off"
                     onChange={(event) => setValues((current) => ({...current, [field.key]: event.target.value}))}
                   />}

@@ -7,7 +7,7 @@ from collections.abc import Iterator
 
 from worldmax.backends.coding import session
 from worldmax.core import ffmpeg
-from worldmax.core.config import CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, Settings
+from worldmax.core.config import CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, VIDEO_BACKENDS, Settings
 
 
 def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, list[str]]]:
@@ -46,7 +46,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="./worldmax doctor", description=__doc__)
     parser.add_argument("--coder-backend", choices=CODER_BACKENDS)
     parser.add_argument("--coder-auth", choices=CODER_AUTH_MODES)
-    parser.add_argument("--video-backend", choices=("api", "local"))
+    parser.add_argument("--video-backend", choices=VIDEO_BACKENDS)
     args = parser.parse_args(argv)
     try:
         settings = Settings.load()

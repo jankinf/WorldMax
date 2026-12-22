@@ -72,6 +72,21 @@ DEFAULT_CODER_AUTH = "api"
 CODER_AUTH_MODES = (DEFAULT_CODER_AUTH, "subscription")
 
 
+VIDEO_BACKENDS = ("api", "local")
+CHOICES = {
+    "video_backend": VIDEO_BACKENDS, "video_reference": ("reference", "keyframes"),
+    "coder_backend": CODER_BACKENDS, "coder_auth": CODER_AUTH_MODES,
+    "image_options": ("extended", "basic"), "shot_seconds": SHOT_SECONDS_CHOICES,
+}
+
+
+# Inclusive bounds for count, concurrency and timeout fields.
+BOUNDS = {
+    "image_workers": (1, None), "video_workers": (1, None), "coding_timeout": (1, None),
+    "clip_retries": (0, None), "coder_repairs": (0, None), "keep_steps": (0, STEPS),
+}
+
+
 class ConfigError(RuntimeError):
     """A required setting is missing; raised before any paid call is made."""
 
@@ -120,38 +135,35 @@ class Settings:
     video_workers: int = 3
 
     @classmethod
-    def load(cls, workspace_root: str | Path | None = None) -> "Settings":
+    def load(cls, workspace_root: str | Path | None = None, *, use_env: bool = True) -> "Settings":
         """Environment variables win, then ``.env``."""
         root = Path(workspace_root or ROOT).resolve()
         file_values = dotenv_values(root / ".env", interpolate=False)
-        values = {}
+        settings = cls()
         for item in fields(cls):
             key = "WORLDMAX_" + item.name.upper()
-            value = os.getenv(key) or file_values.get(key)
-            if value:
-                values[item.name] = value
-        settings = cls(**values)
-        # A relative checkpoint path means "inside WorldMax", not "wherever I was started".
+            raw = (os.getenv(key) if use_env else None) or file_values.get(key)
+            if not raw:
+                continue
+            if type(item.default) is int:
+                try:
+                    number = int(raw)
+                except ValueError:
+                    raise ConfigError(f"{key} must be an integer") from None
+                if item.name in BOUNDS:
+                    minimum, maximum = BOUNDS[item.name]
+                    if number < minimum or (maximum is not None and number > maximum):
+                        hint = f"{minimum} to {maximum}" if maximum is not None else f"at least {minimum}"
+                        raise ConfigError(f"{key} must be {hint}")
+                setattr(settings, item.name, number)
+            else:
+                setattr(settings, item.name, raw)
         settings.model_root = Path(settings.model_root).expanduser()
         if not settings.model_root.is_absolute():
             settings.model_root = root / settings.model_root
-        for name in ("keep_steps", "seed", "coding_timeout", "coder_repairs", "clip_retries",
-                     "image_workers", "shot_seconds", "video_workers"):
-            setattr(settings, name, int(getattr(settings, name)))
-        if settings.shot_seconds not in SHOT_SECONDS_CHOICES:
-            raise ConfigError(f"shot_seconds must be one of {SHOT_SECONDS_CHOICES}, "
-                              f"got {settings.shot_seconds!r}")
-        if settings.image_options not in ("extended", "basic"):
-            raise ConfigError("WORLDMAX_IMAGE_OPTIONS must be extended or basic")
-        if settings.video_reference not in ("reference", "keyframes"):
-            raise ConfigError("video_reference must be 'reference' or 'keyframes', "
-                              f"got {settings.video_reference!r}")
-        if settings.coder_backend not in CODER_BACKENDS:
-            raise ConfigError("WORLDMAX_CODER_BACKEND must be one of " + ", ".join(CODER_BACKENDS))
-        if settings.coder_auth not in CODER_AUTH_MODES:
-            raise ConfigError("WORLDMAX_CODER_AUTH must be one of " + ", ".join(CODER_AUTH_MODES))
-        if settings.video_backend not in ("local", "api"):
-            raise ConfigError(f"video_backend must be 'local' or 'api', got {settings.video_backend!r}")
+        for name, options in CHOICES.items():
+            if getattr(settings, name) not in options:
+                raise ConfigError(f"WORLDMAX_{name.upper()} must be one of " + ", ".join(map(str, options)))
         return settings
 
     def _separate_gateway(self, url: str) -> bool:

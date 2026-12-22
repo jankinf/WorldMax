@@ -109,3 +109,31 @@ class DotenvTests(TestCase):
         for line in source.read_text().splitlines():
             if line and not line.startswith("#"):
                 self.assertRegex(line, r"^WORLDMAX_[A-Z_]+=$")
+
+    def test_environment_cannot_hide_an_invalid_saved_choice(self):
+        os.environ["WORLDMAX_VIDEO_BACKEND"] = "api"
+        save_settings(self.root, {"video_backend": "local"})
+        panel = public_settings(self.root)
+        self.assertEqual(panel["config"]["video_backend"], "api")
+        self.assertEqual(panel["choices"]["video_backend"], ("api", "local"))
+        with self.assertRaises(ValueError):
+            save_settings(self.root, {"video_backend": "invalid"})
+        self.assertEqual(Settings.load(self.root, use_env=False).video_backend, "local")
+
+    def test_shared_defaults_bounds_and_job_precedence(self):
+        from worldmax.app.pipeline import resolve_run
+
+        save_settings(self.root, {"shot_seconds": 5, "video_workers": 2})
+        config = Settings.load(self.root)
+        panel = public_settings(self.root)
+        self.assertEqual(panel["workflow"]["defaults"]["shot_seconds"], 5)
+        self.assertEqual(panel["bounds"]["video_workers"][0], 1)
+        self.assertEqual(resolve_run(config, None, {})[1]["shot_seconds"], 5)
+        self.assertEqual(resolve_run(config, {"shot_seconds": 10}, {})[1]["shot_seconds"], 10)
+        self.assertEqual(resolve_run(config, {"shot_seconds": 10}, {"shot_seconds": 15})[1]["shot_seconds"], 15)
+        before = self.path.read_bytes()
+        for changes in ({"video_workers": 0}, {"image_workers": -1}, {"clip_retries": -1},
+                        {"keep_steps": 21}, {"coding_timeout": 0}, {"shot_seconds": 8}):
+            with self.assertRaises(ValueError):
+                save_settings(self.root, changes)
+            self.assertEqual(self.path.read_bytes(), before)
