@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from worldmax.core import ffmpeg
-from worldmax.core.config import CLIP_FRAMES, STEPS, Settings, check_video
+from worldmax.core.config import CLIP_FRAMES, STEPS, Settings, Timing, check_video, shot_timing
 from .types import ClipResult
 
 # Resolution of the appearance-only references (the library images) sent beside the
@@ -17,7 +17,7 @@ IDENTITY_SHORT_EDGE = 1024
 
 
 def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
-           seed: int | None, keep_steps: int | None, runner=None, timing=None,
+           seed: int | None, keep_steps: int | None, runner=None, timing: Timing | None = None,
            window_prompts: list[str] | None = None,
            identity: list[Path] | None = None,
            anchor: Path | None = None) -> ClipResult:
@@ -35,6 +35,7 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
     the second window of a shot reads its own predecessor's output as the only source
     of what the people and the place look like, and drifts.
     """
+    timing = timing or shot_timing(settings.shot_seconds)
     if not settings.model_root.is_dir():
         raise FileNotFoundError(
             f"MiniMax-H3 checkpoint not found at {settings.model_root}. Download it "

@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 
 from worldmax.core import ffmpeg
-from worldmax.core.config import Settings
+from worldmax.core.config import Settings, Timing, shot_timing
 from worldmax.core.fingerprint import fingerprint
 from worldmax.core.jsonutil import write_json
 from worldmax.core.runlog import event
@@ -32,7 +32,7 @@ def _upload(client: httpx.Client, path: Path, mime: str = "video/mp4") -> str:
 
 
 def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
-         timing=None, identity: list[Path] | None = None,
+         timing: Timing | None = None, identity: list[Path] | None = None,
          anchor: Path | None = None) -> ClipResult:
     """Gateway backend. ``settings.video_reference`` picks the conditioning:
 
@@ -44,6 +44,7 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
     reference.
     """
 
+    timing = timing or shot_timing(settings.shot_seconds)
     anchor = Path(anchor) if anchor and Path(anchor).is_file() else None
     base_url, api_key = settings.video_endpoint
     # connect retries fire before a task exists, so a flaky TLS handshake costs
@@ -125,6 +126,7 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
             task_id = (created.get("task_id") or created.get("id")) if isinstance(created, dict) else None
             if not _valid_id(task_id):
                 raise _uncertain(task_file)
+            task_id = str(task_id)
             _write_task(task_file, task_id, settings.video_model, output, version)
             event("task.created")
             url = _poll(client, task_id, settings)
@@ -171,7 +173,7 @@ def _resume_task(task_file: Path, version: str) -> tuple[str | None, str | None]
         raise SubmissionError(
             "Video task inputs changed. Restore the original inputs or check the gateway task history. "
             "No new request was submitted.")
-    return record["task_id"], record.get("url")
+    return str(record["task_id"]), record.get("url")
 
 
 def _write_task(task_file: Path, task_id: str, model: str, output: Path, version: str,
