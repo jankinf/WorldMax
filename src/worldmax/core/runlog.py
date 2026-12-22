@@ -1,4 +1,5 @@
 """Per-execution diagnostics. Only pass machine fields to event(), never free text."""
+
 from __future__ import annotations
 
 import json
@@ -48,11 +49,17 @@ def span(name, **fields):
         event(name + ".start")
         yield
     except BaseException as exc:
-        frames = [{"file": _source(frame.f_code.co_filename), "line": line,
-                   "function": frame.f_code.co_name} for frame, line in walk_tb(exc.__traceback__)]
+        frames = [
+            {"file": _source(frame.f_code.co_filename), "line": line, "function": frame.f_code.co_name}
+            for frame, line in walk_tb(exc.__traceback__)
+        ]
         status = "interrupted" if isinstance(exc, KeyboardInterrupt) else "failed"
-        event(name + "." + status, error=type(exc).__name__, frames=frames[-6:],
-              elapsed_ms=round((time.monotonic() - start) * 1000))
+        event(
+            name + "." + status,
+            error=type(exc).__name__,
+            frames=frames[-6:],
+            elapsed_ms=round((time.monotonic() - start) * 1000),
+        )
         raise
     else:
         event(name + ".done", elapsed_ms=round((time.monotonic() - start) * 1000))
@@ -77,8 +84,11 @@ def recording(root: Path, operation: str, *, report=None, settings=None):
     logs.mkdir(mode=0o700, exist_ok=True)
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ-") + uuid4().hex[:8]
     lock = RLock()
-    with (logs / f"{run_id}.jsonl").open("x", encoding="utf-8") as stream, \
-            (root / "run.log").open("a", encoding="utf-8") as history:
+    with (
+        (logs / f"{run_id}.jsonl").open("x", encoding="utf-8") as stream,
+        (root / "run.log").open("a", encoding="utf-8") as history,
+    ):
+
         def write(name, **fields):
             with lock:
                 now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")

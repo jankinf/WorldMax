@@ -111,17 +111,22 @@ def _prepare(work: Path, offset: float, shot_seconds: int) -> None:
 
 def _prompt(task: str, repair: bool) -> str:
     if repair:
-        return ("Read AGENTS.md, TASK.md and REPAIR.md. Fix every problem REPAIR.md lists, "
-                "re-render, verify with tools/probe.py, and deliver.")
-    return (f"Read AGENTS.md and TASK.md, then {task} as one uninterrupted goal. Render and "
-            "verify numerically with tools/probe.py, fix what fails, and deliver.")
+        return (
+            "Read AGENTS.md, TASK.md and REPAIR.md. Fix every problem REPAIR.md lists, "
+            "re-render, verify with tools/probe.py, and deliver."
+        )
+    return (
+        f"Read AGENTS.md and TASK.md, then {task} as one uninterrupted goal. Render and "
+        "verify numerically with tools/probe.py, fix what fails, and deliver."
+    )
 
 
 MAX_REVIEW_IMAGES = 8
 
 
-def _code_review(work: Path, task: Path, settings: Settings,
-                 report: Callable[[str], None], *, log_name: str) -> list[str]:
+def _code_review(
+    work: Path, task: Path, settings: Settings, report: Callable[[str], None], *, log_name: str
+) -> list[str]:
     """Have the source read against the skill, not just its rendered result.
 
     The numeric checks see tokens — a limb mesh, a texture loader. They cannot see
@@ -136,8 +141,11 @@ def _code_review(work: Path, task: Path, settings: Settings,
     for attempt in range(2):
         try:
             verdict_text = session.review_code(
-                work, brief, settings,
-                log_name=log_name if attempt == 0 else log_name.replace(".log", "_retry.log"))
+                work,
+                brief,
+                settings,
+                log_name=log_name if attempt == 0 else log_name.replace(".log", "_retry.log"),
+            )
         except (session.SessionError, OSError) as exc:
             runlog.event("review.skipped", kind="code", error=type(exc).__name__)
             report(f"[code review] skipped: {exc}")
@@ -156,8 +164,15 @@ def _code_review(work: Path, task: Path, settings: Settings,
     return []
 
 
-def _visual_review(work: Path, images: list[Path], task: Path, settings: Settings,
-                   report: Callable[[str], None], *, log_name: str) -> list[str]:
+def _visual_review(
+    work: Path,
+    images: list[Path],
+    task: Path,
+    settings: Settings,
+    report: Callable[[str], None],
+    *,
+    log_name: str,
+) -> list[str]:
     """Have the rendered frames reviewed by a session that can actually see them.
 
     The coder session cannot: the CLI's ``read`` tool gives it a text placeholder.
@@ -179,8 +194,12 @@ def _visual_review(work: Path, images: list[Path], task: Path, settings: Setting
         # one retry turns a silent non-review into a real one.
         try:
             verdict_text = session.review(
-                work, images, brief, settings,
-                log_name=log_name if attempt == 0 else log_name.replace(".log", "_retry.log"))
+                work,
+                images,
+                brief,
+                settings,
+                log_name=log_name if attempt == 0 else log_name.replace(".log", "_retry.log"),
+            )
         except (session.SessionError, OSError) as exc:
             runlog.event("review.skipped", kind="frames", error=type(exc).__name__)
             report(f"[review] skipped: {exc}")
@@ -197,8 +216,10 @@ def _visual_review(work: Path, images: list[Path], task: Path, settings: Setting
     else:
         # An empty or unreadable reply is not a pass: say so, but do not spend a
         # repair round on the reviewer's own failure.
-        report(f"[review] {len(images)} frame(s) sent, but the reviewer returned no verdict; "
-               "visual review skipped")
+        report(
+            f"[review] {len(images)} frame(s) sent, but the reviewer returned no verdict; "
+            "visual review skipped"
+        )
     return []
 
 
@@ -216,10 +237,13 @@ def _state_id(table: dict | None, name: str, text: str) -> str | None:
 def _fill_state_ids(shot: dict, world: dict) -> None:
     """Resolve state ids now that the world exists; the storyboard ran before it."""
     table = world.get("storyStates") or {}
-    shot["locationStateId"] = _state_id(table.get("locations"), shot.get("location", ""),
-                                        shot.get("locationState", ""))
-    shot["propStateIds"] = {name: _state_id(table.get("props"), name, text)
-                            for name, text in (shot.get("propStates") or {}).items()}
+    shot["locationStateId"] = _state_id(
+        table.get("locations"), shot.get("location", ""), shot.get("locationState", "")
+    )
+    shot["propStateIds"] = {
+        name: _state_id(table.get("props"), name, text)
+        for name, text in (shot.get("propStates") or {}).items()
+    }
     shot["propStateIds"] = {k: v for k, v in shot["propStateIds"].items() if v}
 
 
@@ -240,24 +264,31 @@ def _verify_shot_dispatch(world: Path) -> None:
             shutil.copytree(world / folder, root / folder)
         shots = root / "case" / "shots"
         write_text(shots / "index.js", contract.shots_index_js([1], seconds))
-        write_text(shots / "shot_001" / "main.js", """
+        write_text(
+            shots / "shot_001" / "main.js",
+            """
             window.probeBuilds = 0;
             window.probeCalls = [];
             export function build(ctx) { window.probeBuilds++; }
             export function apply(ctx, t, local) { window.probeCalls.push([t, local]); }
-        """)
+        """,
+        )
         with open_world(root) as stage:
-            builds, calls = stage.page.evaluate("""async ([start, end]) => {
+            builds, calls = stage.page.evaluate(
+                """async ([start, end]) => {
                 window.probeCalls.length = 0;
                 for (const t of [0, start, start + 0.5, end])
                     await window.reconstruction.seek(t);
                 return [window.probeBuilds, window.probeCalls];
-            }""", [start, end])
+            }""",
+                [start, end],
+            )
         if builds != 1 or calls != [[start, 0], [start + 0.5, 0.5]]:
             raise ValueError(
                 "case/main.js must call row.module.build(ctx) once and row.module.apply(ctx, t, t - t0) "
                 "inside row.window = [t0, t1) only. "
-                f"Probe observed {builds} builds and calls {calls!r}.")
+                f"Probe observed {builds} builds and calls {calls!r}."
+            )
 
 
 def _verify_world(world: Path, chain, entries: list[dict], states: dict) -> list[str]:
@@ -273,11 +304,23 @@ def _verify_world(world: Path, chain, entries: list[dict], states: dict) -> list
     if contract.check_manifest(world, chain, states):
         return problems
     manifest = contract.read_manifest(world)
-    jobs = [({"kind": "location", "name": row["name"], "camera": contract.ESTABLISHING,
-              "state": None, "timeOfDay": None}, world / "views" / f"location_{i}.png")
-            for i, row in enumerate(manifest["locations"])]
-    jobs += [({"kind": "prop", "name": row["name"], "state": None}, world / "views" / f"prop_{i}.png")
-             for i, row in enumerate(manifest["props"])]
+    jobs = [
+        (
+            {
+                "kind": "location",
+                "name": row["name"],
+                "camera": contract.ESTABLISHING,
+                "state": None,
+                "timeOfDay": None,
+            },
+            world / "views" / f"location_{i}.png",
+        )
+        for i, row in enumerate(manifest["locations"])
+    ]
+    jobs += [
+        ({"kind": "prop", "name": row["name"], "state": None}, world / "views" / f"prop_{i}.png")
+        for i, row in enumerate(manifest["props"])
+    ]
     for spec, output in jobs:  # one by one, so every broken view is reported, not just the first
         try:
             render_stills(world, [(spec, output)])
@@ -286,8 +329,9 @@ def _verify_world(world: Path, chain, entries: list[dict], states: dict) -> list
     return problems
 
 
-def build_world(job, chain, settings: Settings, shot_list=None,
-                report: Callable[[str], None] = print) -> dict:
+def build_world(
+    job, chain, settings: Settings, shot_list=None, report: Callable[[str], None] = print
+) -> dict:
     """Build (or resume) the world; returns its verified ``world.json``."""
     world = job.world_dir
     entries = contract.registry_entries(chain)
@@ -299,26 +343,35 @@ def build_world(job, chain, settings: Settings, shot_list=None,
 
     _prepare(world, 0.0, settings.shot_seconds)
     contract.write_generated(world / "case", entries, [], settings.shot_seconds)
-    write_text(world / "TASK.md", world_brief(chain, entries, states,
-                                                   getattr(shot_list, "shots", None),
-                                                   shot_seconds=settings.shot_seconds))
+    write_text(
+        world / "TASK.md",
+        world_brief(
+            chain, entries, states, getattr(shot_list, "shots", None), shot_seconds=settings.shot_seconds
+        ),
+    )
 
-    problems = _verify_world(world, chain, entries, states) if job.world_manifest_path.is_file() else ["not built"]
+    problems = (
+        _verify_world(world, chain, entries, states) if job.world_manifest_path.is_file() else ["not built"]
+    )
     locked = contract.lock(world)
     attempt = 0
     while problems:
         if attempt > settings.coder_repairs:
-            raise WorldError(f"the world still fails verification after {attempt} sessions:\n  "
-                             + "\n  ".join(problems))
+            raise WorldError(
+                f"the world still fails verification after {attempt} sessions:\n  " + "\n  ".join(problems)
+            )
         if attempt:
             write_text(world / "REPAIR.md", repair_brief(problems, attempt))
             runlog.event("coder.repair", attempt=attempt, problems=len(problems))
             report(f"[world] repair round {attempt}: {len(problems)} problems")
         else:
             report(f"[world] building {len(entries)} modules with {settings.coder_label}")
-        session.run(world, _prompt("build the world", repair=attempt > 0), settings,
-                    log_name=f"world_{attempt}.log")
-        contract.write_generated(world / "case", entries, [], settings.shot_seconds)  # never trust an edited copy
+        session.run(
+            world, _prompt("build the world", repair=attempt > 0), settings, log_name=f"world_{attempt}.log"
+        )
+        contract.write_generated(
+            world / "case", entries, [], settings.shot_seconds
+        )  # never trust an edited copy
         problems = contract.check_lock(world, locked)
         problems += _verify_world(world, chain, entries, states)
         if not problems:
@@ -329,11 +382,18 @@ def build_world(job, chain, settings: Settings, shot_list=None,
             # Read the source first: a violation the skill forbids is a fact about the
             # code, and fixing it changes the picture anyway. The visual review then
             # judges what the fixed source renders.
-            problems = _code_review(world, world / "TASK.md", settings, report,
-                                    log_name=f"code_review_{attempt}.log")
+            problems = _code_review(
+                world, world / "TASK.md", settings, report, log_name=f"code_review_{attempt}.log"
+            )
         if not problems and attempt < settings.coder_repairs:
-            problems = _visual_review(world, _world_frames(world), world / "TASK.md", settings,
-                                      report, log_name=f"review_{attempt}.log")
+            problems = _visual_review(
+                world,
+                _world_frames(world),
+                world / "TASK.md",
+                settings,
+                report,
+                log_name=f"review_{attempt}.log",
+            )
         for problem in problems:
             report(f"[world]   {problem}")
         attempt += 1
@@ -363,8 +423,9 @@ REVISION_RULES = """## Revision rules
 """
 
 
-def revise_world(job, chain, instruction: str, settings: Settings,
-                 report: Callable[[str], None] = print) -> dict:
+def revise_world(
+    job, chain, instruction: str, settings: Settings, report: Callable[[str], None] = print
+) -> dict:
     """Apply a natural-language revision to the world, then verify it like a build.
 
     The verified world is copied aside first. If the revision cannot be verified
@@ -385,26 +446,35 @@ def revise_world(job, chain, instruction: str, settings: Settings,
 
     _prepare(world, 0.0, settings.shot_seconds)
     write_text(world / "REVISE.md", instruction.strip() + "\n\n" + REVISION_RULES)
-    prompt = ("Read AGENTS.md, TASK.md and REVISE.md. Apply the revision described in REVISE.md "
-              "to the existing world as one uninterrupted goal. Render and verify numerically "
-              "with tools/probe.py, fix what fails, and deliver.")
+    prompt = (
+        "Read AGENTS.md, TASK.md and REVISE.md. Apply the revision described in REVISE.md "
+        "to the existing world as one uninterrupted goal. Render and verify numerically "
+        "with tools/probe.py, fix what fails, and deliver."
+    )
     problems: list[str] = ["not applied"]
     locked = contract.lock(world)
     attempt = 0
     try:
         while problems:
             if attempt > settings.coder_repairs:
-                raise WorldError("the world revision still fails verification after "
-                                 f"{attempt} sessions:\n  " + "\n  ".join(problems))
+                raise WorldError(
+                    "the world revision still fails verification after "
+                    f"{attempt} sessions:\n  " + "\n  ".join(problems)
+                )
             if attempt:
                 write_text(world / "REPAIR.md", repair_brief(problems, attempt))
                 report(f"[world] revision repair round {attempt}: {len(problems)} problems")
             else:
                 report(f"[world] revising the world with {settings.coder_label}")
-            session.run(world, prompt if not attempt else
-                        "Read AGENTS.md, TASK.md, REVISE.md and REPAIR.md. Fix every problem "
-                        "REPAIR.md lists, re-render, verify with tools/probe.py, and deliver.",
-                        settings, log_name=f"revision_{attempt}.log")
+            session.run(
+                world,
+                prompt
+                if not attempt
+                else "Read AGENTS.md, TASK.md, REVISE.md and REPAIR.md. Fix every problem "
+                "REPAIR.md lists, re-render, verify with tools/probe.py, and deliver.",
+                settings,
+                log_name=f"revision_{attempt}.log",
+            )
             contract.write_generated(world / "case", entries, [], settings.shot_seconds)
             problems = contract.check_lock(world, locked)
             problems += _verify_world(world, chain, entries, states)
@@ -427,10 +497,12 @@ def revise_world(job, chain, instruction: str, settings: Settings,
     manifest = read_json(job.world_manifest_path)
     manifest["registry"] = entries
     manifest["storyStates"] = states
-    manifest.setdefault("history", []).append({
-        "revision": instruction.strip()[:200],
-        "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-    })
+    manifest.setdefault("history", []).append(
+        {
+            "revision": instruction.strip()[:200],
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
+    )
     write_json(job.world_manifest_path, manifest)
     job.mark(STAGE, revised=True, sessions=attempt)
     report(f"[world] revision verified after {attempt} session(s)")
@@ -440,8 +512,8 @@ def revise_world(job, chain, instruction: str, settings: Settings,
         try:
             import copy
             from worldmax.agents.storyboard.models import validate as validate_storyboard
-            validate_storyboard(copy.deepcopy(read_json(job.shots_path)), chain,
-                                settings.shot_seconds)
+
+            validate_storyboard(copy.deepcopy(read_json(job.shots_path)), chain, settings.shot_seconds)
             storyboard_valid = True
             report("[world] the existing storyboard still validates")
         except (ValueError, KeyError, TypeError) as exc:
@@ -464,8 +536,10 @@ def _continuity(job, shots: list[dict], idx: int, out: Path) -> str:
     previous = shots[idx - 1]
     previous_dir = job.shot_dir(idx - 1)
     if previous["location"] != shots[idx]["location"] or not (previous_dir / "proxy.mp4").is_file():
-        return ("This shot opens a different place from the previous one: no positional "
-                "continuity is required, but characters keep their look.")
+        return (
+            "This shot opens a different place from the previous one: no positional "
+            "continuity is required, but characters keep their look."
+        )
     folder = out / "continuity"
     folder.mkdir(exist_ok=True)
     ffmpeg.last_frame(previous_dir / "proxy.mp4", folder / "previous_last.png")
@@ -476,19 +550,25 @@ def _continuity(job, shots: list[dict], idx: int, out: Path) -> str:
     trajectory = previous_dir / "case" / "camera_trajectory.json"
     if trajectory.is_file():
         last = read_json(trajectory)["trajectory"][-1]
-        camera = (f" The previous camera ended at position {last['position']}, "
-                  f"quaternion {last['quaternion']}, fov {last['fov']}.")
+        camera = (
+            f" The previous camera ended at position {last['position']}, "
+            f"quaternion {last['quaternion']}, fov {last['fov']}."
+        )
     lines = [
         "The previous shot happens in the same place. `continuity/previous_last.png` is its "
         "real last frame and `continuity/previous_shot.js` its program: read where every "
         "character stood, faced and what pose they held at its end." + camera,
     ]
     if shots[idx].get("continuesPrevious"):
-        lines.append("This shot continues the same moment from the same camera: start exactly "
-                     "where the previous shot ended — same positions, poses and camera — and go on from there.")
+        lines.append(
+            "This shot continues the same moment from the same camera: start exactly "
+            "where the previous shot ended — same positions, poses and camera — and go on from there."
+        )
     else:
-        lines.append("This shot cuts to another angle of the same moment: keep every character's "
-                     "position, facing and pose at the cut, and change only the camera.")
+        lines.append(
+            "This shot cuts to another angle of the same moment: keep every character's "
+            "position, facing and pose at the cut, and change only the camera."
+        )
     return "\n\n".join(lines)
 
 
@@ -498,9 +578,11 @@ RENDER_OUTPUTS = {"camera_trajectory.json", "proxy.mp4", "preview.png", "proxy_p
 def _snapshot(case: Path) -> dict[str, bytes]:
     """The frozen world *source*. Render outputs are rewritten by every render, so
     they are not part of the freeze and must not be reported as an edit."""
-    return {str(path.relative_to(case)): path.read_bytes()
-            for path in sorted(case.rglob("*"))
-            if path.is_file() and path.name not in RENDER_OUTPUTS and "views" not in path.parts}
+    return {
+        str(path.relative_to(case)): path.read_bytes()
+        for path in sorted(case.rglob("*"))
+        if path.is_file() and path.name not in RENDER_OUTPUTS and "views" not in path.parts
+    }
 
 
 def _restore(case: Path, pristine: dict[str, bytes]) -> list[str]:
@@ -515,8 +597,9 @@ def _restore(case: Path, pristine: dict[str, bytes]) -> list[str]:
     return changed
 
 
-def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
-              report: Callable[[str], None] = print) -> dict:
+def code_shot(
+    job, chain, shots: list[dict], idx: int, settings: Settings, report: Callable[[str], None] = print
+) -> dict:
     shot = shots[idx]
     out = job.shot_dir(idx)
     version = fingerprint([idx, shot_inputs(shot), settings.shot_seconds])
@@ -531,7 +614,9 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
     if out.exists():  # an interrupted attempt: keep it for inspection, start clean
         job.check_pending_tasks([out])
         if any((out / name).exists() for name in ("reference.png", "video.mp4", "video.task.json")):
-            raise WorldError(f"Incomplete proxy for shot {idx + 1}. Restore it or explicitly rebuild this shot.")
+            raise WorldError(
+                f"Incomplete proxy for shot {idx + 1}. Restore it or explicitly rebuild this shot."
+            )
         aside = job.root / "archive" / "incomplete" / f"{out.name}-{time.strftime('%Y%m%d-%H%M%S')}"
         aside.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(out), str(aside))
@@ -545,8 +630,16 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
     shutil.copyfile(job.world_manifest_path, out / "world.json")
     _fill_state_ids(shot, world)
     write_json(out / "shot.json", shot)
-    write_text(out / "TASK.md", shot_brief(chain, shot, world, continuity=_continuity(job, shots, idx, out),
-                        shot_seconds=settings.shot_seconds))
+    write_text(
+        out / "TASK.md",
+        shot_brief(
+            chain,
+            shot,
+            world,
+            continuity=_continuity(job, shots, idx, out),
+            shot_seconds=settings.shot_seconds,
+        ),
+    )
 
     pristine = _snapshot(out / "case")
     locked = contract.lock(out)
@@ -560,21 +653,25 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
             runlog.event("coder.repair", attempt=attempt, problems=len(problems))
             report(f"[shot {idx:03d}] repair round {attempt}: {len(problems)} problems")
         else:
-            report(f"[shot {idx:03d}] staging beat {shot['plotId']} at {shot['location']} "
-                   f"({shot['shotSize']}, {shot['cameraMove']})")
-        session.run(out, _prompt(f"stage shot {idx}", repair=attempt > 0), settings,
-                    log_name=f"shot_{attempt}.log")
+            report(
+                f"[shot {idx:03d}] staging beat {shot['plotId']} at {shot['location']} "
+                f"({shot['shotSize']}, {shot['cameraMove']})"
+            )
+        session.run(
+            out, _prompt(f"stage shot {idx}", repair=attempt > 0), settings, log_name=f"shot_{attempt}.log"
+        )
         problems = contract.check_lock(out, locked)
         changed = _restore(out / "case", pristine)
         if changed:
-            problems.append("you edited frozen world files; they were restored, so whatever relied on "
-                            f"those edits must now live in the shot program or a new module: {changed}")
+            problems.append(
+                "you edited frozen world files; they were restored, so whatever relied on "
+                f"those edits must now live in the shot program or a new module: {changed}"
+            )
         problems += contract.check_shot(out, idx)
         if not problems:
             try:
                 render(out, "video")
-                ffmpeg.check_video(out / "proxy.mp4",
-                                   frames=shot_timing(settings.shot_seconds).frames)
+                ffmpeg.check_video(out / "proxy.mp4", frames=shot_timing(settings.shot_seconds).frames)
             except Exception as exc:
                 problems.append(f"the proxy render failed: {exc}")
         if not problems:
@@ -582,20 +679,33 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
         if not problems:
             problems = contract.check_camera(out, shot_timing(settings.shot_seconds).frames)
         if not problems and attempt < settings.coder_repairs:
-            problems = _visual_review(out, [out / "proxy_preview.png"], out / "TASK.md", settings,
-                                      report, log_name=f"review_{attempt}.log")
+            problems = _visual_review(
+                out,
+                [out / "proxy_preview.png"],
+                out / "TASK.md",
+                settings,
+                report,
+                log_name=f"review_{attempt}.log",
+            )
         for problem in problems:
             report(f"[shot {idx:03d}]   {problem}")
         attempt += 1
 
     patch = read_json(out / "patch.json") if (out / "patch.json").is_file() else {}
     manifest = {
-        "inputVersion": version, "idx": idx, "plotId": shot["plotId"], "location": shot["location"],
-        "shotSize": shot.get("shotSize"), "cameraMove": shot.get("cameraMove"),
-        "window": [t0, t1], "proxy": str(out / "proxy.mp4"), "preview": str(out / "proxy_preview.png"),
+        "inputVersion": version,
+        "idx": idx,
+        "plotId": shot["plotId"],
+        "location": shot["location"],
+        "shotSize": shot.get("shotSize"),
+        "cameraMove": shot.get("cameraMove"),
+        "window": [t0, t1],
+        "proxy": str(out / "proxy.mp4"),
+        "preview": str(out / "proxy_preview.png"),
         "cameraTrajectory": str(out / "case" / "camera_trajectory.json"),
         "continuity": (out / "continuity" / "previous_last.png").is_file(),
-        "cast": shot.get("cast", []), "props": shot.get("props", []),
+        "cast": shot.get("cast", []),
+        "props": shot.get("props", []),
         "proposedPatch": patch.get("ops", []) if isinstance(patch.get("ops"), list) else [],
         "sessions": attempt,
     }
@@ -604,8 +714,9 @@ def code_shot(job, chain, shots: list[dict], idx: int, settings: Settings,
     return manifest
 
 
-def apply_patch(job, manifest: dict, report: Callable[[str], None] = print,
-                settings: Settings | None = None) -> list[str]:
+def apply_patch(
+    job, manifest: dict, report: Callable[[str], None] = print, settings: Settings | None = None
+) -> list[str]:
     """Commit the shot's *new* world files back into the world. Existing files never change."""
     out = job.shot_dir(manifest["idx"])
     source_root = out / "case" / "world"
@@ -624,20 +735,33 @@ def apply_patch(job, manifest: dict, report: Callable[[str], None] = print,
         if kind in contract.KINDS and path.suffix == ".js":
             entries.append({"name": path.stem, "kind": kind, "path": str(relative.with_suffix(""))})
     if added:
-        contract.write_generated(job.world_dir / "case", entries, [],
-                                 (settings or Settings.load()).shot_seconds)
+        contract.write_generated(
+            job.world_dir / "case", entries, [], (settings or Settings.load()).shot_seconds
+        )
         world["registry"] = entries
-        world.setdefault("history", []).append({
-            "shot": manifest["idx"], "added": added,
-            "reasons": [op.get("reason", "") for op in manifest.get("proposedPatch", []) if isinstance(op, dict)],
-        })
+        world.setdefault("history", []).append(
+            {
+                "shot": manifest["idx"],
+                "added": added,
+                "reasons": [
+                    op.get("reason", "") for op in manifest.get("proposedPatch", []) if isinstance(op, dict)
+                ],
+            }
+        )
         write_json(job.world_manifest_path, world)
         report(f"[world] shot {manifest['idx']:03d} added {added}")
     return added
 
 
-def code_shots(job, chain, shot_list, settings: Settings, *, limit: int | None = None,
-               report: Callable[[str], None] = print) -> list[dict]:
+def code_shots(
+    job,
+    chain,
+    shot_list,
+    settings: Settings,
+    *,
+    limit: int | None = None,
+    report: Callable[[str], None] = print,
+) -> list[dict]:
     shots = shot_list.shots
     count = len(shots) if limit is None else min(limit, len(shots))
     manifests = []

@@ -1,12 +1,20 @@
 """Shared run order, shot bounds and client defaults."""
+
 from .config import DEFAULT_SHOT_SECONDS, VIDEO_BACKENDS, SHOT_SECONDS_CHOICES, shot_timing
 
 STAGES = ("script", "storyboard", "world", "assets", "shots", "references", "video", "final")
 MAX_SHOTS_PER_PLOT = 4
 DEFAULTS = {
-    "plots": 8, "shots": 16, "shots_limit": None, "genre": "modern_urban",
-    "style": "cinematic_realism", "extra": "", "keywords": [], "protagonist": "",
-    "video_backend": None, "shot_seconds": DEFAULT_SHOT_SECONDS,
+    "plots": 8,
+    "shots": 16,
+    "shots_limit": None,
+    "genre": "modern_urban",
+    "style": "cinematic_realism",
+    "extra": "",
+    "keywords": [],
+    "protagonist": "",
+    "video_backend": None,
+    "shot_seconds": DEFAULT_SHOT_SECONDS,
 }
 
 

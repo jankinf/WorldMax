@@ -7,8 +7,15 @@ from pathlib import Path
 from worldmax.core.config import shot_timing
 from worldmax.core.skills import body
 
-from .models import (CAMERA_MOVES, MAX_LINE_LENGTH, MAX_LINES_PER_SHOT, MAX_SHOTS_PER_PLOT,
-                     MIN_BEAT_SECONDS, SHOT_SIZES, beat_count)
+from .models import (
+    CAMERA_MOVES,
+    MAX_LINE_LENGTH,
+    MAX_LINES_PER_SHOT,
+    MAX_SHOTS_PER_PLOT,
+    MIN_BEAT_SECONDS,
+    SHOT_SIZES,
+    beat_count,
+)
 
 SKILL = Path(__file__).resolve().parent / "skills" / "semantic-prompt" / "SKILL.md"
 
@@ -72,11 +79,13 @@ idx 从 0 连续；plotId 只前进不跳过；每个情节至少一镜、最多
 
 
 def system() -> str:
-    return (SYSTEM.replace("@SKILL@", body(SKILL))
-            .replace("SHOT_SIZES", "、".join(SHOT_SIZES))
-            .replace("CAMERA_MOVES", "、".join(CAMERA_MOVES))
-            .replace("MAX_LINES", str(MAX_LINES_PER_SHOT))
-            .replace("MAX_LINE", str(MAX_LINE_LENGTH)))
+    return (
+        SYSTEM.replace("@SKILL@", body(SKILL))
+        .replace("SHOT_SIZES", "、".join(SHOT_SIZES))
+        .replace("CAMERA_MOVES", "、".join(CAMERA_MOVES))
+        .replace("MAX_LINES", str(MAX_LINES_PER_SHOT))
+        .replace("MAX_LINE", str(MAX_LINE_LENGTH))
+    )
 
 
 def contract() -> str:
@@ -100,17 +109,22 @@ def messages(chain, screenplay, *, target_shots: int, shot_seconds: int) -> list
     per_shot = beat_count(timing.duration)
     return [
         {"role": "system", "content": system()},
-        {"role": "user", "content": "\n\n".join([
-            f"【片名】{chain.title}｜{chain.script['logline']}",
-            f"【目标镜头数】{target_shots} 个；每个镜头 {timing.seconds} 秒"
-            f"（实际 {timing.duration:.2f} 秒，{timing.windows} 个模型窗口），"
-            f"全片约 {round(target_shots * timing.duration)} 秒；共 {len(chain.plots)} 个情节。",
-            f"【每镜拍数】每镜约 {per_shot} 拍，每拍约 {timing.duration / per_shot:.2f} 秒；"
-            f"拍数可以在 {per_shot - 1} 到 {per_shot + 1} 之间，每拍不短于 {MIN_BEAT_SECONDS} 秒。",
-            f"【地点表】{'、'.join(row['name'] for row in chain.locations)}",
-            "【情节与剧本】\n" + "\n\n".join(beats),
-            contract(),
-        ])},
+        {
+            "role": "user",
+            "content": "\n\n".join(
+                [
+                    f"【片名】{chain.title}｜{chain.script['logline']}",
+                    f"【目标镜头数】{target_shots} 个；每个镜头 {timing.seconds} 秒"
+                    f"（实际 {timing.duration:.2f} 秒，{timing.windows} 个模型窗口），"
+                    f"全片约 {round(target_shots * timing.duration)} 秒；共 {len(chain.plots)} 个情节。",
+                    f"【每镜拍数】每镜约 {per_shot} 拍，每拍约 {timing.duration / per_shot:.2f} 秒；"
+                    f"拍数可以在 {per_shot - 1} 到 {per_shot + 1} 之间，每拍不短于 {MIN_BEAT_SECONDS} 秒。",
+                    f"【地点表】{'、'.join(row['name'] for row in chain.locations)}",
+                    "【情节与剧本】\n" + "\n\n".join(beats),
+                    contract(),
+                ]
+            ),
+        },
     ]
 
 

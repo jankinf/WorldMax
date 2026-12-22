@@ -1,4 +1,5 @@
 """Shared local readiness checks for the launcher and the pipeline."""
+
 from __future__ import annotations
 
 import argparse
@@ -16,11 +17,15 @@ def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, l
         return
     problems = []
     if not ffmpeg.available():
-        problems.append("ffmpeg/ffprobe are not usable (the renderer encodes every clip with them); "
-                        "set WORLDMAX_FFMPEG / WORLDMAX_FFPROBE")
+        problems.append(
+            "ffmpeg/ffprobe are not usable (the renderer encodes every clip with them); "
+            "set WORLDMAX_FFMPEG / WORLDMAX_FFPROBE"
+        )
     elif ffmpeg.major_version() < 6:
-        problems.append(f"ffmpeg is too old ({ffmpeg.version()}); WorldMax needs ffmpeg >= 6 — "
-                        f"point WORLDMAX_FFMPEG at a newer build")
+        problems.append(
+            f"ffmpeg is too old ({ffmpeg.version()}); WorldMax needs ffmpeg >= 6 — "
+            f"point WORLDMAX_FFMPEG at a newer build"
+        )
     yield "FFmpeg and ffprobe", problems
     problems = []
     try:
@@ -33,13 +38,16 @@ def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, l
                 playwright.chromium.launch(executable_path=CHROMIUM).close()
         except PlaywrightError as exc:
             detail = next(iter(str(exc).splitlines()), type(exc).__name__)
-            problems.append(f"Playwright Chromium could not start ({detail}). "
-                            "Install it with python -m playwright install chromium")
+            problems.append(
+                f"Playwright Chromium could not start ({detail}). "
+                "Install it with python -m playwright install chromium"
+            )
     yield "Playwright Chromium", problems
     problem = session.readiness_problem(settings)
     yield f"{settings.coder_backend} CLI ({settings.coder_auth})", [problem] if problem else []
     if mode == "full" and settings.video_backend == "local":
         from worldmax.backends.video.local_checks import local_problems
+
         yield "Local MiniMax-H3", local_problems(settings)
 
 
@@ -52,7 +60,9 @@ def main(argv=None) -> int:
     try:
         settings = Settings.load()
     except (ValueError, RuntimeError):
-        print("[FAIL] Invalid configuration. Check backend, authentication, reference mode and numeric fields.")
+        print(
+            "[FAIL] Invalid configuration. Check backend, authentication, reference mode and numeric fields."
+        )
         return 1
     for name, value in vars(args).items():
         if value:

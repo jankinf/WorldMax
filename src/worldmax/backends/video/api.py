@@ -1,4 +1,5 @@
 """Video gateway submission, polling and download recovery."""
+
 from __future__ import annotations
 
 import json
@@ -20,20 +21,31 @@ def _upload(client: httpx.Client, path: Path, mime: str = "video/mp4") -> str:
 
     The gateway expects URLs for both the proxy and the appearance sheets.
     """
-    response = client.post("/files", data={"purpose": "file-url", "format": "text"},
-                           files={"file": (path.name, path.read_bytes(), mime)})
+    response = client.post(
+        "/files",
+        data={"purpose": "file-url", "format": "text"},
+        files={"file": (path.name, path.read_bytes(), mime)},
+    )
     if response.status_code >= 400:
-        raise RuntimeError(f"upload of {path.name} failed with HTTP {response.status_code}: "
-                           f"{response.text[:300]}")
+        raise RuntimeError(
+            f"upload of {path.name} failed with HTTP {response.status_code}: {response.text[:300]}"
+        )
     url = (response.json() or {}).get("url")
     if not url:
         raise RuntimeError(f"upload of {path.name} returned no url: {response.text[:300]}")
     return url
 
 
-def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
-         timing: Timing | None = None, identity: list[Path] | None = None,
-         anchor: Path | None = None) -> ClipResult:
+def render(
+    settings: Settings,
+    proxy: Path,
+    reference: Path,
+    prompt: str,
+    output: Path,
+    timing: Timing | None = None,
+    identity: list[Path] | None = None,
+    anchor: Path | None = None,
+) -> ClipResult:
     """Gateway backend. ``settings.video_reference`` picks the conditioning:
 
     ``"keyframes"`` sends the photoreal first frame (and tail when the reference
@@ -49,10 +61,13 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
     base_url, api_key = settings.video_endpoint
     # connect retries fire before a task exists, so a flaky TLS handshake costs
     # nothing; a full task retry would pay for the clip again.
-    with httpx.Client(base_url=base_url.rstrip("/"),
-                      headers={"Authorization": f"Bearer {api_key}"},
-                      timeout=httpx.Timeout(180.0, connect=60.0),
-                      transport=httpx.HTTPTransport(retries=4), trust_env=False) as client:
+    with httpx.Client(
+        base_url=base_url.rstrip("/"),
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=httpx.Timeout(180.0, connect=60.0),
+        transport=httpx.HTTPTransport(retries=4),
+        trust_env=False,
+    ) as client:
         motion = settings.video_reference != "keyframes"
         # Creating a task is what gets billed. Its id is written beside the output
         # *before* anything else can fail, so a crash, a poll timeout or an outer
@@ -66,8 +81,17 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
                 inputs.append(anchor)
         elif tail.is_file():
             inputs.append(tail)
-        version = fingerprint([base_url, settings.video_model, settings.video_reference,
-                               settings.video_resolution, timing.frames, prompt.strip()], inputs)
+        version = fingerprint(
+            [
+                base_url,
+                settings.video_model,
+                settings.video_reference,
+                settings.video_resolution,
+                timing.frames,
+                prompt.strip(),
+            ],
+            inputs,
+        )
         task_id, task_url = _resume_task(task_file, version)
         if task_url:
             event("task.download_resumed")
@@ -93,8 +117,11 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
                 # anchor first (when the scheduler supplied one), then the shot's own first
                 # frame, then the appearance sheets. Any other order makes the prompt name
                 # one picture while the model looks at another.
-                images = ([anchor] if anchor is not None else []) + [Path(reference)] \
+                images = (
+                    ([anchor] if anchor is not None else [])
+                    + [Path(reference)]
                     + [Path(p) for p in (identity or [])]
+                )
                 payload["images"] = [_upload(client, path, "image/png") for path in images]
                 payload["video"] = [_upload(client, Path(proxy))]
             else:
@@ -103,8 +130,9 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
                     payload["image_tail"] = _upload(client, tail, "image/png")
             # Persist intent before sending: a timeout, crash or invalid response may
             # leave a billed job on the gateway even if we never receive its ID.
-            write_json(task_file, {"state": "unconfirmed", "model": settings.video_model,
-                                   "inputVersion": version})
+            write_json(
+                task_file, {"state": "unconfirmed", "model": settings.video_model, "inputVersion": version}
+            )
             event("task.submitting")
             try:
                 response = client.post("/videos/generations", json=payload)
@@ -142,21 +170,24 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
     finally:
         temporary.unlink(missing_ok=True)
     task_file.unlink(missing_ok=True)
-    detail = (f"reference-video conditioned ({settings.video_model}); the proxy clip carries the motion"
-              if motion else "keyframe-conditioned: proxy motion was not used")
+    detail = (
+        f"reference-video conditioned ({settings.video_model}); the proxy clip carries the motion"
+        if motion
+        else "keyframe-conditioned: proxy motion was not used"
+    )
     return ClipResult(output, "api", degraded=not motion, detail=detail)
 
 
 def _valid_id(value) -> bool:
-    return (isinstance(value, (str, int)) and not isinstance(value, bool)
-            and bool(str(value).strip()))
+    return isinstance(value, (str, int)) and not isinstance(value, bool) and bool(str(value).strip())
 
 
 def _uncertain(task_file: Path) -> SubmissionError:
     event("task.unconfirmed")
     return SubmissionError(
         f"Video submission unconfirmed ({task_file}). Check the gateway task history before "
-        "retrying. Recover the task_id or confirm no task was created. See docs/gateway.md.")
+        "retrying. Recover the task_id or confirm no task was created. See docs/gateway.md."
+    )
 
 
 def _resume_task(task_file: Path, version: str) -> tuple[str | None, str | None]:
@@ -172,20 +203,23 @@ def _resume_task(task_file: Path, version: str) -> tuple[str | None, str | None]
     if record.get("inputVersion", version) != version:
         raise SubmissionError(
             "Video task inputs changed. Restore the original inputs or check the gateway task history. "
-            "No new request was submitted.")
+            "No new request was submitted."
+        )
     return str(record["task_id"]), record.get("url")
 
 
-def _write_task(task_file: Path, task_id: str, model: str, output: Path, version: str,
-                *, url: str | None = None) -> None:
+def _write_task(
+    task_file: Path, task_id: str, model: str, output: Path, version: str, *, url: str | None = None
+) -> None:
     record = {"task_id": task_id, "model": model, "output": str(output), "inputVersion": version}
     if url:
         record["url"] = url
     write_json(task_file, record)
 
 
-def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: float = 5.0,
-          attempts: int = 720) -> str:
+def _poll(
+    client: httpx.Client, task_id: str, settings: Settings, *, interval: float = 5.0, attempts: int = 720
+) -> str:
     """Wait for one billed task. Network trouble is retried here and costs nothing;
     only ``task_status == failed`` may end the wait with an error, which is the one
     case where the caller is allowed to create a new task."""
@@ -199,9 +233,11 @@ def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: f
         except httpx.HTTPError as exc:  # timeout, TLS handshake, connection reset
             network_errors += 1
             if network_errors > 30:
-                raise RetryableError(f"task {task_id}: {network_errors} consecutive poll failures "
-                                     f"({type(exc).__name__}); the task is still billed and is "
-                                     f"resumed from its .task.json") from exc
+                raise RetryableError(
+                    f"task {task_id}: {network_errors} consecutive poll failures "
+                    f"({type(exc).__name__}); the task is still billed and is "
+                    f"resumed from its .task.json"
+                ) from exc
             event("task.poll_retry", error=type(exc).__name__, attempt=attempt + 1)
             continue
         if response.status_code >= 500:
@@ -223,5 +259,7 @@ def _poll(client: httpx.Client, task_id: str, settings: Settings, *, interval: f
         if last_status == "failed":
             event("task.failed")
             raise TaskFailedError(f"task {task_id} failed: {str(body)[:400]}")
-    raise RetryableError(f"task {task_id} did not finish within the poll window; last status "
-                         f"{last_status}; it is still billed and is resumed from its .task.json")
+    raise RetryableError(
+        f"task {task_id} did not finish within the poll window; last status "
+        f"{last_status}; it is still billed and is resumed from its .task.json"
+    )

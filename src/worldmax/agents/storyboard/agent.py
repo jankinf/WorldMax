@@ -19,8 +19,15 @@ from .prompts import messages, repair
 STAGE = "storyboard"
 
 
-def plan(settings: Settings, chain, screenplay, *, target_shots: int, shot_seconds: int,
-         report: Callable[[str], None] = print) -> ShotList:
+def plan(
+    settings: Settings,
+    chain,
+    screenplay,
+    *,
+    target_shots: int,
+    shot_seconds: int,
+    report: Callable[[str], None] = print,
+) -> ShotList:
     beats = len(chain.plots)
     if target_shots < beats:
         raise ValueError(f"{beats} beats need at least {beats} shots; got target_shots={target_shots}")
@@ -32,16 +39,29 @@ def plan(settings: Settings, chain, screenplay, *, target_shots: int, shot_secon
             raise ValueError(f"{shots.count} shots; the target is {target_shots} (±{tolerance})")
         return shots
 
-    report(f"[storyboard] planning ~{target_shots} shots of {shot_seconds}s "
-           f"for {beats} beats with {settings.text_model}")
-    return chat_json(settings, messages(chain, screenplay, target_shots=target_shots,
-                                        shot_seconds=shot_seconds),
-                     accept, attempts=3, repair=repair,
-                     on_attempt=lambda attempt, note: report(f"[storyboard] {note}"))
+    report(
+        f"[storyboard] planning ~{target_shots} shots of {shot_seconds}s "
+        f"for {beats} beats with {settings.text_model}"
+    )
+    return chat_json(
+        settings,
+        messages(chain, screenplay, target_shots=target_shots, shot_seconds=shot_seconds),
+        accept,
+        attempts=3,
+        repair=repair,
+        on_attempt=lambda attempt, note: report(f"[storyboard] {note}"),
+    )
 
 
-def run(job, chain, screenplay, *, target_shots: int = 16, settings: Settings | None = None,
-        report: Callable[[str], None] = print) -> ShotList:
+def run(
+    job,
+    chain,
+    screenplay,
+    *,
+    target_shots: int = 16,
+    settings: Settings | None = None,
+    report: Callable[[str], None] = print,
+) -> ShotList:
     settings = settings or Settings.load()
     shot_seconds = int(settings.shot_seconds)
     if job.shots_path.is_file():
@@ -50,11 +70,11 @@ def run(job, chain, screenplay, *, target_shots: int = 16, settings: Settings | 
         shots = ShotList.from_dict(read_json(job.shots_path))
         event("storyboard.reused")
         report(f"[storyboard] kept: {job.shots_path}")
-        job.mark(STAGE, shots=shots.count, seconds=round(shots.seconds, 3),
-                 target=target_shots, kept=True)
+        job.mark(STAGE, shots=shots.count, seconds=round(shots.seconds, 3), target=target_shots, kept=True)
         return shots
-    shots = plan(settings, chain, screenplay, target_shots=target_shots,
-                 shot_seconds=shot_seconds, report=report)
+    shots = plan(
+        settings, chain, screenplay, target_shots=target_shots, shot_seconds=shot_seconds, report=report
+    )
     write_json(job.shots_path, shots.to_dict())
     for warning in shots.warnings:
         report(f"[storyboard] note: {warning}")

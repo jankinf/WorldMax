@@ -61,12 +61,17 @@ def unpatchify(rows, shape, patch):
     expected = ((frames // pt) * (height // ph) * (width // pw), channels * pt * ph * pw)
     if tuple(rows.shape) != expected:
         raise ValueError(f"invalid packed video shape: {tuple(rows.shape)} != {expected}")
-    return rows.reshape(1, frames // pt, height // ph, width // pw, channels, pt, ph, pw
-                        ).permute(0, 4, 1, 5, 2, 6, 3, 7).reshape(shape).contiguous()
+    return (
+        rows.reshape(1, frames // pt, height // ph, width // pw, channels, pt, ph, pw)
+        .permute(0, 4, 1, 5, 2, 6, 3, 7)
+        .reshape(shape)
+        .contiguous()
+    )
 
 
 def patchify(latents, patch):
     from diffusers.modular_pipelines.minimax_h3.before_denoise import patchify_video_latents
+
     return patchify_video_latents(latents, patch)
 
 
@@ -82,13 +87,18 @@ class H3:
         def device(value):
             d = torch.device(value)
             return torch.device("cuda", 0) if d.type == "cuda" and d.index is None else d
+
         self.text_device, self.device = device(text_device), device(generation_device)
         self.managers = []
 
     def load(self, model_root: Path):
         from diffusers import ComponentsManager, ModularPipeline
-        encoder = ModularPipeline.from_pretrained(str(model_root)).blocks.get_workflow(
-            "t2va").sub_blocks["text_encoder"]
+
+        encoder = (
+            ModularPipeline.from_pretrained(str(model_root))
+            .blocks.get_workflow("t2va")
+            .sub_blocks["text_encoder"]
+        )
         workflow = ModularPipeline.from_pretrained(str(model_root)).blocks.get_workflow("ref2va")
         workflow.sub_blocks.pop("before_encode")
         workflow.sub_blocks.pop("text_encoder")
@@ -134,20 +144,29 @@ class H3:
 
     def encode_pixels(self, pixels):
         from diffusers.modular_pipelines.minimax_h3.encoders import encode_vae_condition
+
         g = self.generation
-        return encode_vae_condition(g.vae, pixels, g.pixel_mean, g.pixel_std,
-                                    encode_seed=42).to(self.device, torch.float32)
+        return encode_vae_condition(g.vae, pixels, g.pixel_mean, g.pixel_std, encode_seed=42).to(
+            self.device, torch.float32
+        )
 
     def proxy(self, path):
         """The world render, normalised onto the H3 canvas."""
         from diffusers.modular_pipelines.minimax_h3 import MiniMaxH3VideoReference
         from diffusers.modular_pipelines.minimax_h3.before_encoder import MiniMaxH3Ref2VASetupStep
+
         check_video(path, frames=CLIP_FRAMES)
         g = self.generation
         video = MiniMaxH3VideoReference.from_file(str(path))
         frames = MiniMaxH3Ref2VASetupStep._normalize_video_condition(
-            video.frames, float(video.fps), 2**31 - 1, g.canvas_multiple,
-            min(HEIGHT, WIDTH), HEIGHT * WIDTH, g.fps)
+            video.frames,
+            float(video.fps),
+            2**31 - 1,
+            g.canvas_multiple,
+            min(HEIGHT, WIDTH),
+            HEIGHT * WIDTH,
+            g.fps,
+        )
         if frames.shape != (CLIP_FRAMES, HEIGHT, WIDTH, 3):
             raise ValueError("the normalised proxy does not match the H3 canvas and frame count")
         pixels = torch.from_numpy(frames).to(self.device).permute(3, 0, 1, 2)[None]
@@ -163,6 +182,7 @@ class H3:
         alongside the boundary frame use a smaller edge to stay inside memory.
         """
         from diffusers.modular_pipelines.minimax_h3 import MiniMaxH3ImageReference
+
         with Image.open(path) as source:
             image = source.convert("RGB")
         w, h = image.size
@@ -179,68 +199,109 @@ class H3:
         return MiniMaxH3ImageReference(image=image), self.encode_pixels(pixels)
 
     def reference_rows(self, latent, seed):
-        noise = torch.randn(latent.shape, generator=torch.Generator(device="cpu").manual_seed(seed),
-                            dtype=torch.float32).to(self.device)
+        noise = torch.randn(
+            latent.shape, generator=torch.Generator(device="cpu").manual_seed(seed), dtype=torch.float32
+        ).to(self.device)
         g = self.generation
         noised = g.scheduler.scale_noise(latent, g.keyframe_noise_aug, noise)
         return patchify(noised, g.patch_size)
 
     def geometry(self, shape):
         from diffusers.modular_pipelines.minimax_h3.modular_pipeline import audio_latent_num_frames
+
         self.audio_frames = audio_latent_num_frames(CLIP_FRAMES)
         return (*shape[2:], self.audio_frames)
 
     def condition(self, prompt, refs, latents, rows, geometry):
         from diffusers.modular_pipelines.minimax_h3.encoders import (
-            MiniMaxH3Ref2VATextEncoderStep, get_qwen3vl_prompt_embeds)
+            MiniMaxH3Ref2VATextEncoderStep,
+            get_qwen3vl_prompt_embeds,
+        )
         from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3Ref2VAPrepareLayoutStep
+
         c, g = self.conditioner, self.generation
         block = MiniMaxH3Ref2VATextEncoderStep(video_sample_fps=2.0)
         vision, images, videos, timestamps = block._gather_vision_features(c.processor, refs, c.fps)
         ids, tags = block._build_presentation(
-            c.tokenizer, prompt, refs, images, videos, timestamps,
-            text_tag=c.text_tag, video_tag=c.video_tag)
+            c.tokenizer, prompt, refs, images, videos, timestamps, text_tag=c.text_tag, video_tag=c.video_tag
+        )
         embeds = get_qwen3vl_prompt_embeds(
-            c.text_encoder, c.processor, ids, vision, text_encoder_layer=c.text_encoder_layer,
-            device=c._execution_device, dtype=c.text_encoder.dtype)
+            c.text_encoder,
+            c.processor,
+            ids,
+            vision,
+            text_encoder_layer=c.text_encoder_layer,
+            device=c._execution_device,
+            dtype=c.text_encoder.dtype,
+        )
         packed = MiniMaxH3Ref2VAPrepareLayoutStep.build_ref2va_packed_sequence(
-            torch.tensor(tags, dtype=torch.long), refs, latents, [], *geometry,
-            g.patch_size, g.audio_channels, g.audio_tag, g.video_tag)
+            torch.tensor(tags, dtype=torch.long),
+            refs,
+            latents,
+            [],
+            *geometry,
+            g.patch_size,
+            g.audio_channels,
+            g.audio_tag,
+            g.video_tag,
+        )
         positions, token_tags, video_indices, audio_indices, text_indices, nv, na = packed
         if na or nv != rows.shape[0]:
             raise ValueError("reference rows and packed layout disagree")
-        layout = dict(position_ids=positions, token_tags=token_tags, video_indices=video_indices,
-                      audio_indices=audio_indices, text_indices=text_indices)
+        layout = dict(
+            position_ids=positions,
+            token_tags=token_tags,
+            video_indices=video_indices,
+            audio_indices=audio_indices,
+            text_indices=text_indices,
+        )
         return Condition(embeds.to(self.device), {k: v.to(self.device) for k, v in layout.items()}, rows)
 
     def predict(self, condition, video, audio, video_t, audio_t):
         from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3SetTimestepsStep
+
         layout, count = condition.layout, condition.rows.shape[0]
         timesteps, indices = MiniMaxH3SetTimestepsStep.build_row_timesteps(
-            layout["video_indices"], layout["audio_indices"], count, 0,
-            layout["text_indices"].numel(), video_t, audio_t,
-            max(video_t, self.generation.keyframe_noise_aug), 1.0)
+            layout["video_indices"],
+            layout["audio_indices"],
+            count,
+            0,
+            layout["text_indices"].numel(),
+            video_t,
+            audio_t,
+            max(video_t, self.generation.keyframe_noise_aug),
+            1.0,
+        )
         packed = torch.cat([condition.rows, video])
-        if (packed.shape[0] != layout["video_indices"].numel()
-                or audio.shape[0] != layout["audio_indices"].numel()):
+        if (
+            packed.shape[0] != layout["video_indices"].numel()
+            or audio.shape[0] != layout["audio_indices"].numel()
+        ):
             raise ValueError("model inputs and packed layout disagree")
         vp, ap = self.transformer(
-            hidden_states=packed[None], audio_hidden_states=audio[None],
-            encoder_hidden_states=condition.embeds, timestep=timesteps.to(self.device),
-            timestep_indices=indices.to(self.device), **layout, return_dict=False)
+            hidden_states=packed[None],
+            audio_hidden_states=audio[None],
+            encoder_hidden_states=condition.embeds,
+            timestep=timesteps.to(self.device),
+            timestep_indices=indices.to(self.device),
+            **layout,
+            return_dict=False,
+        )
         return vp[0, count:].float(), ap[0].float()
 
     def decode(self, video, audio):
         g = self.generation
         mean = torch.tensor(g.vae.config.latents_mean, device=self.device).view(1, -1, 1, 1, 1)
         std = torch.tensor(g.vae.config.latents_std, device=self.device).view(1, -1, 1, 1, 1)
-        with torch.autocast(device_type=self.device.type, dtype=torch.float16,
-                            enabled=self.device.type == "cuda"):
+        with torch.autocast(
+            device_type=self.device.type, dtype=torch.float16, enabled=self.device.type == "cuda"
+        ):
             frames = g.vae.decode(video * std + mean, return_dict=False)[0]
         pixel_mean = torch.tensor(g.pixel_mean, device=self.device).view(1, -1, 1, 1, 1)
         pixel_std = torch.tensor(g.pixel_std, device=self.device).view(1, -1, 1, 1, 1)
         frames = g.video_processor.postprocess_video(
-            (frames.float() * pixel_std + pixel_mean).clamp(0, 1), output_type="pil")[0]
+            (frames.float() * pixel_std + pixel_mean).clamp(0, 1), output_type="pil"
+        )[0]
         audio = audio.reshape(g.audio_channels, self.audio_frames, -1).permute(0, 2, 1).contiguous()
         mean = torch.tensor(g.audio_vae.config.latents_mean, device=self.device).view(1, -1, 1)
         std = torch.tensor(g.audio_vae.config.latents_std, device=self.device).view(1, -1, 1)
@@ -249,9 +310,15 @@ class H3:
 
     def encode(self, frames, sound, path: Path):
         from diffusers.utils.export_utils import encode_video
+
         path.parent.mkdir(parents=True, exist_ok=True)
-        encode_video(frames, fps=FPS, output_path=str(path), audio=sound,
-                     audio_sample_rate=int(self.generation.audio_sampling_rate))
+        encode_video(
+            frames,
+            fps=FPS,
+            output_path=str(path),
+            audio=sound,
+            audio_sample_rate=int(self.generation.audio_sampling_rate),
+        )
 
     def style_reference(self) -> str:
         return "style_reference_guidance: " + STYLE_REFERENCE

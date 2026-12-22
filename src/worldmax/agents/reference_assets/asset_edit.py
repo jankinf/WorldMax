@@ -21,9 +21,19 @@ from worldmax.core.jsonutil import read_json, write_json
 
 from . import prompts
 from .library import (
-    PORTRAIT_SIZE, SQUARE_SIZE, AssetError, asset_path, effective_description,
-    extra_direction, load_overrides, override_for, override_key, render_path,
-    save_overrides, variant_key, with_direction,
+    PORTRAIT_SIZE,
+    SQUARE_SIZE,
+    AssetError,
+    asset_path,
+    effective_description,
+    extra_direction,
+    load_overrides,
+    override_for,
+    override_key,
+    render_path,
+    save_overrides,
+    variant_key,
+    with_direction,
 )
 
 KIND_CATEGORY = {"character": "characters", "location": "locations", "prop": "props"}
@@ -75,11 +85,14 @@ def resolve(job, lib: dict, selector: dict) -> dict:
             references = [render_path(job, kind, name, slot), asset_path(job, kind, name, "base")]
             time_of_day, state = "", state_entry.get("state") or ""
     return {
-        "kind": kind, "name": name, "slot": slot,
+        "kind": kind,
+        "name": name,
+        "slot": slot,
         "target": asset_path(job, kind, name, slot),
         "references": references,
         "size": _default_size(kind, slot),
-        "timeOfDay": time_of_day, "state": state,
+        "timeOfDay": time_of_day,
+        "state": state,
     }
 
 
@@ -157,8 +170,11 @@ def affected_shots(job, target: Path, selector: dict | None = None) -> list[int]
         if record_path.is_file():
             try:
                 record = read_json(record_path)
-                matched = any(_record_path(item.get("path", ""), job) == target
-                              for item in record.get("library") or [] if item.get("path"))
+                matched = any(
+                    _record_path(item.get("path", ""), job) == target
+                    for item in record.get("library") or []
+                    if item.get("path")
+                )
             except (OSError, ValueError):
                 matched = False
         elif selector is not None and (folder / "reference.png").is_file():
@@ -197,8 +213,7 @@ def mark_changed(job, target: Path, selector: dict, reason: str) -> list[int]:
     return affected
 
 
-def save_description(job, selector: dict, description: str | None,
-                     prompt_extra: str | None = None) -> dict:
+def save_description(job, selector: dict, description: str | None, prompt_extra: str | None = None) -> dict:
     overrides = load_overrides(job)
     key = override_key(selector["kind"], selector["name"], selector.get("slot", "base"))
     entry = dict(override_for(overrides, selector["kind"], selector["name"], selector.get("slot", "base")))
@@ -236,21 +251,22 @@ def replace(job, selector: dict, source: str | Path, report: Callable[[str], Non
         job.archive_paths([target], label="asset", stages=(), stale=())
     os.replace(temp, target)
     report(f"[asset] replaced {resolved['kind']} {resolved['name']} [{resolved['slot']}]")
-    affected = mark_changed(job, target, selector,
-                            f"{resolved['kind']} {resolved['name']} image replaced")
+    affected = mark_changed(job, target, selector, f"{resolved['kind']} {resolved['name']} image replaced")
     return {"target": str(target), "affectedShots": affected, "size": list(size)}
 
 
-def regenerate(settings: Settings, job, chain, lib: dict, request: dict,
-               report: Callable[[str], None] = print) -> dict:
-    selector = {"kind": request.get("kind"), "name": request.get("name"),
-                "slot": request.get("slot")}
+def regenerate(
+    settings: Settings, job, chain, lib: dict, request: dict, report: Callable[[str], None] = print
+) -> dict:
+    selector = {"kind": request.get("kind"), "name": request.get("name"), "slot": request.get("slot")}
     resolved = resolve(job, lib, selector)
     target: Path = resolved["target"]
     missing = [str(path) for path in resolved["references"] if not Path(path).is_file()]
     if missing:
-        raise AssetError(f"the world stills this image is repainted from are missing: {missing}; "
-                         "rebuild the assets stage first")
+        raise AssetError(
+            f"the world stills this image is repainted from are missing: {missing}; "
+            "rebuild the assets stage first"
+        )
     overrides = load_overrides(job)
     prompt = build_prompt(chain, resolved, overrides)
     extra = str(request.get("prompt") or "").strip()
@@ -263,12 +279,18 @@ def regenerate(settings: Settings, job, chain, lib: dict, request: dict,
         size = resolved["size"]
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(f".{target.stem}.regen-{time.time_ns()}.png")
-    report(f"[asset] repainting {resolved['kind']} {resolved['name']} [{resolved['slot']}] "
-           f"at {size[0]}x{size[1]}")
+    report(
+        f"[asset] repainting {resolved['kind']} {resolved['name']} [{resolved['slot']}] "
+        f"at {size[0]}x{size[1]}"
+    )
     try:
-        image.generate(settings, prompt, temp,
-                       references=[Path(path) for path in resolved["references"]],
-                       size=f"{size[0]}x{size[1]}")
+        image.generate(
+            settings,
+            prompt,
+            temp,
+            references=[Path(path) for path in resolved["references"]],
+            size=f"{size[0]}x{size[1]}",
+        )
     except BaseException:
         temp.unlink(missing_ok=True)
         raise
@@ -276,8 +298,7 @@ def regenerate(settings: Settings, job, chain, lib: dict, request: dict,
         job.archive_paths([target], label="asset", stages=(), stale=())
     os.replace(temp, target)
     update_library_description(job, lib, resolved, overrides)
-    affected = mark_changed(job, target, selector,
-                            f"{resolved['kind']} {resolved['name']} image repainted")
+    affected = mark_changed(job, target, selector, f"{resolved['kind']} {resolved['name']} image repainted")
     return {"target": str(target), "affectedShots": affected}
 
 
@@ -293,5 +314,13 @@ def update_library_description(job, lib: dict, resolved: dict, overrides: dict) 
     write_json(job.assets_dir / "library.json", lib)
 
 
-__all__ = ["affected_shots", "build_prompt", "mark_changed", "regenerate", "replace",
-           "resolve", "save_description", "update_library_description"]
+__all__ = [
+    "affected_shots",
+    "build_prompt",
+    "mark_changed",
+    "regenerate",
+    "replace",
+    "resolve",
+    "save_description",
+    "update_library_description",
+]

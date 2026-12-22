@@ -36,8 +36,14 @@ def _client(settings: Settings) -> httpx.Client:
     )
 
 
-def chat(settings: Settings, messages: list[dict], *, model: str | None = None,
-         temperature: float | None = 0.7, max_tokens: int | None = None) -> str:
+def chat(
+    settings: Settings,
+    messages: list[dict],
+    *,
+    model: str | None = None,
+    temperature: float | None = 0.7,
+    max_tokens: int | None = None,
+) -> str:
     """One completion. Retries 429/5xx/transport errors; raises :class:`LLMError` otherwise."""
     payload: dict[str, Any] = {
         "model": model or settings.text_model,
@@ -71,10 +77,17 @@ def chat(settings: Settings, messages: list[dict], *, model: str | None = None,
     raise LLMError(f"text call failed after {MAX_ATTEMPTS} attempts: {last}")
 
 
-def chat_json(settings: Settings, messages: list[dict], validate: Callable[[dict], Any], *,
-              attempts: int = 2, repair: Callable[[Exception], str],
-              on_attempt: Callable[[int, str], None] | None = None,
-              model: str | None = None, temperature: float | None = 0.7) -> Any:
+def chat_json(
+    settings: Settings,
+    messages: list[dict],
+    validate: Callable[[dict], Any],
+    *,
+    attempts: int = 2,
+    repair: Callable[[Exception], str],
+    on_attempt: Callable[[int, str], None] | None = None,
+    model: str | None = None,
+    temperature: float | None = 0.7,
+) -> Any:
     """Call, parse, validate; on failure append the model's own reply plus a repair turn."""
     from worldmax.core.jsonutil import extract_json_object
 
