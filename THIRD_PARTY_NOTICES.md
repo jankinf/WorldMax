@@ -37,3 +37,10 @@ MiniMax distributes the optional model weights under the MiniMax H3 Community
 License Agreement. Download and use the weights under those terms.
 
 - [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
+
+## Workspace bundle
+
+The release bundle includes a built interface in `web/dist` with code from
+[React, React DOM and Scheduler](LICENSES/React-MIT.txt),
+[Lucide React](LICENSES/Lucide.txt) and [Vite](LICENSES/Vite-MIT.txt).
+See `web/package-lock.json` for exact versions.

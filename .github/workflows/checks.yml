@@ -21,34 +21,35 @@ jobs:
           .venv/bin/python -c "from importlib.util import find_spec; assert find_spec('torch') is None"
           uv sync --locked --offline --no-dev --extra gpu --dry-run --output-format json |
             jq -e '[.sync.changes[].name] | contains(["torch", "diffusers"])'
-      - run: uv run --locked ruff check
-      - run: uv run --locked vulture
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: uv run --locked pytest -q
+      - run: uv run --locked python scripts/check.py --python
         env:
           WORLDMAX_CHROMIUM: /usr/bin/google-chrome
 
   web:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: python -m pip install uv==0.12.9
-      - run: |
-          uv run --locked python tests/web_i18n.py
-          uv run --locked python tests/web_rebuild.py
-        working-directory: .
+      - run: uv run --locked python scripts/check.py --web
         env:
           WORLDMAX_CHROMIUM: /usr/bin/google-chrome
+
+  distribution:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install uv==0.12.9
+      - run: python scripts/check_release.py
