@@ -148,7 +148,7 @@ def plan(shots: list[dict], job, duration: float,
     in either case, both roles advance a wave.
     """
     boundaries: list[dict] = []
-    measured: list[dict] = []
+    measured: list[dict | None] = []
     for shot in shots:
         try:
             measured.append(measure(job.shot_dir(shot["idx"]), duration))
@@ -160,7 +160,7 @@ def plan(shots: list[dict], job, duration: float,
     for index in range(len(shots) - 1):
         before, after = measured[index], measured[index + 1]
         if before is None or after is None:
-            result = {"score": 1.0, "shared": [], "only_before": [], "only_after": [],
+            result: dict = {"score": 1.0, "shared": [], "only_before": [], "only_after": [],
                       "reason": "entities unavailable"}
         else:
             result = overlap(before["last"], after["first"])

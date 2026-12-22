@@ -228,7 +228,7 @@ def replace(job, selector: dict, source: str | Path, report: Callable[[str], Non
             size = current.size
     else:
         size = resolved["size"]
-    fitted = ImageOps.fit(picture, size, method=Image.LANCZOS)
+    fitted = ImageOps.fit(picture, size, method=Image.Resampling.LANCZOS)
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(f".{target.stem}.upload-{time.time_ns()}.png")
     fitted.save(temp, format="PNG")

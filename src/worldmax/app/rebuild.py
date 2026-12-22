@@ -102,7 +102,7 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
     stages = []
     for key in FROM_CHOICES:
         if key in full or scopes.get(key):
-            row = {"stage": key}
+            row: dict = {"stage": key}
             if key in SCOPED:
                 row["shots"] = scopes[key]
             stages.append(row)

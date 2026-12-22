@@ -205,7 +205,7 @@ def _visual_review(work: Path, images: list[Path], task: Path, settings: Setting
 # --------------------------------------------------------------------------- world
 
 
-def _state_id(table: dict, name: str, text: str) -> str | None:
+def _state_id(table: dict | None, name: str, text: str) -> str | None:
     text = str(text or "").strip()
     if not text:
         return None

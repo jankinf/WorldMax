@@ -266,7 +266,10 @@ class H3:
     def close(self):
         for manager in self.managers:
             manager.disable_auto_cpu_offload()
-        self.transformer = self.conditioner = self.generation = None
+        # Loading can fail before all three components have been attached.
+        for name in ("transformer", "conditioner", "generation"):
+            if hasattr(self, name):
+                delattr(self, name)
         for manager in self.managers:
             for identifier in list(manager.get_ids()):
                 manager.remove(identifier)

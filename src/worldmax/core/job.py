@@ -378,6 +378,7 @@ class Job:
             self._archive_artifact(path, target)
             moved += 1
         if not moved:
+            stages, stale = tuple(stages), tuple(stale)
             if stages or stale:
                 meta = self.meta
                 for stage in stages:

@@ -81,9 +81,9 @@ class Screenplay:
         return "\n".join(lines)
 
 
-def validate_scenes(scenes: list, chain, plot_ids: list[int]) -> list[dict]:
+def validate_scenes(scenes: object, chain, plot_ids: list[int]) -> list[dict]:
     """One batch of scenes: exactly ``plot_ids``, in order, spoken only by their cast."""
-    require_list(scenes, "scenes")
+    scenes = require_list(scenes, "scenes")
     ids = [scene.get("plotId") for scene in scenes if isinstance(scene, dict)]
     if ids != plot_ids:
         raise ValueError(f"scenes must be for plots {plot_ids} in order, got {ids}")

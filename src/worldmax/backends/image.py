@@ -12,6 +12,7 @@ import base64
 import io
 import logging
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 import httpx
@@ -37,7 +38,7 @@ def data_uri(path: str | Path) -> str:
 
 
 def generate(settings: Settings, prompt: str, output: str | Path, *,
-             references: list[str | Path] | None = None,
+             references: Sequence[str | Path] | None = None,
              size: tuple[int, int] | str = "1024x1024") -> Path:
     """Draw one image to ``output`` as PNG. Refuses to overwrite: a paid call is never repeated."""
     if not prompt or not prompt.strip():

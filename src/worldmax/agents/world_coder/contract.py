@@ -203,7 +203,9 @@ def check_manifest(root: Path, chain, states: dict) -> list[str]:
             boxes.append((name, bounds))
         problems += _id_list(row.get("marks"), f"{where} marks", MIN_MARKS, ("position",))
         problems += _id_list(row.get("cameras"), f"{where} cameras", MIN_CAMERAS, ("position", "target"))
-        cameras = row.get("cameras") if isinstance(row.get("cameras"), list) else []
+        cameras = row.get("cameras")
+        if not isinstance(cameras, list):
+            cameras = []
         if not any(isinstance(c, dict) and c.get("id") == ESTABLISHING for c in cameras):
             problems.append(f"{where}: needs a camera with id {ESTABLISHING!r}")
         for camera in cameras:

@@ -96,7 +96,7 @@ def prop_state(prop: dict, chain, state: str) -> str:
     ])
 
 
-def shot_frame(shot: dict, chain, entries: list[tuple[str, str]]) -> str:
+def shot_frame(shot: dict, chain, entries: list[dict]) -> str:
     """The one brief the image model reads to paint a shot's first frame.
 
     It integrates the proxy's first frame (geometry and composition), the canonical

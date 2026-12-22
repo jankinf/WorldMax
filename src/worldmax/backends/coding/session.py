@@ -215,13 +215,13 @@ def _attachment(source: Path, scratch: Path, index: int) -> Path:
     image = Image.open(source).convert("RGB")
     if image.width > ATTACHMENT_MAX_WIDTH:
         height = round(image.height * ATTACHMENT_MAX_WIDTH / image.width)
-        image = image.resize((ATTACHMENT_MAX_WIDTH, height), Image.LANCZOS)
+        image = image.resize((ATTACHMENT_MAX_WIDTH, height), Image.Resampling.LANCZOS)
     while True:
         target = scratch / f"attach_{index:02d}.png"   # JPEG is not delivered as pixels
         image.save(target, format="PNG", optimize=True)
         if target.stat().st_size <= ATTACHMENT_MAX_BYTES or image.width <= 640:
             return target
-        image = image.resize((round(image.width * 0.8), round(image.height * 0.8)), Image.LANCZOS)
+        image = image.resize((round(image.width * 0.8), round(image.height * 0.8)), Image.Resampling.LANCZOS)
 
 
 def review(work: Path, images: list[Path], brief: str, settings: Settings, *,

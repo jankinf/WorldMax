@@ -270,8 +270,10 @@ def intake_validate(job, payload: dict) -> dict:
 
 def asset_action(job: Job, payload: dict) -> dict:
     action = str(payload.get("action") or "")
-    selector = payload.get("selector") if isinstance(payload.get("selector"), dict) else {
-        "kind": payload.get("kind"), "name": payload.get("name"), "slot": payload.get("slot") or "base"}
+    selector = payload.get("selector")
+    if not isinstance(selector, dict):
+        selector = {
+            "kind": payload.get("kind"), "name": payload.get("name"), "slot": payload.get("slot") or "base"}
     selector = {key: selector.get(key) for key in ("kind", "name", "slot")}
     if action == "describe":
         entry = asset_edit.save_description(job, selector, payload.get("description"),
@@ -378,7 +380,7 @@ def template(_payload: dict) -> dict:
         "genreNote": "", "characters": chain["script"]["globalCharacters"],
         "scenes": [
             {"plotId": plot["plotId"], "sceneHeading": f"内景 · {plot['location']} · {plot['timeOfDay']}",
-             "synopsis": plot["actionPrompt"], "actionBlock": plot["actionPrompt"] + "。",
+             "synopsis": plot["actionPrompt"], "actionBlock": f"{plot['actionPrompt']}。",
              "dialogues": []}
             for plot in chain["plots"]
         ],

@@ -156,6 +156,8 @@ def open_world(root: str | Path):
         raise FileNotFoundError(f"no case/index.html under {root}")
     origin = "https://worldmax.invalid"
 
+    allowed_roots = (root / "case", root / "vendor")
+
     def serve(route):
         request = route.request
         if not request.url.startswith(origin + "/") or request.method != "GET":
@@ -163,7 +165,7 @@ def open_world(root: str | Path):
             return
         name = unquote(urlsplit(request.url).path).lstrip("/")
         path = (root / name).resolve()
-        allowed = any(path.is_relative_to(root / part) for part in ("case", "vendor"))
+        allowed = any(path.is_relative_to(folder) for folder in allowed_roots)
         if not allowed or path.suffix not in SUFFIXES or not path.is_file():
             route.fulfill(status=404, body="")
             return
@@ -237,6 +239,7 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
                 "-framerate", str(FPS), "-i", "pipe:0", "-an", "-c:v", "libx264",
                 "-pix_fmt", "yuv420p", "-threads", "1", str(temporary)],
                 stdin=subprocess.PIPE)
+            assert proc.stdin is not None
             try:
                 for index in range(frames):
                     proc.stdin.write(stage.capture(offset + index / FPS))
@@ -297,7 +300,10 @@ def render_stills(root: str | Path, jobs: list[tuple[dict, Path]]) -> list[Path]
             raw = stage.screenshot()
             with Image.open(io.BytesIO(raw)) as image:
                 extrema = image.convert("L").getextrema()
-                if extrema[1] - extrema[0] < 8:
+                low, high = extrema
+                if isinstance(low, tuple) or isinstance(high, tuple):
+                    raise ValueError("expected a single grayscale channel")
+                if high - low < 8:
                     raise ValueError(f"setView({json.dumps(spec, ensure_ascii=False)}) rendered a blank frame")
                 output = Path(output)
                 output.parent.mkdir(parents=True, exist_ok=True)

@@ -175,8 +175,8 @@ def build(settings: Settings, job, chain, world: dict, report: Callable[[str], N
     overrides = load_overrides(job)
     lib: dict = {"characters": {}, "locations": {}, "props": {}}
     stills: list[tuple[dict, Path]] = []
-    first: list[tuple[str, Callable]] = []
-    second: list[tuple[str, Callable]] = []
+    first: list[tuple[str, Callable[[], object] | None]] = []
+    second: list[tuple[str, Callable[[], object] | None]] = []
 
     def draw(prompt: str, output: Path, references: list[Path], size) -> Callable | None:
         """A drawing task, or ``None`` when the image is already on disk (never redraw)."""
@@ -260,16 +260,16 @@ def build(settings: Settings, job, chain, world: dict, report: Callable[[str], N
                                 s_image, [s_render, base], SQUARE_SIZE)))
         lib["props"][name] = entry
 
-    first = [(label, task) for label, task in first if task is not None]
-    second = [(label, task) for label, task in second if task is not None]
-    report(f"[assets] {len(stills)} world stills to take, {len(first) + len(second)} images to draw "
+    pending_first = [(label, task) for label, task in first if task is not None]
+    pending_second = [(label, task) for label, task in second if task is not None]
+    report(f"[assets] {len(stills)} world stills to take, {len(pending_first) + len(pending_second)} images to draw "
            "(everything else is kept)")
     render_stills(job.world_dir, stills)
-    _parallel(first, settings.image_workers, report)
-    _parallel(second, settings.image_workers, report)
+    _parallel(pending_first, settings.image_workers, report)
+    _parallel(pending_second, settings.image_workers, report)
     write_json(root / "library.json", lib)
     job.mark("assets", characters=len(lib["characters"]), locations=len(lib["locations"]),
-             props=len(lib["props"]), drawn=len(first) + len(second), model=settings.image_model)
+             props=len(lib["props"]), drawn=len(pending_first) + len(pending_second), model=settings.image_model)
     return lib
 
 

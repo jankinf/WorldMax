@@ -12,6 +12,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from .config import FFMPEG, FFPROBE, FPS, FRAMES, HEIGHT, WIDTH, check_video, probe
@@ -163,14 +164,14 @@ def uniform(clip: str | Path, output: str | Path, *, frames: int | None = None) 
     return output
 
 
-def concat(clips: list[str | Path], output: str | Path, *, report=None,
+def concat(clips: Sequence[str | Path], output: str | Path, *, report=None,
            expected_frames: int | None = None, sheet: Path | None = None) -> Path:
     """Join the clips in order into ``output``."""
     if not clips:
         raise ValueError("no clips to join")
     say = report or (lambda message: None)
-    clips = [Path(clip) for clip in clips]
-    for index, clip in enumerate(clips):
+    paths = [Path(clip) for clip in clips]
+    for index, clip in enumerate(paths):
         if not clip.is_file():
             raise FileNotFoundError(f"clip {index} is missing: {clip}")
     output = Path(output)
@@ -178,14 +179,14 @@ def concat(clips: list[str | Path], output: str | Path, *, report=None,
 
     with tempfile.TemporaryDirectory(prefix="worldmax-concat-") as scratch:
         # Agreement with the *first* clip is what matters; a clip may be any length.
-        target = _signature(clips[0])
-        conforming = all(_signature(clip) == target for clip in clips)
-        signatures = {_audio_signature(clip) for clip in clips}
-        prepared = clips
+        target = _signature(paths[0])
+        conforming = all(_signature(clip) == target for clip in paths)
+        signatures = {_audio_signature(clip) for clip in paths}
+        prepared = paths
         if not conforming or len(signatures) != 1:
             say("clips differ in format or audio; normalising every clip before joining")
             prepared = [uniform(clip, Path(scratch) / f"clip_{index:04d}.mp4")
-                        for index, clip in enumerate(clips)]
+                        for index, clip in enumerate(paths)]
         listing = Path(scratch) / "clips.txt"
         listing.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in prepared), encoding="utf-8")
         # Stream copy is exact frame-for-frame *within* a clip, but the concat demuxer
