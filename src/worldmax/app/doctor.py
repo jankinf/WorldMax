@@ -6,8 +6,9 @@ import sys
 from collections.abc import Iterator
 
 from worldmax.backends.coding import session
+from worldmax.web import BUILD_HINT, workspace_ready
 from worldmax.core import ffmpeg
-from worldmax.core.config import CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, VIDEO_BACKENDS, Settings
+from worldmax.core.config import ROOT, CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, VIDEO_BACKENDS, Settings
 
 
 def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, list[str]]]:
@@ -58,6 +59,10 @@ def main(argv=None) -> int:
             setattr(settings, name, value)
     print(f"WorldMax local checks · Python {sys.version.split()[0]}")
     failed = False
+    if workspace_ready(ROOT):
+        print("[OK] Workspace files")
+    else:
+        print(f"[INFO] Optional Web UI unavailable. {BUILD_HINT}")
     for label, missing in settings.gateway_checks().items():
         if missing:
             failed = True
