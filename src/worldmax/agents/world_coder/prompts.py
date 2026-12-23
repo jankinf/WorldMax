@@ -324,13 +324,27 @@ than a third pass.
 """
 
 SCHEMA = {
-    "units": "metres", "up": "y",
-    "locations": [{"name": "…", "module": "case/world/locations/….js",
-                   "bounds": [[-5, 0, -5], [5, 4, 5]],
-                   "marks": [{"id": "door", "position": [0, 0, 4], "note": "inside the doorway"}],
-                   "cameras": [{"id": "establishing", "position": [4, 1.7, 4], "target": [0, 1, 0],
-                                "fov": 50, "note": "wide, whole room"}],
-                   "states": ["s1"], "timesOfDay": ["深夜"]}],
+    "units": "metres",
+    "up": "y",
+    "locations": [
+        {
+            "name": "…",
+            "module": "case/world/locations/….js",
+            "bounds": [[-5, 0, -5], [5, 4, 5]],
+            "marks": [{"id": "door", "position": [0, 0, 4], "note": "inside the doorway"}],
+            "cameras": [
+                {
+                    "id": "establishing",
+                    "position": [4, 1.7, 4],
+                    "target": [0, 1, 0],
+                    "fov": 50,
+                    "note": "wide, whole room",
+                }
+            ],
+            "states": ["s1"],
+            "timesOfDay": ["深夜"],
+        }
+    ],
     "characters": [{"name": "…", "module": "case/world/characters/….js", "height": 1.75}],
     "props": [{"name": "…", "module": "case/world/props/….js", "size": [0.1, 0.05, 0.1], "states": []}],
 }
@@ -348,9 +362,16 @@ def _runtime() -> str:
 
 def _target(shot_seconds: int) -> str:
     timing = shot_timing(shot_seconds)
-    return _fill(TARGET, {"WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT), "FPS": str(FPS),
-                          "FRAMES": str(timing.frames),
-                          "DURATION": f"{timing.duration:.6f}"})
+    return _fill(
+        TARGET,
+        {
+            "WIDTH": str(WIDTH),
+            "HEIGHT": str(HEIGHT),
+            "FPS": str(FPS),
+            "FRAMES": str(timing.frames),
+            "DURATION": f"{timing.duration:.6f}",
+        },
+    )
 
 
 def _json(payload) -> str:
@@ -359,58 +380,112 @@ def _json(payload) -> str:
 
 def _shot_requirement(shot: dict) -> dict:
     return {
-        "idx": shot["idx"], "location": shot["location"], "shotSize": shot.get("shotSize"),
-        "cameraMove": shot.get("cameraMove"), "lens": shot.get("lens"),
-        "cameraNote": shot.get("cameraNote"), "cameraId": f"shot_{shot['idx']:03d}",
-        "cast": shot.get("cast", []), "props": shot.get("props", []),
+        "idx": shot["idx"],
+        "location": shot["location"],
+        "shotSize": shot.get("shotSize"),
+        "cameraMove": shot.get("cameraMove"),
+        "lens": shot.get("lens"),
+        "cameraNote": shot.get("cameraNote"),
+        "cameraId": f"shot_{shot['idx']:03d}",
+        "cast": shot.get("cast", []),
+        "props": shot.get("props", []),
         "beats": [f"{b['t0']:.2f}-{b['t1']:.2f}s {b['action']}" for b in shot.get("beats", [])],
     }
 
 
-def world_brief(chain, entries: list[dict], states: dict, shots=None,
-                shot_seconds: int = DEFAULT_SHOT_SECONDS) -> str:
+def world_brief(
+    chain, entries: list[dict], states: dict, shots=None, shot_seconds: int = DEFAULT_SHOT_SECONDS
+) -> str:
     catalog = {
         "title": chain.title,
         "stylePrompt": chain.script["stylePrompt"],
         "toneAndTheme": chain.script.get("toneAndTheme", ""),
-        "locations": [{**item, "path": f"case/world/{e['path']}.js"}
-                      for item, e in zip(chain.locations, [e for e in entries if e["kind"] == "location"])],
-        "characters": [{**item, "path": f"case/world/{e['path']}.js"}
-                       for item, e in zip(chain.characters, [e for e in entries if e["kind"] == "character"])],
-        "props": [{**item, "path": f"case/world/{e['path']}.js"}
-                  for item, e in zip(chain.props, [e for e in entries if e["kind"] == "prop"])],
+        "locations": [
+            {**item, "path": f"case/world/{e['path']}.js"}
+            for item, e in zip(chain.locations, [e for e in entries if e["kind"] == "location"])
+        ],
+        "characters": [
+            {**item, "path": f"case/world/{e['path']}.js"}
+            for item, e in zip(chain.characters, [e for e in entries if e["kind"] == "character"])
+        ],
+        "props": [
+            {**item, "path": f"case/world/{e['path']}.js"}
+            for item, e in zip(chain.props, [e for e in entries if e["kind"] == "prop"])
+        ],
     }
-    return _experiment_adjust(_fill(WORLD, {
-        "RUNTIME": _runtime(), "TARGET": _target(shot_seconds),
-        "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
-        "MIN_HEIGHT": str(contract.MIN_HEIGHT), "MAX_HEIGHT": str(contract.MAX_HEIGHT),
-        "SCHEMA": _json(SCHEMA), "MARKS": str(contract.MIN_MARKS), "CAMERAS": str(contract.MIN_CAMERAS),
-        "CATALOG": _json(catalog), "STATES": _json(states),
-        "SHOTS": _json([_shot_requirement(shot) for shot in (shots or [])]),
-    }), modelling=True)
+    return _experiment_adjust(
+        _fill(
+            WORLD,
+            {
+                "RUNTIME": _runtime(),
+                "TARGET": _target(shot_seconds),
+                "WIDTH": str(WIDTH),
+                "HEIGHT": str(HEIGHT),
+                "MIN_HEIGHT": str(contract.MIN_HEIGHT),
+                "MAX_HEIGHT": str(contract.MAX_HEIGHT),
+                "SCHEMA": _json(SCHEMA),
+                "MARKS": str(contract.MIN_MARKS),
+                "CAMERAS": str(contract.MIN_CAMERAS),
+                "CATALOG": _json(catalog),
+                "STATES": _json(states),
+                "SHOTS": _json([_shot_requirement(shot) for shot in (shots or [])]),
+            },
+        ),
+        modelling=True,
+    )
 
 
-def shot_brief(chain, shot: dict, world: dict, *, continuity: str,
-               shot_seconds: int) -> str:
+def shot_brief(chain, shot: dict, world: dict, *, continuity: str, shot_seconds: int) -> str:
     plot = chain.plots[shot["plotId"] - 1]
     timing = shot_timing(shot_seconds)
     t0, t1 = contract.shot_window(shot["idx"], shot_seconds)
-    beat = {key: plot.get(key) for key in (
-        "plotId", "title", "location", "timeOfDay", "locationState", "atmosphere", "involvedCharacters",
-        "keyProps", "propStates", "actionPrompt", "visualBeat", "choice", "consequence")}
+    beat = {
+        key: plot.get(key)
+        for key in (
+            "plotId",
+            "title",
+            "location",
+            "timeOfDay",
+            "locationState",
+            "atmosphere",
+            "involvedCharacters",
+            "keyProps",
+            "propStates",
+            "actionPrompt",
+            "visualBeat",
+            "choice",
+            "consequence",
+        )
+    }
     place = contract.location(world, shot["location"])
     cast = [row for row in world.get("characters", []) if row.get("name") in shot.get("cast", [])]
-    return _experiment_adjust(_fill(SHOT, {
-        "RUNTIME": _runtime(), "TARGET": _target(shot_seconds),
-        "IDX": str(shot["idx"]), "IDXPAD": f"{shot['idx']:03d}",
-        "PREV": str(shot["idx"] - 1) if shot["idx"] else "none (this is the first shot)",
-        "T0": f"{t0:.6f}", "T1": f"{t1:.6f}", "DURATION": f"{timing.duration:.6f}",
-        "FRAMES": str(timing.frames), "FPS": str(FPS), "WIDTH": str(WIDTH), "HEIGHT": str(HEIGHT),
-        "SHOT": _json(shot), "BEAT": _json(beat),
-        "BEATS": _json(shot.get("beats", [])),
-        "LOCATION": _json({k: place.get(k) for k in ("name", "bounds", "marks", "cameras", "states", "timesOfDay")}),
-        "CAST": _json(cast), "CONTINUITY": continuity,
-    }))
+    return _experiment_adjust(
+        _fill(
+            SHOT,
+            {
+                "RUNTIME": _runtime(),
+                "TARGET": _target(shot_seconds),
+                "IDX": str(shot["idx"]),
+                "IDXPAD": f"{shot['idx']:03d}",
+                "PREV": str(shot["idx"] - 1) if shot["idx"] else "none (this is the first shot)",
+                "T0": f"{t0:.6f}",
+                "T1": f"{t1:.6f}",
+                "DURATION": f"{timing.duration:.6f}",
+                "FRAMES": str(timing.frames),
+                "FPS": str(FPS),
+                "WIDTH": str(WIDTH),
+                "HEIGHT": str(HEIGHT),
+                "SHOT": _json(shot),
+                "BEAT": _json(beat),
+                "BEATS": _json(shot.get("beats", [])),
+                "LOCATION": _json(
+                    {k: place.get(k) for k in ("name", "bounds", "marks", "cameras", "states", "timesOfDay")}
+                ),
+                "CAST": _json(cast),
+                "CONTINUITY": continuity,
+            },
+        )
+    )
 
 
 def repair_brief(problems: list[str], attempt: int) -> str:

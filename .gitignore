@@ -26,7 +26,10 @@ env.local.sh
 .env
 .env.*
 !.env.example
+/WorldMax.tar.gz
+web/.build.lock
 
-# 本地服务配置（含密钥）
-profiles.json
-.profiles.lock
+# Local service accounts
+/profiles.json
+/.profiles.lock
+/.profiles.*/

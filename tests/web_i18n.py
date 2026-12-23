@@ -110,6 +110,10 @@ def workspace(browser, locale, width, jobs, on_write=None):
             route.fulfill(json={"jobs": jobs})
         elif path == "/api/job":
             route.fulfill(json=DETAIL)
+        elif path == "/api/diagnostics":
+            route.fulfill(json={"run_id": "demo", "operation": "resume", "status": "failed", "elapsed_ms": 4300,
+                                "counts": {"task.created": 2}, "stage_ms": {"video": 4000},
+                                "first_error": {"stage": "video", "shot": 1, "error": "TimeoutError"}})
         elif path == "/api/events":
             route.fulfill(status=204)
         elif path == "/api/artifact":
@@ -382,6 +386,16 @@ def check_job(browser, width):
     fits(dialog)
     dialog.get_by_role("button", name="Close").click()
     tabs.get_by_text("Run log").click()
+    summary = page.locator(".run-summary")
+    expect(summary).to_contain_text("Latest operation")
+    expect(summary).to_contain_text("Shot 2")
+    expect(summary).to_contain_text("4.3 s")
+    fits(summary)
+    set_lang(page, "zh-CN")
+    expect(summary).to_contain_text("最近一次执行")
+    expect(summary).to_contain_text("首个错误")
+    fits(summary)
+    set_lang(page, "en")
     expect(page.locator(".log-view")).to_have_text("\n".join(DETAIL["log"]))
     expect(page.locator(".event-panel")).to_contain_text("stage.failed")
 
@@ -457,13 +471,9 @@ def check_settings_profiles(browser):
     def on_write(route, request, path):
         body = json.loads(request.post_data or "{}")
         saved[path] = body
-        if path == "/api/profiles":
-            route.fulfill(json=echo_profiles(body))
-            return True
         if path == "/api/config":
-            merged = {**CONFIG, "config": {**CONFIG.get("config", {}), **body}}
-            if "/api/profiles" in saved:
-                merged["profiles"] = echo_profiles(saved["/api/profiles"])["profiles"]
+            merged = echo_profiles(body["profiles"])
+            merged["config"] = {key: value for key, value in body.items() if key != "profiles"}
             route.fulfill(json=merged)
             return True
         return False
@@ -476,6 +486,12 @@ def check_settings_profiles(browser):
     expect(dialog.locator('[data-profile="agent"]')).to_have_count(2)
     expect(dialog.locator('[data-profile="video"]')).to_have_count(2)
     fits(dialog)
+
+    gateway = dialog.locator('[data-profile="gateway"]').first
+    expect(gateway.locator("code")).to_have_text("gw_main")
+    gateway.locator(".profile-card-head button").click()
+    expect(dialog).to_contain_text("请先更换关联的网关")
+    expect(gateway).to_be_visible()
 
     # A second gateway: the API key goes only to the server, never back into the page.
     dialog.get_by_role("button", name="新增网关").click()
@@ -508,18 +524,18 @@ def check_settings_profiles(browser):
     dialog.get_by_label("默认视频生成").select_option("vd_h3")
     dialog.get_by_role("button", name="保存", exact=True).click()
     expect(dialog.locator(".save-ok")).to_have_text("已保存")
-    sent = saved["/api/profiles"]
+    sent = saved["/api/config"]["profiles"]
     assert [row["name"] for row in sent["gateways"]] == ["内部网关", "外部网关"]
     assert sent["gateways"][1]["api_key"] == "secret-new" and sent["gateways"][1]["base_url"] == "https://other.invalid/v1"
     assert "api_key" not in sent["gateways"][0] and sent["gateways"][0]["has_api_key"] is True
     assert sent["videos"][0]["backend"] == "h3" and sent["videos"][0]["h3_model"] == "/models/new-h3"
     assert sent["defaults"]["video_id"] == "vd_h3"
-    assert set(saved["/api/config"]) == {"coder_repairs", "image_workers", "coding_timeout", "clip_retries"}
+    assert set(saved["/api/config"]) == {"coder_repairs", "image_workers", "coding_timeout", "clip_retries", "shot_seconds", "video_workers", "profiles"}
     assert "secret-new" not in json.dumps(sent["gateways"][0])
     expect(dialog.locator('[data-profile="gateway"]')).to_have_count(2)
     fits(dialog)
     assert not failures, failures
-    assert writes == [("PUT", "/api/profiles"), ("PUT", "/api/config")], writes
+    assert writes == [("PUT", "/api/config")], writes
     page.close()
 
 

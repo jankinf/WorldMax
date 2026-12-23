@@ -454,7 +454,7 @@ export default function App() {
                 <div className="artifact-empty">{t('app.loading')}</div>
               ) : tab === 'log' ? (
                 <div className="log-with-events">
-                  <LogView job={detail} lines={logLines} />
+                  <LogView job={detail} lines={logLines} stages={stages} />
                   <EventPanel job={detail.id} stages={stages.map(step => step.key)}
                     shots={(detail.shots ?? []).map(shot => shot.idx)}
                     running={Boolean(current?.running)} />

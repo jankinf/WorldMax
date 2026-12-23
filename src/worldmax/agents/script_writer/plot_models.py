@@ -47,13 +47,24 @@ GENRE_ALIASES = {label: key for key, label in GENRES.items()}
 
 # The render contract is a fixed 960x544 landscape canvas, so 16:9 is the only ratio.
 ASPECT_RATIOS = {"16:9": "横屏 / 影视标准"}
-STAGES = {"setup": "起因/铺垫", "rising": "发展/升级", "midpoint": "中点/转折",
-          "climax": "高潮/决战", "resolution": "结局/尾声"}
+STAGES = {
+    "setup": "起因/铺垫",
+    "rising": "发展/升级",
+    "midpoint": "中点/转折",
+    "climax": "高潮/决战",
+    "resolution": "结局/尾声",
+}
 STAGE_ORDER = list(STAGES)
 STAGE_ALIASES = {label: key for key, label in STAGES.items()}
-ATMOSPHERES = {"bright_warm": "明亮温馨", "dark_oppressive": "阴暗压抑", "tense_exciting": "紧张刺激",
-               "mysterious_eerie": "神秘诡异", "sad_desolate": "悲伤凄凉",
-               "aesthetic_romantic": "唯美浪漫", "epic_majestic": "史诗壮丽"}
+ATMOSPHERES = {
+    "bright_warm": "明亮温馨",
+    "dark_oppressive": "阴暗压抑",
+    "tense_exciting": "紧张刺激",
+    "mysterious_eerie": "神秘诡异",
+    "sad_desolate": "悲伤凄凉",
+    "aesthetic_romantic": "唯美浪漫",
+    "epic_majestic": "史诗壮丽",
+}
 ATMOSPHERE_ALIASES = {label: key for key, label in ATMOSPHERES.items()}
 RELATIONSHIPS = {"setup_payoff": "伏笔回收", "causes": "因果承接", "reversal": "认知反转"}
 
@@ -70,6 +81,8 @@ def required_setup_pairs(plot_count: int) -> int:
     """
     forward = plot_count * (plot_count - 1) // 2
     return min(MIN_SETUP_PAIRS, max(0, forward - (plot_count - 1)))
+
+
 DRAMATIC_FIELDS = ("goal", "obstacle", "choice", "consequence")
 # A registered name longer than this is almost always a description pasted in.
 MAX_ASSET_NAME_LENGTH = 12
@@ -113,8 +126,12 @@ class PlotChain:
         return self.script.get("globalProps", [])
 
     def to_dict(self) -> dict:
-        return {"script": self.script, "storyArc": self.story_arc,
-                "plots": self.plots, "relationships": self.relationships}
+        return {
+            "script": self.script,
+            "storyArc": self.story_arc,
+            "plots": self.plots,
+            "relationships": self.relationships,
+        }
 
     @classmethod
     def from_dict(cls, payload: dict, *, mode: str = "generated") -> "PlotChain":
@@ -152,22 +169,26 @@ class PlotChain:
         script = self.script
         for key in ("title", "logline", "stylePrompt"):
             require_text(script.get(key), f"script.{key}")
-        script["visualStyle"] = _normalize(script.get("visualStyle"), STYLE_ALIASES, VISUAL_STYLES,
-                                           "script.visualStyle")
+        script["visualStyle"] = _normalize(
+            script.get("visualStyle"), STYLE_ALIASES, VISUAL_STYLES, "script.visualStyle"
+        )
         script["genre"] = _normalize(script.get("genre"), GENRE_ALIASES, GENRES, "script.genre")
-        script["aspectRatio"] = _normalize(script.get("aspectRatio"), {}, ASPECT_RATIOS,
-                                           "script.aspectRatio")
+        script["aspectRatio"] = _normalize(script.get("aspectRatio"), {}, ASPECT_RATIOS, "script.aspectRatio")
 
         characters = require_list(script.get("globalCharacters"), "script.globalCharacters", min_length=1)
         for index, character in enumerate(characters):
             where = f"script.globalCharacters[{index}]"
             require_text(character.get("name"), f"{where}.name")
-            require_text(character.get("appearance"), f"{where}.appearance (a bare name has no face to render)")
+            require_text(
+                character.get("appearance"), f"{where}.appearance (a bare name has no face to render)"
+            )
 
         locations = require_list(script.get("globalLocations", []), "script.globalLocations")
         props = require_list(script.get("globalProps", []), "script.globalProps")
         if not locations:
-            raise ValueError("script.globalLocations is empty: every place a beat happens must be registered once")
+            raise ValueError(
+                "script.globalLocations is empty: every place a beat happens must be registered once"
+            )
         _check_table(locations, "场景", script, strict=strict, warnings=warnings)
         _check_table(props, "道具", script, strict=strict, warnings=warnings)
 
@@ -177,7 +198,9 @@ class PlotChain:
 
         plots = require_list(self.plots, "plots", min_length=1)
         if [plot.get("plotId") for plot in plots] != list(range(1, len(plots) + 1)):
-            raise ValueError(f"plotId must run 1..{len(plots)} in order; got {[p.get('plotId') for p in plots]}")
+            raise ValueError(
+                f"plotId must run 1..{len(plots)} in order; got {[p.get('plotId') for p in plots]}"
+            )
 
         used_locations, used_props = set(), set()
         for index, plot in enumerate(plots):
@@ -186,15 +209,20 @@ class PlotChain:
             require_text(plot.get("actionPrompt"), f"{where}.actionPrompt")
             require_text(plot.get("location"), f"{where}.location")
             plot["plotStage"] = _normalize(plot.get("plotStage"), STAGE_ALIASES, STAGES, f"{where}.plotStage")
-            plot["atmosphere"] = _normalize(plot.get("atmosphere"), ATMOSPHERE_ALIASES, ATMOSPHERES,
-                                            f"{where}.atmosphere")
-            require_int(plot.get("emotionalIntensity", 5), f"{where}.emotionalIntensity", minimum=1, maximum=10)
+            plot["atmosphere"] = _normalize(
+                plot.get("atmosphere"), ATMOSPHERE_ALIASES, ATMOSPHERES, f"{where}.atmosphere"
+            )
+            require_int(
+                plot.get("emotionalIntensity", 5), f"{where}.emotionalIntensity", minimum=1, maximum=10
+            )
             cast = require_list(plot.get("involvedCharacters"), f"{where}.involvedCharacters", min_length=1)
             unknown = [name for name in cast if name not in names]
             if unknown:
                 raise ValueError(f"{where} casts undefined characters {unknown}; only {sorted(names)} exist")
             if plot["location"] not in location_names:
-                raise ValueError(f"{where}.location {plot['location']!r} is not in globalLocations {sorted(location_names)}")
+                raise ValueError(
+                    f"{where}.location {plot['location']!r} is not in globalLocations {sorted(location_names)}"
+                )
             used_locations.add(plot["location"])
             key_props = require_list(plot.get("keyProps", []), f"{where}.keyProps")
             unknown = [name for name in key_props if name not in prop_names]
@@ -269,8 +297,9 @@ def _normalize(value, aliases: dict, table: dict, where: str) -> str:
     return key
 
 
-def _check_table(table: list[dict], label: str, script: dict, *, strict: bool = True,
-                 warnings: list[str] | None = None) -> None:
+def _check_table(
+    table: list[dict], label: str, script: dict, *, strict: bool = True, warnings: list[str] | None = None
+) -> None:
     def note(message: str) -> None:
         if strict:
             raise ValueError(message)
@@ -283,15 +312,19 @@ def _check_table(table: list[dict], label: str, script: dict, *, strict: bool = 
         name = require_text(item.get("name"), f"{where}.name")
         require_text(item.get("description"), f"{where}.description")
         if len(name) > MAX_ASSET_NAME_LENGTH:
-            note(f"{where}.name {name!r} is longer than {MAX_ASSET_NAME_LENGTH} characters; "
-                 "the name is the identity, the description carries the look")
+            note(
+                f"{where}.name {name!r} is longer than {MAX_ASSET_NAME_LENGTH} characters; "
+                "the name is the identity, the description carries the look"
+            )
         names.append(name)
     duplicates = sorted({name for name in names if names.count(name) > 1})
     if duplicates:
         raise ValueError(f"global{label} registers {duplicates} twice; one row per object")
     for a, b in _near_duplicates(names):
-        note(f"global{label} has two rows for one object: {a!r} / {b!r}; "
-             "merge them and put per-beat changes in propStates / locationState")
+        note(
+            f"global{label} has two rows for one object: {a!r} / {b!r}; "
+            "merge them and put per-beat changes in propStates / locationState"
+        )
 
 
 def _near_duplicates(names: list[str]) -> list[tuple[str, str]]:
@@ -339,12 +372,26 @@ def describe(chain: PlotChain) -> str:
         f"beats: {len(chain.plots)}",
     ]
     for plot in chain.plots:
-        lines.append(f"  [{plot['plotId']}] {plot['title']} | {STAGES[plot['plotStage']]} | {plot['location']}")
+        lines.append(
+            f"  [{plot['plotId']}] {plot['title']} | {STAGES[plot['plotStage']]} | {plot['location']}"
+        )
     return "\n".join(lines)
 
 
 __all__ = [
-    "ASPECT_RATIOS", "ATMOSPHERES", "DRAMATIC_FIELDS", "GENRES", "GENRE_ALIASES", "MIN_SETUP_PAIRS",
-    "PlotChain", "PlotRequest", "STAGES", "STAGE_ALIASES", "STAGE_ORDER", "STYLE_ALIASES",
-    "VISUAL_STYLES", "describe", "required_setup_pairs",
+    "ASPECT_RATIOS",
+    "ATMOSPHERES",
+    "DRAMATIC_FIELDS",
+    "GENRES",
+    "GENRE_ALIASES",
+    "MIN_SETUP_PAIRS",
+    "PlotChain",
+    "PlotRequest",
+    "STAGES",
+    "STAGE_ALIASES",
+    "STAGE_ORDER",
+    "STYLE_ALIASES",
+    "VISUAL_STYLES",
+    "describe",
+    "required_setup_pairs",
 ]

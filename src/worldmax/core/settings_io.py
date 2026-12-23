@@ -1,4 +1,5 @@
 """One local dotenv store for Web edits and one-time YAML migration."""
+
 from __future__ import annotations
 
 import json
@@ -12,37 +13,61 @@ from dotenv import dotenv_values
 from dotenv.parser import parse_stream
 from filelock import FileLock
 
-from .config import CODER_AUTH_MODES, CODER_BACKENDS, ROOT, Settings
-from .profiles import apply_profiles, public_profiles
+from .config import (
+    BOUNDS,
+    ConfigError,
+    DEFAULT_SHOT_SECONDS,
+    CHOICES,
+    DEFAULT_CODER_AUTH,
+    DEFAULT_CODER_BACKEND,
+    ROOT,
+    Settings,
+)
+from .profiles import public_profiles, save_profiles, PROFILES_FILE
 from .workflow import web_contract
 
-KEYS = {item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings)}
-SECRETS = {"api_key", "video_api_key", "coder_api_key"}
+KEYS = {
+    item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings) if not item.name.startswith("_")
+}
+SECRETS = {item.name for item in fields(Settings) if not item.repr and item.name in KEYS}
 
 
 def public_settings(root: Path) -> dict:
     stored = dotenv_values(root / ".env", interpolate=False)
-    config = {field: stored[key] for field, key in KEYS.items()
-              if field not in SECRETS and stored.get(key)}
+    config = {field: stored[key] for field, key in KEYS.items() if field not in SECRETS and stored.get(key)}
     overridden = [field for field, key in KEYS.items() if os.getenv(key)]
     # The panel must show the active selection if the process overrides .env.
-    for field, choices in (("coder_backend", CODER_BACKENDS), ("coder_auth", CODER_AUTH_MODES)):
+    for field, choices in CHOICES.items():
         value = os.getenv(KEYS[field])
-        if value in choices:
+        if value in map(str, choices):
             config[field] = value
     profiles = public_profiles(root)
-    # With no default video profile the new-project form must inherit the legacy backend.
-    base = Settings(video_backend=config.get("video_backend", "api"))
-    effective = apply_profiles(base, profiles, root=root)
+    selected = profiles["defaults"]
+    agent = next((a for a in profiles["agents"] if a["id"] == selected["agent_id"]), {})
+    video = next((v for v in profiles["videos"] if v["id"] == selected["video_id"]), {})
+    seconds = config.get("shot_seconds")
+    defaults = {
+        field.name: field.default
+        for field in fields(Settings)
+        if field.repr and isinstance(field.default, (int, str))
+    }
     return {
         "config": config,
         "profiles": profiles,
-        "workflow": web_contract(),
-        "default_coder_backend": effective.coder_backend,
-        "default_coder_auth": effective.coder_auth,
+        "defaults": defaults,
+        "bounds": BOUNDS,
+        "workflow": web_contract(
+            int(seconds) if seconds and seconds in map(str, CHOICES["shot_seconds"]) else DEFAULT_SHOT_SECONDS
+        ),
+        "choices": {name: tuple(map(str, choices)) for name, choices in CHOICES.items()},
+        "default_coder_backend": agent.get("backend", DEFAULT_CODER_BACKEND),
+        "default_coder_auth": agent.get("auth", DEFAULT_CODER_AUTH),
         "overridden": overridden,
         **{f"has_{name}": bool(os.getenv(KEYS[name]) or stored.get(KEYS[name])) for name in SECRETS},
-        "video_backend": os.getenv(KEYS["video_backend"]) or effective.video_backend,
+        "video_backend": os.getenv(KEYS["video_backend"])
+        or video.get("backend")
+        or config.get("video_backend")
+        or defaults["video_backend"],
     }
 
 
@@ -78,10 +103,48 @@ def save_settings(root: Path, changes: dict, *, migrate: bool = False) -> None:
             draft.write_text("".join([*lines, *updates.values()]), encoding="utf-8")
             draft.chmod(0o600)
             try:
-                Settings.load(tmp)
+                Settings.load(tmp, use_env=False)
+            except ConfigError as exc:
+                raise ValueError(str(exc)) from exc
             except (ValueError, RuntimeError) as exc:
-                raise ValueError("Invalid setting. Check backend, coding authentication, reference mode and numbers.") from exc
+                raise ValueError(
+                    "Invalid setting. Check backend, coding authentication, reference mode and numbers."
+                ) from exc
             draft.replace(path)
+
+
+def save_workspace(root: Path, changes: dict) -> None:
+    """Validate both stores before publishing a settings dialog submission."""
+    if "profiles" not in changes:
+        save_settings(root, changes)
+        return
+    runtime = {k: v for k, v in changes.items() if k != "profiles"}
+    with (
+        FileLock(root / ".env.lock", timeout=5),
+        FileLock(root / ".profiles.lock", timeout=5),
+        tempfile.TemporaryDirectory(dir=root, prefix=".profiles.") as tmp,
+    ):
+        draft = Path(tmp)
+        for name in (".env", PROFILES_FILE):
+            if (root / name).exists():
+                (draft / name).write_bytes((root / name).read_bytes())
+        save_profiles(draft, changes["profiles"])
+        save_settings(draft, runtime)
+        Settings.load(draft, use_env=False)
+        previous = root / PROFILES_FILE
+        backup = draft / "previous"
+        if previous.exists():
+            backup.write_bytes(previous.read_bytes())
+            backup.chmod(0o600)
+        (draft / PROFILES_FILE).replace(previous)
+        try:
+            (draft / ".env").replace(root / ".env")
+        except OSError:
+            if backup.exists():
+                backup.replace(previous)
+            else:
+                previous.unlink(missing_ok=True)
+            raise
 
 
 def migrate_yaml(root: Path) -> None:
@@ -109,8 +172,14 @@ def main() -> None:
             raise ValueError("Expected read, save or migrate")
         print(json.dumps(public_settings(ROOT)))
     except (OSError, ValueError, TypeError) as exc:
-        print(json.dumps({"ok": False, "error": str(exc) if type(exc) is ValueError
-                          else "Cannot read or write local settings"}))
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": str(exc) if type(exc) is ValueError else "Cannot read or write local settings",
+                }
+            )
+        )
         sys.exit(1)
 
 

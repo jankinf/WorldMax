@@ -2,9 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
-# The launcher and its subprocesses need the project's dependencies; prefer the project virtualenv.
-python="${WORLDMAX_PYTHON:-}"
-if [[ -z "$python" ]]; then
-  if [[ -x "$PWD/.venv/bin/python" ]]; then python="$PWD/.venv/bin/python"; else python=python3; fi
+if [[ -z "${WORLDMAX_PYTHON:-}" ]]; then
+  if [[ -x .venv/bin/python ]]; then
+    export PATH="$PWD/.venv/bin:$PATH"
+    WORLDMAX_PYTHON="$PWD/.venv/bin/python"
+  elif [[ -x .venv/Scripts/python.exe ]]; then
+    WORLDMAX_PYTHON="$PWD/.venv/Scripts/python.exe"
+  else
+    WORLDMAX_PYTHON=python3
+  fi
 fi
-exec "$python" -m worldmax "$@"
+exec "$WORLDMAX_PYTHON" -m worldmax "$@"

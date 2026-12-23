@@ -18,6 +18,8 @@ const EMPTY_PROFILES: Profiles = {gateways: [], agents: [], videos: [],
   defaults: {gateway_id: '', agent_id: '', video_id: ''}};
 
 const RUNTIME_FIELDS: {key: string; label: MessageKey; hint: MessageKey}[] = [
+  {key: 'shot_seconds', label: 'diagnostics.shotSeconds', hint: 'diagnostics.secondsHint'},
+  {key: 'video_workers', label: 'diagnostics.workers', hint: 'diagnostics.workersHint'},
   {key: 'coder_repairs', label: 'settings.codingRepairAttempts', hint: 'settings.retriesAfterWorldOrShotValidation'},
   {key: 'image_workers', label: 'settings.concurrentImages', hint: 'settings.howManyReferenceImagesToDraw'},
   {key: 'coding_timeout', label: 'settings.codingTimeoutSeconds', hint: 'settings.anAttemptFailsWhenItTimes'},
@@ -37,7 +39,7 @@ function cloneProfiles(source?: Profiles): Profiles {
 }
 
 function runtimeValues(config: Config): Record<string, string> {
-  return Object.fromEntries(RUNTIME_FIELDS.map((field) => [field.key, String(config.config[field.key] ?? '')]));
+  return Object.fromEntries(RUNTIME_FIELDS.map((field) => [field.key, String(config.config[field.key] ?? config.defaults?.[field.key] ?? '')]));
 }
 
 function blankId(prefix: string, taken: string[]): string {
@@ -142,13 +144,9 @@ export function SettingsView({config, onSaved, onClose}: {
     setSaving(true);
     setSaveState(null);
     try {
-      const profileResponse = await fetch('/api/profiles', {
-        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(profiles),
-      });
-      const profilePayload = await profileResponse.json();
-      if (!profileResponse.ok) throw new Error(profilePayload.error || 'save failed');
+      const editable = Object.fromEntries(Object.entries(runtime).filter(([key]) => !config.overridden.includes(key)));
       const runtimeResponse = await fetch('/api/config', {
-        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(runtime),
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...editable, profiles}),
       });
       const payload = await runtimeResponse.json();
       if (!runtimeResponse.ok) throw new Error(payload.error || 'save failed');
@@ -231,11 +229,13 @@ export function SettingsView({config, onSaved, onClose}: {
     }]}));
   }
   function removeGateway(id: string) {
+    if ([...profiles.agents, ...profiles.videos].some(item => item.gateway_id === id)) {
+      setSaveState({ok: false, raw: t('settings.gatewayInUse')});
+      return;
+    }
     setProfiles((current) => ({
       ...current,
       gateways: current.gateways.filter((item) => item.id !== id),
-      agents: current.agents.map((item) => item.gateway_id === id ? {...item, gateway_id: ''} : item),
-      videos: current.videos.map((item) => item.gateway_id === id ? {...item, gateway_id: ''} : item),
       defaults: {...current.defaults, gateway_id: current.defaults.gateway_id === id ? '' : current.defaults.gateway_id},
     }));
   }
@@ -317,7 +317,7 @@ export function SettingsView({config, onSaved, onClose}: {
                   {profiles.gateways.map((gateway) => (
                     <article className="profile-card" data-profile="gateway" key={gateway.id}>
                       <header className="profile-card-head">
-                        <strong>{profileName(gateway)}</strong>
+                        <strong>{profileName(gateway)}</strong> <code>{gateway.id}</code>
                         {profiles.defaults.gateway_id === gateway.id && <i>{t('settings.default')}</i>}
                         <button type="button" className="icon-button" aria-label={t('settings.removeProfile')}
                           title={t('settings.removeProfile')} onClick={() => removeGateway(gateway.id)}>
@@ -367,7 +367,7 @@ export function SettingsView({config, onSaved, onClose}: {
                   {profiles.agents.map((agent) => (
                     <article className="profile-card" data-profile="agent" key={agent.id}>
                       <header className="profile-card-head">
-                        <strong>{profileName(agent)}</strong>
+                        <strong>{profileName(agent)}</strong> <code>{agent.id}</code>
                         {profiles.defaults.agent_id === agent.id && <i>{t('settings.default')}</i>}
                         <button type="button" className="icon-button" aria-label={t('settings.removeProfile')}
                           title={t('settings.removeProfile')} onClick={() => removeAgent(agent.id)}>
@@ -429,7 +429,7 @@ export function SettingsView({config, onSaved, onClose}: {
                   {profiles.videos.map((video) => (
                     <article className="profile-card" data-profile="video" key={video.id}>
                       <header className="profile-card-head">
-                        <strong>{profileName(video)}</strong>
+                        <strong>{profileName(video)}</strong> <code>{video.id}</code>
                         {profiles.defaults.video_id === video.id && <i>{t('settings.default')}</i>}
                         <button type="button" className="icon-button" aria-label={t('settings.removeProfile')}
                           title={t('settings.removeProfile')} onClick={() => removeVideo(video.id)}>
@@ -578,8 +578,17 @@ export function SettingsView({config, onSaved, onClose}: {
                       <small>{t(field.hint)}</small>
                     </div>
                     <div className="settings-control">
-                      <input type="number" value={runtime[field.key] ?? ''} autoComplete="off"
-                        onChange={(event) => setRuntime((current) => ({...current, [field.key]: event.target.value}))} />
+                      {field.key === 'shot_seconds' ? (
+                        <select aria-label={t(field.label)} disabled={config.overridden.includes(field.key)}
+                          value={runtime[field.key]} onChange={(event) => setRuntime({...runtime, [field.key]: event.target.value})}>
+                          {(config.choices?.shot_seconds ?? [5, 10, 15]).map(value => <option key={value}>{value}</option>)}
+                        </select>
+                      ) : (
+                        <input type="number" aria-label={t(field.label)} value={runtime[field.key]} autoComplete="off"
+                          disabled={config.overridden.includes(field.key)} min={config.bounds?.[field.key]?.[0]}
+                          max={config.bounds?.[field.key]?.[1] ?? undefined}
+                          onChange={(event) => setRuntime({...runtime, [field.key]: event.target.value})} />
+                      )}
                     </div>
                   </div>
                 ))}

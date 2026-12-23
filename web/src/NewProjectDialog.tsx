@@ -295,9 +295,9 @@ export function NewProjectDialog({open, catalog, videoBackend, profiles, busy, e
             <span>{t('newProject.videoBackend')}</span>
             <select value={params.video_backend} disabled={busy || Boolean(profiles?.videos.some((item) => item.id === params.video_id))}
               onChange={(event) => set('video_backend', event.target.value as Params['video_backend'])}>
-              <option value="api">{t(LABELS.api)}</option>
-              <option value="h3">{t(LABELS.h3)}</option>
-              <option value="local">{t(LABELS.local)}</option>
+              {(catalog.workflow.videoBackends ?? ['api', 'h3', 'local']).map(backend => (
+                <option key={backend} value={backend}>{t(LABELS[backend])}</option>
+              ))}
             </select>
           </label>
           {Boolean(profiles?.videos.length) && (

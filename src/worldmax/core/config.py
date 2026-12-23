@@ -14,21 +14,24 @@ from dotenv import dotenv_values
 # The isolated render workspace also carries a standalone copy of this module.
 ROOT = Path(__file__).resolve().parents[3 if __package__ == "worldmax.core" else 1]
 
+
 # Encoding uses options that only exist in ffmpeg >= 5.1 (-fps_mode). A machine
 # often has several ffmpeg builds; these let the user name the right one.
 def tool_paths() -> tuple[str, str, str | None]:
     tools = dotenv_values(ROOT / ".env", interpolate=False)
-    return (os.getenv("WORLDMAX_FFMPEG") or tools.get("WORLDMAX_FFMPEG") or "ffmpeg",
-            os.getenv("WORLDMAX_FFPROBE") or tools.get("WORLDMAX_FFPROBE") or "ffprobe",
-            os.getenv("WORLDMAX_CHROMIUM") or tools.get("WORLDMAX_CHROMIUM") or None)
+    return (
+        os.getenv("WORLDMAX_FFMPEG") or tools.get("WORLDMAX_FFMPEG") or "ffmpeg",
+        os.getenv("WORLDMAX_FFPROBE") or tools.get("WORLDMAX_FFPROBE") or "ffprobe",
+        os.getenv("WORLDMAX_CHROMIUM") or tools.get("WORLDMAX_CHROMIUM") or None,
+    )
 
 
 FFMPEG, FFPROBE, CHROMIUM = tool_paths()
 
 # H3 consumes 121-frame windows. Every shot contains one to three whole windows.
 WIDTH, HEIGHT, FPS = 960, 544, 24
-CLIP_FRAMES = 121            # what MiniMax-H3 renders in one pass
-WINDOWS = 2                  # clips per shot (default)
+CLIP_FRAMES = 121  # what MiniMax-H3 renders in one pass
+WINDOWS = 2  # clips per shot (default)
 FRAMES = CLIP_FRAMES * WINDOWS
 CLIP_SECONDS = CLIP_FRAMES / FPS
 STEPS, KEEP_STEPS, SEED = 20, 5, 42
@@ -50,6 +53,7 @@ ANCHOR_REFERENCE = "reference"
 @dataclass(frozen=True, slots=True)
 class Timing:
     """How many model windows one shot of this job has."""
+
     seconds: int
     windows: int
     frames: int
@@ -64,12 +68,37 @@ def shot_timing(seconds: int | None = None) -> Timing:
     frames = CLIP_FRAMES * windows
     return Timing(seconds=seconds, windows=windows, frames=frames, duration=frames / FPS)
 
+
 # --------------------------------------------------------------------------- settings
 
 DEFAULT_CODER_BACKEND = "codex"
 CODER_BACKENDS = (DEFAULT_CODER_BACKEND, "copilot", "claude")
 DEFAULT_CODER_AUTH = "api"
 CODER_AUTH_MODES = (DEFAULT_CODER_AUTH, "subscription")
+
+
+VIDEO_BACKENDS = ("api", "local", "h3")
+CHOICES = {
+    "video_backend": VIDEO_BACKENDS,
+    "h3_media": ("inline", "path"),
+    "video_reference": ("reference", "keyframes"),
+    "coder_backend": CODER_BACKENDS,
+    "coder_auth": CODER_AUTH_MODES,
+    "image_options": ("extended", "basic"),
+    "shot_seconds": SHOT_SECONDS_CHOICES,
+}
+
+
+# Inclusive bounds for count, concurrency and timeout fields.
+BOUNDS = {
+    "image_workers": (1, None),
+    "video_workers": (1, None),
+    "coding_timeout": (1, None),
+    "clip_retries": (0, None),
+    "coder_repairs": (0, None),
+    "keep_steps": (0, STEPS),
+    "h3_steps": (1, 50),
+}
 
 
 class ConfigError(RuntimeError):
@@ -97,8 +126,6 @@ class Settings:
     # sends only the first/last photoreal frames.
     video_reference: str = "reference"
     video_resolution: str = ""
-    # A served MiniMax-H3 ref2va (SGLang /v1/videos). The model is a path on the
-    # *service* host; conditions are sent inline as base64 data URIs by default.
     h3_base_url: str = "http://127.0.0.1:30053"
     h3_model: str = ""
     h3_steps: int = 24
@@ -125,59 +152,68 @@ class Settings:
     # checkpoint owns its GPUs.
     video_workers: int = 3
 
+    _profile_keys: tuple[str, ...] = field(default=(), repr=False)
+
     @classmethod
-    def load(cls, workspace_root: str | Path | None = None) -> "Settings":
-        """Environment variables win, then ``profiles.json`` selections, then ``.env``."""
+    def load(cls, workspace_root: str | Path | None = None, *, use_env: bool = True) -> "Settings":
+        """Apply dotenv, selected service profiles, then process overrides."""
         root = Path(workspace_root or ROOT).resolve()
         file_values = dotenv_values(root / ".env", interpolate=False)
-        values = {}
+        settings = cls()
         for item in fields(cls):
-            key = "WORLDMAX_" + item.name.upper()
-            value = file_values.get(key)
-            if value:
-                values[item.name] = value
-        settings = cls(**values)
-        # Selected profiles (profiles.json) fill the service fields over .env;
-        # explicit environment variables stay the highest-priority override.
-        from .profiles import apply_profiles, load_profiles
-        settings = apply_profiles(settings, load_profiles(root), root=root)
-        return settings.with_environment(root)
-
-    def with_environment(self, root: Path) -> "Settings":
-        """Apply process overrides last and validate the resulting service selection."""
-        settings = replace(self)
-        for item in fields(settings):
-            key = "WORLDMAX_" + item.name.upper()
-            value = os.getenv(key)
+            if item.name.startswith("_"):
+                continue
+            value = file_values.get("WORLDMAX_" + item.name.upper())
             if value:
                 setattr(settings, item.name, value)
-        # A relative checkpoint path means "inside WorldMax", not "wherever I was started".
+        if (root / "profiles.json").is_file():
+            from .profiles import apply_profiles
+
+            settings = apply_profiles(settings, root=root)
+        return settings.with_environment(root, use_env=use_env)
+
+    def with_environment(self, root: Path, *, use_env=True) -> "Settings":
+        settings = replace(self)
+        for item in fields(settings):
+            if item.name.startswith("_"):
+                continue
+            key = "WORLDMAX_" + item.name.upper()
+            raw = (os.getenv(key) if use_env else None) or getattr(settings, item.name)
+            if type(item.default) is int:
+                try:
+                    number = int(raw)
+                except ValueError:
+                    raise ConfigError(f"{key} must be an integer") from None
+                if item.name in BOUNDS:
+                    minimum, maximum = BOUNDS[item.name]
+                    if number < minimum or (maximum is not None and number > maximum):
+                        hint = f"{minimum} to {maximum}" if maximum is not None else f"at least {minimum}"
+                        raise ConfigError(f"{key} must be {hint}")
+                setattr(settings, item.name, number)
+            else:
+                setattr(settings, item.name, raw)
         settings.model_root = Path(settings.model_root).expanduser()
         if not settings.model_root.is_absolute():
             settings.model_root = root / settings.model_root
-        for name in ("keep_steps", "seed", "coding_timeout", "coder_repairs", "clip_retries",
-                     "image_workers", "shot_seconds", "video_workers", "h3_steps"):
-            setattr(settings, name, int(getattr(settings, name)))
-        if settings.shot_seconds not in SHOT_SECONDS_CHOICES:
-            raise ConfigError(f"shot_seconds must be one of {SHOT_SECONDS_CHOICES}, "
-                              f"got {settings.shot_seconds!r}")
-        if settings.image_options not in ("extended", "basic"):
-            raise ConfigError("WORLDMAX_IMAGE_OPTIONS must be extended or basic")
-        if settings.video_reference not in ("reference", "keyframes"):
-            raise ConfigError("video_reference must be 'reference' or 'keyframes', "
-                              f"got {settings.video_reference!r}")
-        if settings.coder_backend not in CODER_BACKENDS:
-            raise ConfigError("WORLDMAX_CODER_BACKEND must be one of " + ", ".join(CODER_BACKENDS))
-        if settings.coder_auth not in CODER_AUTH_MODES:
-            raise ConfigError("WORLDMAX_CODER_AUTH must be one of " + ", ".join(CODER_AUTH_MODES))
-        if settings.video_backend not in ("local", "api", "h3"):
-            raise ConfigError(f"video_backend must be 'api', 'local' or 'h3', "
-                              f"got {settings.video_backend!r}")
-        if settings.h3_media not in ("inline", "path"):
-            raise ConfigError(f"h3_media must be 'inline' or 'path', got {settings.h3_media!r}")
-        if settings.video_backend == "h3" and not settings.h3_base_url.startswith(("http://", "https://")):
-            raise ConfigError("WORLDMAX_H3_BASE_URL must start with http:// or https://")
+        for name, options in CHOICES.items():
+            if getattr(settings, name) not in options:
+                raise ConfigError(f"WORLDMAX_{name.upper()} must be one of " + ", ".join(map(str, options)))
+        settings.validate_video()
         return settings
+
+    def validate_video(self) -> None:
+        if self.video_backend == "h3":
+            from urllib.parse import urlsplit
+
+            endpoint = urlsplit(self.h3_base_url)
+            if endpoint.scheme not in {"http", "https"} or not endpoint.hostname or endpoint.username:
+                raise ConfigError("WORLDMAX_H3_BASE_URL requires an HTTP(S) host without credentials")
+            if not 1 <= self.h3_steps <= 50:
+                raise ConfigError("WORLDMAX_H3_STEPS must be in [1, 50]")
+
+    @property
+    def h3_endpoint(self) -> str:
+        return self.h3_base_url.rstrip("/")
 
     def _separate_gateway(self, url: str) -> bool:
         return bool(url) and url.rstrip("/") != self.base_url.rstrip("/")
@@ -207,7 +243,7 @@ class Settings:
         missing = [name for names in self.gateway_checks(mode).values() for name in names]
         if not missing:
             return []
-        label = "Missing H3 ref2va settings" if self.video_backend == "h3" else "Missing gateway settings"
+        label = "Missing H3 ref2va settings" if "h3_model" in missing else "Missing gateway settings"
         return [label + ": " + ", ".join(missing) + ". Set them in .env or via WORLDMAX_<NAME>."]
 
     @property
@@ -225,17 +261,11 @@ class Settings:
         return url, self.coder_api_key or self.require_key("the coding agent")
 
     @property
-    def h3_endpoint(self) -> str:
-        """The SGLang /v1/videos root. It has no API key of its own."""
-        return self.h3_base_url.rstrip("/")
-
-    @property
     def video_endpoint(self) -> tuple[str, str]:
         """Only reuse the shared key at the shared API root."""
         if self._separate_gateway(self.video_base_url) and not self.video_api_key:
             raise ConfigError("Set WORLDMAX_VIDEO_API_KEY for the separate video gateway.")
-        return (self.video_base_url or self.base_url,
-                self.video_api_key or self.require_key("the video API"))
+        return (self.video_base_url or self.base_url, self.video_api_key or self.require_key("the video API"))
 
     def require_key(self, what: str = "the gateway") -> str:
         """The API key, or a message naming the file/env var that fills it."""
@@ -280,7 +310,8 @@ def check_video(path: str | Path, *, frames: int = FRAMES, audio: bool | None = 
     size = (stream["width"], stream["height"])
     if size != (WIDTH, HEIGHT) or counted != frames:
         raise ValueError(
-            f"Expected {WIDTH}x{HEIGHT}, {frames} frames in {path}; got {size}, {counted} frames")
+            f"Expected {WIDTH}x{HEIGHT}, {frames} frames in {path}; got {size}, {counted} frames"
+        )
     # A joined film's average rate drifts by a fraction of a frame per shot
     # (audio packets at a join sit slightly past the last video frame). Under 1%
     # is that arithmetic; more means something is actually wrong.

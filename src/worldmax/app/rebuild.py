@@ -1,4 +1,5 @@
 """Build one ordered archive plan for both the Web preview and its execution."""
+
 from __future__ import annotations
 
 import hashlib
@@ -20,8 +21,15 @@ LABELS = {
     "video": "只重做全部视频片段，保留 proxy 与参考帧",
     "final": "只重新拼接成片",
 }
-KEEP = {"screenplay": "剧本", "storyboard": "分镜", "world": "世界", "assets": "资产库",
-        "shots": "proxy", "references": "参考帧", "video": "视频"}
+KEEP = {
+    "screenplay": "剧本",
+    "storyboard": "分镜",
+    "world": "世界",
+    "assets": "资产库",
+    "shots": "proxy",
+    "references": "参考帧",
+    "video": "视频",
+}
 
 
 def _indices(job: Job) -> set[int]:
@@ -46,8 +54,9 @@ def _dependent_clips(job: Job, indices: set[int], affected: set[int]) -> None:
     if not affected:
         return
     schedule = job.meta.get("stages", {}).get("video", {}).get("schedule", {})
-    linked = {row["after"] for row in schedule.get("boundaries", [])
-              if row.get("mode") in ("serial", "anchor")}
+    linked = {
+        row["after"] for row in schedule.get("boundaries", []) if row.get("mode") in ("serial", "anchor")
+    }
     for idx in sorted(indices - affected):
         if idx - 1 not in affected:
             continue
@@ -57,9 +66,15 @@ def _dependent_clips(job: Job, indices: set[int], affected: set[int]) -> None:
             affected.add(idx)
 
 
-def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = None,
-         media_shots: list[int] | None = None, video_shots: list[int] | None = None,
-         all_stale: bool = False) -> dict:
+def plan(
+    job: Job,
+    *,
+    from_stage: str | None = None,
+    shots: list[int] | None = None,
+    media_shots: list[int] | None = None,
+    video_shots: list[int] | None = None,
+    all_stale: bool = False,
+) -> dict:
     """Every request also covers pending edits, even when their scopes differ."""
     if from_stage is not None and from_stage not in FROM_CHOICES:
         raise ValueError(f"cannot rebuild from {from_stage!r}")
@@ -81,9 +96,11 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
     if full.intersection({"storyboard", "assets"}):
         full.add("shots")
 
-    # A video-only rebuild must not repaint the reference frames it does not need.
-    requested = {"shots": set(shots or ()), "references": set(media_shots or ()),
-                 "video": set(video_shots or ())}
+    requested = {
+        "shots": set(shots or ()),
+        "references": set(media_shots or ()),
+        "video": set(video_shots or ()),
+    }
     for values in requested.values():
         if not values <= indices:
             raise ValueError("Unknown shot in rebuild request")
@@ -93,7 +110,7 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
         affected.update(requested.get(key, ()))
         affected.update(indices.intersection(stale.get(key, {}).get("shots", [])))
         if key in full:
-            full.update(SCOPED[SCOPED.index(key):])
+            full.update(SCOPED[SCOPED.index(key) :])
             affected.update(indices)
         if key == "shots":
             _dependent_proxies(job, indices, affected)
@@ -105,7 +122,7 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
     stages = []
     for key in FROM_CHOICES:
         if key in full or scopes.get(key):
-            row = {"stage": key}
+            row: dict = {"stage": key}
             if key in SCOPED:
                 row["shots"] = scopes[key]
             stages.append(row)
@@ -121,26 +138,50 @@ def plan(job: Job, *, from_stage: str | None = None, shots: list[int] | None = N
     elif first == "storyboard" and "assets" in full:
         label = "重新分镜、重绘资产并重做全部镜头"
     if "world" in full and "storyboard" in full:
-        label = ("按新情节链重写剧本、重建世界和全部镜头" if "screenplay" in full
-                 else "重建世界、资产库、分镜和全部镜头")
-    counts = {"shots_restaged": len(scopes["shots"]), "coder_sessions": len(scopes["shots"]),
-              "image_calls": len(scopes["references"]), "video_clips": len(scopes["video"])}
+        label = (
+            "按新情节链重写剧本、重建世界和全部镜头"
+            if "screenplay" in full
+            else "重建世界、资产库、分镜和全部镜头"
+        )
+    counts = {
+        "shots_restaged": len(scopes["shots"]),
+        "coder_sessions": len(scopes["shots"]),
+        "image_calls": len(scopes["references"]),
+        "video_clips": len(scopes["video"]),
+    }
     # Atomically replaced input files change even for two edits in one second.
     version = hashlib.sha256(json.dumps(stages, sort_keys=True).encode())
-    for path in (job.root / "job.json", job.plot_chain_path, job.screenplay_path,
-                 job.shots_path, job.world_manifest_path, job.assets_dir / "library.json",
-                 job.assets_dir / "overrides.json"):
+    for path in (
+        job.root / "job.json",
+        job.plot_chain_path,
+        job.screenplay_path,
+        job.shots_path,
+        job.world_manifest_path,
+        job.assets_dir / "library.json",
+        job.assets_dir / "overrides.json",
+    ):
         if path.is_file():
             version.update(path.read_bytes())
-    return {"ok": True, "label": label, "action": action, "stages": stages, "keep": keep,
-            "counts": counts, "revision": version.hexdigest()}
+    return {
+        "ok": True,
+        "label": label,
+        "action": action,
+        "stages": stages,
+        "keep": keep,
+        "counts": counts,
+        "revision": version.hexdigest(),
+    }
 
 
 def execute(job: Job, request: dict) -> dict:
-    selected = plan(job, from_stage=request.get("from"), shots=request.get("shots"),
-                    media_shots=request.get("mediaShots") or request.get("media_shots"),
-                    video_shots=request.get("videoShots") or request.get("video_shots"),
-                    all_stale=bool(request.get("all_stale")))
+    selected = plan(
+        job,
+        from_stage=request.get("from"),
+        shots=request.get("shots"),
+        video_shots=request.get("videoShots") or request.get("video_shots"),
+        media_shots=request.get("mediaShots") or request.get("media_shots"),
+        all_stale=bool(request.get("all_stale")),
+    )
     if "revision" in request and request["revision"] != selected["revision"]:
         raise ValueError("The project changed. Reopen the rebuild preview.")
     stages = {row["stage"]: set(row.get("shots", ())) for row in selected["stages"]}
@@ -163,8 +204,9 @@ def execute(job: Job, request: dict) -> dict:
                 patterns += REFERENCE_FILES
             paths.extend(path for pattern in patterns for path in folder.glob(pattern))
     paths.append(job.final_dir)
-    archived = job.archive_paths(paths, label=next(iter(stages)), stages=tuple(stages),
-                                 stale=tuple(job.stale))
+    archived = job.archive_paths(
+        paths, label=next(iter(stages)), stages=tuple(stages), stale=tuple(job.stale)
+    )
     selected["archived"] = str(archived) if archived else None
     return selected
 

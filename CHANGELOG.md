@@ -2,16 +2,22 @@
 
 ## Unreleased
 
-- Settings now manages reusable service profiles: any number of model gateways, coding agents and video services (gateway API, H3 service, local inference), with defaults for new projects. New projects pin selected or default gateway, agent and video service IDs in `job.json`; on resume, `--agent-id`, `--video-id` and `--gateway-id` override only the current run. Profiles are stored in the git-ignored `profiles.json` (mode 0600, secrets never returned to the browser); `.env` keeps runtime knobs and existing setups without profiles are unchanged.
-- Rebuilt internationalization on i18next. UI strings live in JSON resource files (`web/src/locales/zh-CN.json`, `en.json`) with namespaced keys, a generated `MessageKey` type checked at compile time, CLDR plural rules and `{{placeholder}}` interpolation; backend source labels are translated through a separate `catalog` namespace. The hand-written mini-i18n and its English table are removed.
-- Language switching moved out of the toolbars into the settings panel. The settings panel is rebuilt as a two-pane layout: a category nav (General, Gateway and models, Coding agent, World and video, Execution) with scroll spy, a settings search box that filters rows and sections, and row-style fields with a label and hint on the left and the control on the right.
-- Restore compact navigation on wide and narrow screens. The left rail has the WorldMax logo above the views and a flyout for settings and theme below. Projects and stage progress open on demand.
+- Browse projects, compare shots on a canvas and filter structured events in the bilingual workspace.
+- Pin gateway, agent and video profiles per job. Validate settings together and redact keys from every configured account.
 
-- The workspace keeps the selected project and tab in the URL (`/job/<id>/<tab>`). Copying the address, reloading or using browser Back/Forward restores the same view; an unknown project falls back to the newest one.
+- Add served MiniMax-H3 video generation, per-window recovery, and compatibility with saved API clips.
 
-- Add a canvas tab and a structured-event panel to the workspace. The canvas shows stage headers and one node per shot and scope, with edges for stage order, in-shot dependencies and anchor chains; pan, zoom, fit, minimap and marquee selection are supported. Clicking a node filters `logs/*.jsonl` events by stage and shot, exposing failures, stack frames and retries. Marquee selections open the existing rebuild preview through a new `videoShots` request key, so a video-only rebuild does not repaint reference frames.
+- Track UI source and lockfile content even in extracted checkouts. Stop remaining workspace processes when their parent exits during shutdown.
 
-- Add an `h3` video backend for a served MiniMax-H3 ref2va (SGLang `/v1/videos`). Conditions carry the proxy window and appearance images inline as base64 data URIs, or absolute paths on a shared host. Each model window is its own recoverable task; clips are normalized to the render contract before joining. Configure with `WORLDMAX_H3_BASE_URL`, `WORLDMAX_H3_MODEL`, `WORLDMAX_H3_STEPS` and `WORLDMAX_H3_MEDIA`. See [the setup guide](docs/h3-ref2va.md).
+- FastAPI serves the workspace. Source checkouts build the UI on demand with Node.js and npm. Release bundles include the compiled UI.
+- Stop workspace-owned workers on server shutdown. Closing a browser tab leaves the job running. Publish imported jobs only after intake succeeds.
+- Show the latest operation, stage timings and first failure in the workspace log. Support logging without a console callback.
+- Share shot duration defaults and numeric bounds between the CLI and workspace. Resume saved jobs with their original parameters unless overridden.
+- Normalize numeric video task IDs so interrupted gateway requests can resume.
+- Use `./worldmax setup` to initialize configuration and install Chromium. The launcher selects the project virtual environment and preserves an explicit Python override.
+- Inspect run summaries with `./worldmax inspect DIR` and filter events with `./worldmax logs DIR --level error`.
+- Validate saved settings independently of environment overrides. Redact credentials from live worker logs.
+- Share local and CI checks, including an isolated installation of the release bundle.
 
 - Verified a one-shot preview and continuation to three shots with a local Codex login and API media generation. The first clip was reused unchanged. All 363 frames matched the source clips, and the workspace download matched the assembled file.
 
@@ -24,7 +30,7 @@
 - Preserve edited imports and rebuild the exact stages and shots shown in the preview, including dependent cuts. The previous film stays available during regeneration.
 - Resume short imported scripts and incomplete keyframe pairs. Check input fingerprints before reusing new cached media or gateway tasks.
 - Fixed missing dialogue, repeated rebuild dialogs, keyword entry, upload previews, shot numbering and trial length estimates. External runs now show where to stop them.
-- Run the offline Python suite with `uv run --locked pytest -q`. The workspace rebuilds outdated frontend assets on launch.
+- Run the offline Python suite with `uv run --locked pytest -q`.
 
 - Fixed a 404 on the workspace home page in development mode. The server falls back to polling when native file watchers are unavailable.
 - Use `./worldmax generate "IDEA"` to start a film and `./worldmax resume DIR` to continue it. Add `--all-shots` to finish a trial. The original CLI forms still work.

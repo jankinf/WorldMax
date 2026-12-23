@@ -1,4 +1,5 @@
 """The served H3 ref2va backend, using only in-memory HTTP and local ffmpeg."""
+
 import base64
 import json
 import shlex
@@ -13,15 +14,41 @@ import httpx
 from worldmax.app.pipeline import _parse_args
 from worldmax.backends import video
 from worldmax.backends.video import h3
-from worldmax.core.config import CLIP_FRAMES, FFMPEG, HEIGHT, WIDTH, ConfigError, Settings, check_video, shot_timing
+from worldmax.core.config import (
+    CLIP_FRAMES,
+    FFMPEG,
+    HEIGHT,
+    WIDTH,
+    ConfigError,
+    Settings,
+    check_video,
+    shot_timing,
+)
 
 MODEL = "/models/MiniMax-H3"
 
 
 def make_video(path: Path, frames: int) -> Path:
-    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i",
-                    f"testsrc=size={WIDTH}x{HEIGHT}:rate=24", "-frames:v", str(frames),
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)], check=True)
+    subprocess.run(
+        [
+            FFMPEG,
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            f"testsrc=size={WIDTH}x{HEIGHT}:rate=24",
+            "-frames:v",
+            str(frames),
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(path),
+        ],
+        check=True,
+    )
     return path
 
 
@@ -75,8 +102,7 @@ class UriTests(unittest.TestCase):
         self.assertTrue(uri.startswith("data:image/png;base64,"))
         self.assertEqual(base64.b64decode(uri.split(",", 1)[1]), self.image.read_bytes())
         self.assertTrue(h3._uri(self.clip, "inline").startswith("data:video/mp4;base64,"))
-        self.assertEqual(h3._condition("image", uri),
-                         {"type": "image", "uri": uri, "role": "reference"})
+        self.assertEqual(h3._condition("image", uri), {"type": "image", "uri": uri, "role": "reference"})
 
     def test_path_uri_is_absolute_for_a_shared_host(self):
         self.assertEqual(h3._uri(self.image, "path"), str(self.image.resolve()))
@@ -98,8 +124,7 @@ class TaskTests(unittest.TestCase):
             payloads.append(request.url.path)
             return httpx.Response(200, json={"id": "vid-1"})
 
-        with httpx.Client(base_url="http://h3.invalid",
-                          transport=httpx.MockTransport(respond)) as client:
+        with httpx.Client(base_url="http://h3.invalid", transport=httpx.MockTransport(respond)) as client:
             self.assertEqual(h3._submit(client, self.payload, self.task, self.version), "vid-1")
             self.assertEqual(json.loads(self.task.read_text())["id"], "vid-1")
             self.assertEqual(h3._submit(client, self.payload, self.task, self.version), "vid-1")
@@ -132,8 +157,9 @@ class TaskTests(unittest.TestCase):
 
     def test_changed_inputs_never_resume_an_old_task(self):
         h3._write_task(self.task, "vid-1", self.version)
-        with httpx.Client(base_url="http://h3.invalid",
-                          transport=httpx.MockTransport(lambda _: httpx.Response(200))) as client:
+        with httpx.Client(
+            base_url="http://h3.invalid", transport=httpx.MockTransport(lambda _: httpx.Response(200))
+        ) as client:
             with self.assertRaisesRegex(video.SubmissionError, "inputs changed"):
                 h3._submit(client, self.payload, self.task, "v1:other")
 
@@ -151,8 +177,7 @@ class TaskTests(unittest.TestCase):
         def respond(request):
             return httpx.Response(200, content=b'{"status": "processing"}')
 
-        with httpx.Client(base_url="http://h3.invalid",
-                          transport=httpx.MockTransport(respond)) as client:
+        with httpx.Client(base_url="http://h3.invalid", transport=httpx.MockTransport(respond)) as client:
             with self.assertRaisesRegex(RuntimeError, "not an mp4"):
                 h3._download(client, "vid-1", self.folder / "raw.mp4")
 
@@ -168,15 +193,22 @@ class RenderTests(unittest.TestCase):
         self.identity = self.folder / "sheet.png"
         self.identity.write_bytes(b"\x89PNG\r\n\x1a\nsheet-bytes")
         self.output = self.folder / "video.mp4"
-        self.settings = Settings(video_backend="h3", h3_model=MODEL,
-                                 h3_base_url="http://h3.invalid", shot_seconds=5)
+        self.settings = Settings(
+            video_backend="h3", h3_model=MODEL, h3_base_url="http://h3.invalid", shot_seconds=5
+        )
 
     def test_one_window_joins_the_contract_and_conditions_follow_the_prompt_order(self):
         service = H3Transport(self.folder)
         with service.patch():
-            result = video.generate(self.settings, proxy=self.proxy, reference=self.reference,
-                                    prompt="A robot waters a flower", output=self.output,
-                                    identity=[self.identity], seed=7)
+            result = video.generate(
+                self.settings,
+                proxy=self.proxy,
+                reference=self.reference,
+                prompt="A robot waters a flower",
+                output=self.output,
+                identity=[self.identity],
+                seed=7,
+            )
         self.assertEqual(result.backend, "h3")
         self.assertFalse(result.degraded)
         check_video(self.output, frames=CLIP_FRAMES)
@@ -196,37 +228,79 @@ class RenderTests(unittest.TestCase):
     def test_finished_windows_are_not_submitted_twice(self):
         service = H3Transport(self.folder)
         timing = shot_timing(10)
-        settings = Settings(video_backend="h3", h3_model=MODEL,
-                            h3_base_url="http://h3.invalid", shot_seconds=10)
+        settings = Settings(
+            video_backend="h3", h3_model=MODEL, h3_base_url="http://h3.invalid", shot_seconds=10
+        )
         proxy = make_video(self.folder / "two-window.mp4", timing.frames)
         output = self.folder / "two.mp4"
+
+        def generate(text="unchanged"):
+            return video.generate(settings, proxy=proxy, reference=self.reference, prompt=text, output=output)
+
+        render = h3._render_window
+
+        def interrupt(client, settings, **kwargs):
+            if kwargs["window"] == 1:
+                raise KeyboardInterrupt
+            return render(client, settings, **kwargs)
+
         with service.patch():
-            first = video.generate(settings, proxy=proxy, reference=self.reference,
-                                   prompt="A robot waters a flower", output=output)
-            self.assertEqual(first.backend, "h3")
-        check_video(output, frames=timing.frames)
+            with patch.object(h3, "_render_window", interrupt), self.assertRaises(KeyboardInterrupt):
+                generate()
+            self.assertEqual(service.calls.count("/v1/videos"), 1)
+            with self.assertRaisesRegex(video.SubmissionError, "inputs changed"):
+                generate("changed")
+            generate()
         self.assertEqual(service.calls.count("/v1/videos"), 2)
-        # A retry starts over at video.generate; keep a finished first window on
-        # disk under the same scratch directory to check the resume path.
-        scratch = output.with_suffix(".h3windows")
-        scratch.mkdir()
-        (scratch / "clip_0.mp4").write_bytes(make_video(self.folder / "reuse.mp4", CLIP_FRAMES).read_bytes())
-        output.unlink()
-        with service.patch():
-            video.generate(settings, proxy=proxy, reference=self.reference,
-                           prompt="A robot waters a flower", output=output)
-        self.assertEqual(len([c for c in service.calls if c == "/v1/videos"]), 3)
         check_video(output, frames=timing.frames)
+
+    def test_poll_retry_keeps_task_and_seed(self):
+        from worldmax.agents.video_producer import agent
+        from types import SimpleNamespace
+
+        service = H3Transport(self.folder)
+        job = SimpleNamespace(shot_dir=lambda _: self.folder)
+        (self.folder / "reference_record.json").write_text(
+            json.dumps({"identity": [{"sheet": str(self.identity)}]})
+        )
+        with (
+            service.patch(),
+            patch.object(agent, "prompt_for", return_value="test"),
+            patch.object(h3, "_poll", side_effect=[video.RetryableError("timeout"), None]) as poll,
+        ):
+            agent.VideoWorker(self.settings).render(job, {"idx": 0})
+        self.assertEqual(service.calls.count("/v1/videos"), 1)
+        self.assertEqual([c.args[1] for c in poll.call_args_list], ["vid-1", "vid-1"])
+
+    def test_legacy_api_cache(self):
+        from worldmax.agents.video_producer import agent
+        from worldmax.core.fingerprint import fingerprint, shot_inputs
+        from types import SimpleNamespace
+
+        job = SimpleNamespace(shot_dir=lambda _: self.folder)
+        shot = {"idx": 0}
+        self.output.write_bytes(self.proxy.read_bytes())
+        version = fingerprint([shot_inputs(shot), "", "", None], [self.proxy, self.reference])
+        (self.folder / "video.json").write_text(
+            json.dumps({"backend": "api", "keyframes": False, "inputVersion": version})
+        )
+        with patch.object(video, "generate", side_effect=AssertionError("cache miss")):
+            agent.VideoWorker(Settings(shot_seconds=5)).render(job, shot)
+            with self.assertRaises(agent.InvalidClipError):
+                agent.VideoWorker(self.settings).render(job, shot)
+            self.reference.write_bytes(b"changed")
+            with self.assertRaises(agent.InvalidClipError):
+                agent.VideoWorker(Settings(shot_seconds=5)).render(job, shot)
 
     def test_generate_rejects_a_missing_model_or_bad_step_count(self):
         bad = Settings(video_backend="h3", h3_model="", shot_seconds=5)
         with self.assertRaisesRegex(ValueError, "WORLDMAX_H3_MODEL"):
-            video.generate(bad, proxy=self.proxy, reference=self.reference,
-                           prompt="test", output=self.output)
+            video.generate(bad, proxy=self.proxy, reference=self.reference, prompt="test", output=self.output)
         steps = Settings(video_backend="h3", h3_model=MODEL, h3_steps=99, shot_seconds=5)
         with self.assertRaisesRegex(ValueError, "WORLDMAX_H3_STEPS"):
-            video.generate(steps, proxy=self.proxy, reference=self.reference,
-                           prompt="test", output=self.output)
+            video.generate(
+                steps, proxy=self.proxy, reference=self.reference, prompt="test", output=self.output
+            )
 
 
 class ConfigTests(unittest.TestCase):
@@ -244,20 +318,48 @@ class ConfigTests(unittest.TestCase):
         problems = Settings(video_backend="h3").gateway_problems()
         self.assertIn("Missing H3 ref2va settings", problems[0])
         self.assertIn("h3_model", problems[0])
-        self.assertEqual(Settings(video_backend="h3", h3_model=MODEL).h3_endpoint,
-                         "http://127.0.0.1:30053")
+        self.assertEqual(Settings(video_backend="h3", h3_model=MODEL).h3_endpoint, "http://127.0.0.1:30053")
 
     def test_invalid_backend_media_mode_and_endpoint_are_rejected(self):
         with self.assertRaises(ConfigError):
             self.load({"WORLDMAX_VIDEO_BACKEND": "bogus"})
-        with self.assertRaisesRegex(ConfigError, "h3_media"):
+        with self.assertRaisesRegex(ConfigError, "H3_MEDIA"):
             self.load({"WORLDMAX_H3_MEDIA": "inlinee"})
         with self.assertRaisesRegex(ConfigError, "WORLDMAX_H3_BASE_URL"):
-            self.load({"WORLDMAX_VIDEO_BACKEND": "h3",
-                       "WORLDMAX_H3_BASE_URL": "127.0.0.1:30053"})
-        self.assertEqual(self.load({"WORLDMAX_VIDEO_BACKEND": "h3",
-                                   "WORLDMAX_H3_MODEL": MODEL,
-                                   "WORLDMAX_H3_STEPS": "12"}).h3_steps, 12)
+            self.load({"WORLDMAX_VIDEO_BACKEND": "h3", "WORLDMAX_H3_BASE_URL": "127.0.0.1:30053"})
+        self.assertEqual(
+            self.load(
+                {"WORLDMAX_VIDEO_BACKEND": "h3", "WORLDMAX_H3_MODEL": MODEL, "WORLDMAX_H3_STEPS": "12"}
+            ).h3_steps,
+            12,
+        )
+
+    def test_h3_steps_validated_before_rendering(self):
+        for bad in ("0", "51"):
+            with self.assertRaisesRegex(ConfigError, "WORLDMAX_H3_STEPS"):
+                self.load({"WORLDMAX_H3_STEPS": bad})
+
+    def test_pending_tasks_and_rebuild_scope(self):
+        from worldmax.core.job import Job
+        from worldmax.agents.video_producer import agent
+
+        job = Job.create("fixture", outputs=self.root)
+        scratch = job.shot_dir(0) / "video.h3windows"
+        scratch.mkdir(parents=True)
+        task = scratch / "clip_1.task.json"
+        task.write_text('{"state":"unconfirmed"}')
+        for stage in ("shots", "video"):
+            with self.assertRaisesRegex(ValueError, "unresolved H3"):
+                job.archive(stage)
+        with self.assertRaisesRegex(video.SubmissionError, "H3 task"):
+            agent.VideoWorker(Settings()).render(job, {"idx": 0})
+        task.unlink()
+        (scratch / "clip_0.mp4").touch()
+        job.archive("video")
+        self.assertFalse(scratch.exists())
+        (job.shot_dir(0) / "video.task.json").write_text("{}")
+        with self.assertRaisesRegex(video.SubmissionError, "API task"):
+            agent.VideoWorker(Settings(video_backend="h3")).render(job, {"idx": 0})
 
     def test_cli_accepts_the_h3_backend(self):
         _, args = _parse_args(shlex.split('generate "an idea" --video-backend h3'))
@@ -266,13 +368,16 @@ class ConfigTests(unittest.TestCase):
     def test_backend_identity_is_part_of_a_cached_clip_version(self):
         from worldmax.agents.video_producer.agent import _backend_identity
         from worldmax.core.fingerprint import fingerprint
+
         api = Settings(video_backend="api")
         served = Settings(video_backend="h3", h3_model=MODEL)
-        self.assertNotEqual(fingerprint([_backend_identity(api)], [self._file()]),
-                            fingerprint([_backend_identity(served)], [self._file()]))
+        self.assertNotEqual(
+            fingerprint([_backend_identity(api)], [self._file()]),
+            fingerprint([_backend_identity(served)], [self._file()]),
+        )
 
     def _file(self):
-        path = Path(tempfile.gettempdir()) / "worldmax-h3-identity"
+        path = self.root / "worldmax-h3-identity"
         path.write_bytes(b"same input")
         return path
 

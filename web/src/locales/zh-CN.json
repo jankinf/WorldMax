@@ -1,5 +1,25 @@
 {
   "translation": {
+    "diagnostics": {
+      "latest": "最近一次执行",
+      "shot": "镜头 {{index}}",
+      "duration": "{{seconds}} 秒",
+      "done": "执行完成",
+      "failed": "执行失败",
+      "interrupted": "执行中断",
+      "running": "运行中",
+      "unfinished": "未完成",
+      "elapsed": "总耗时",
+      "text": "文本请求",
+      "image": "图像请求",
+      "video": "新建视频任务",
+      "retry": "请求重试",
+      "error": "首个错误",
+      "workers": "并发视频数",
+      "workersHint": "最多同时生成多少段视频",
+      "shotSeconds": "默认镜头时长（秒）",
+      "secondsHint": "用于新建项目"
+    },
     "viewer": {
       "open": "全屏预览",
       "previous": "上一镜",
@@ -41,9 +61,6 @@
       "previousFilmPendingChangesAreNot": "上一版成片，尚未包含本次修改。",
       "newVideo": "新建长视频",
       "projects": "项目",
-      "desktopOnlyTitle": "请使用桌面浏览器打开",
-      "desktopOnlyHint": "WorldMax 是桌面工作台，不支持手机或窄窗口。请把浏览器窗口宽度调到 1024px 及以上。",
-      "desktopOnlyWidth": "当前窗口宽度 {{width}}px",
       "noProjectsYet": "还没有项目。",
       "stages": "阶段 ·",
       "generating": "生成中",
@@ -341,6 +358,7 @@
       "addDialogue": "添加台词"
     },
     "settings": {
+      "gatewayInUse": "此网关仍有关联的编程智能体或视频服务，请先更换关联的网关。",
       "aPIKey": "API Key",
       "baseUrl": "Base URL",
       "localLoginDetectedQuotaAndModel": "已检测到本机登录。未检查剩余额度或模型权限。",

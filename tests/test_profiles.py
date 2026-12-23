@@ -215,35 +215,35 @@ def test_job_selection_pins_services_over_changing_defaults():
         job = {"video_id": "vd_api", "agent_id": "ag_claude"}
 
         with patch.object(pipeline, "load_profiles", lambda: load_profiles(root)):
-            effective, params = pipeline._resolve_run(settings, job, None)
+            effective, params = pipeline.resolve_run(settings, job, None)
             assert effective.video_backend == "api" and params["video_backend"] == "api"
             assert effective.video_model == "video-a"
             assert effective.coder_backend == "claude" and effective.coder_auth == "subscription"
             # dry-run style CLI overrides still win for this invocation only
-            override, _ = pipeline._resolve_run(settings, job, None, coder_backend="codex", coder_auth="api")
+            override, _ = pipeline.resolve_run(settings, job, None, coder_backend="codex", coder_auth="api")
             assert (override.coder_backend, override.coder_auth) == ("codex", "api")
 
             # a legacy job without pinned ids follows the current default
-            legacy, legacy_params = pipeline._resolve_run(settings, None, None)
+            legacy, legacy_params = pipeline.resolve_run(settings, None, None)
             assert legacy_params["video_backend"] == "h3"
 
             # A pinned video service defines the backend even when another backend is passed.
-            forced, forced_params = pipeline._resolve_run(settings, job, {"video_backend": "local"})
+            forced, forced_params = pipeline.resolve_run(settings, job, {"video_backend": "local"})
             assert forced.video_backend == "api" and forced_params["video_backend"] == "api"
             # An agent on another gateway carries that gateway's endpoint.
-            own, _ = pipeline._resolve_run(settings, {"agent_id": "ag_copilot"}, None)
+            own, _ = pipeline.resolve_run(settings, {"agent_id": "ag_copilot"}, None)
             assert own.coder_endpoint == (OTHER, "other-key") and own.coder_model == "coder-b"
             with pytest.raises(ConfigError, match="does not exist"):
-                pipeline._resolve_run(settings, {"video_id": "vd_gone"}, None)
+                pipeline.resolve_run(settings, {"video_id": "vd_gone"}, None)
 
         changed = with_ids()
         changed["defaults"].update(video_id="vd_video", agent_id="ag_copilot")
         save_profiles(root, changed)
         with patch.object(pipeline, "load_profiles", lambda: load_profiles(root)):
-            again, _ = pipeline._resolve_run(Settings(), job, None)
+            again, _ = pipeline.resolve_run(Settings(), job, None)
             assert again.video_backend == "api" and again.video_model == "video-a"
             assert again.coder_backend == "claude"
-            moved, _ = pipeline._resolve_run(apply_profiles(Settings(), load_profiles(root)), None, None)
+            moved, _ = pipeline.resolve_run(apply_profiles(Settings(), load_profiles(root)), None, None)
             assert moved.video_backend == "api" and moved.video_model == "video-b"
 
 
@@ -281,7 +281,7 @@ def test_run_keeps_environment_over_selected_profiles(tmp_path, monkeypatch):
                       WORLDMAX_CODER_BACKEND="copilot", WORLDMAX_VIDEO_BACKEND="api")
     settings = Settings.load(tmp_path)
     for stored in ({"agent_id": "ag_codex"}, {"video_id": "vd_h3", "gateway_id": "gw_video"}):
-        effective, params = pipeline._resolve_run(settings, stored, None)
+        effective, params = pipeline.resolve_run(settings, stored, None)
         assert (effective.text_model, effective.h3_steps, effective.coder_backend) == ("env-text", 12, "copilot")
         assert effective.video_backend == params["video_backend"] == "api"
 
@@ -445,3 +445,47 @@ def test_profiles_cli_roundtrip_and_errors():
             assert reply["ok"] is False and message in reply["error"]
         # Failed saves never touch the valid document already on disk.
         assert len(load_profiles(root)["gateways"]) == 2
+
+
+def test_shared_endpoint_does_not_share_accounts():
+    doc = with_ids()
+    doc["gateways"][1]["base_url"] = SHARED
+    selected = dict(agent_id="ag_copilot", video_id="vd_video")
+    settings = apply_profiles(Settings(), doc, **selected)
+    assert settings.api_key == "shared-key"
+    assert settings.video_endpoint == settings.coder_endpoint == (SHARED, "other-key")
+    assert settings.video_api_key == settings.coder_api_key == "other-key"
+    doc["gateways"][1]["api_key"] = ""
+    for key, identifier in selected.items():
+        with pytest.raises(ConfigError, match="gateway API key"):
+            apply_profiles(Settings(), doc, **{key: identifier})
+
+
+@patch.dict(os.environ, {}, clear=True)
+def test_nondefault_account_is_redacted_during_generation_and_resume(tmp_path, monkeypatch):
+    save(tmp_path)
+    monkeypatch.setattr(profiles_mod, "ROOT", tmp_path)
+    monkeypatch.setattr(pipeline, "preflight", lambda settings: [])
+    lines = []
+
+    def stages(job, settings, report):
+        assert settings.api_key == "other-key"
+        report(f"{settings.api_key} shared-key")
+        return job.root
+
+    monkeypatch.setattr(pipeline, "_stages", stages)
+    options = dict(settings=Settings.load(tmp_path), report=lines.append)
+    root = pipeline.run("fixture", outputs=tmp_path, params={"gateway_id": "gw_video"}, **options)
+    pipeline.run(job=pipeline.Job.open(root), **options)
+    for text in ("\n".join(lines), (root / "run.log").read_text()):
+        assert text.count("[redacted] [redacted]") == 2
+        assert "other-key" not in text and "shared-key" not in text
+
+
+@pytest.mark.parametrize("steps", [0, 51, 1.5, True])
+def test_service_rejects_invalid_h3_steps(tmp_path, steps):
+    doc = with_ids()
+    doc["videos"][2]["h3_steps"] = steps
+    with pytest.raises(ValueError, match="h3_steps"):
+        save_profiles(tmp_path, doc)
+    assert not (tmp_path / "profiles.json").exists()

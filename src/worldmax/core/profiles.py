@@ -1,6 +1,6 @@
 """Named service profiles: model gateways, coding agents and video services.
 
-``.env`` keeps execution knobs and remains the legacy fallback. When
+``.env`` supplies runtime settings and service defaults. When
 ``profiles.json`` exists at the repository root, the selected gateway, agent
 and video service fill the same flat :class:`Settings` fields the pipeline
 reads. Jobs may pin a gateway, agent or video service by id so changing a
@@ -10,6 +10,7 @@ Secrets live only in ``profiles.json`` (mode 0600) and are never returned by
 the public view. Saving with an empty secret keeps the stored one; ids not
 present in the file are generated and returned to the caller.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,26 +23,52 @@ from pathlib import Path
 
 from filelock import FileLock
 
-from .config import (CODER_AUTH_MODES, CODER_BACKENDS, DEFAULT_CODER_AUTH, DEFAULT_CODER_BACKEND,
-                     ConfigError, KEEP_STEPS, ROOT, SEED, Settings)
+from .config import (
+    BOUNDS,
+    CHOICES,
+    VIDEO_BACKENDS,
+    CODER_AUTH_MODES,
+    CODER_BACKENDS,
+    DEFAULT_CODER_AUTH,
+    DEFAULT_CODER_BACKEND,
+    ConfigError,
+    KEEP_STEPS,
+    ROOT,
+    SEED,
+    Settings,
+)
 
 PROFILES_FILE = "profiles.json"
 SECTIONS = (("gateways", "gw"), ("agents", "ag"), ("videos", "vd"))
-VIDEO_BACKENDS = ("api", "h3", "local")
-VIDEO_REFERENCES = ("reference", "keyframes")
-H3_MEDIA = ("inline", "path")
+VIDEO_REFERENCES = CHOICES["video_reference"]
+H3_MEDIA = CHOICES["h3_media"]
 MAX_PROFILES = 50
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 GATEWAY_DEFAULTS = {"name": "", "base_url": "", "api_key": "", "text_model": "", "image_model": ""}
-AGENT_DEFAULTS = {"name": "", "backend": DEFAULT_CODER_BACKEND, "auth": DEFAULT_CODER_AUTH,
-                  "gateway_id": "", "model": ""}
+AGENT_DEFAULTS = {
+    "name": "",
+    "backend": DEFAULT_CODER_BACKEND,
+    "auth": DEFAULT_CODER_AUTH,
+    "gateway_id": "",
+    "model": "",
+}
 VIDEO_DEFAULTS = {
-    "name": "", "backend": "api", "gateway_id": "", "model": "",
-    "reference": "reference", "resolution": "",
-    "h3_base_url": "http://127.0.0.1:30053", "h3_model": "", "h3_steps": 24, "h3_media": "inline",
-    "model_root": "", "text_device": "cuda:1", "generation_device": "cuda:0",
-    "keep_steps": KEEP_STEPS, "seed": SEED,
+    "name": "",
+    "backend": "api",
+    "gateway_id": "",
+    "model": "",
+    "reference": "reference",
+    "resolution": "",
+    "h3_base_url": "http://127.0.0.1:30053",
+    "h3_model": "",
+    "h3_steps": 24,
+    "h3_media": "inline",
+    "model_root": "",
+    "text_device": "cuda:1",
+    "generation_device": "cuda:0",
+    "keep_steps": KEEP_STEPS,
+    "seed": SEED,
 }
 SECTION_DEFAULTS = {"gateways": GATEWAY_DEFAULTS, "agents": AGENT_DEFAULTS, "videos": VIDEO_DEFAULTS}
 SECRET_FIELDS = {"gateways": ("api_key",), "agents": (), "videos": ("api_key",)}
@@ -66,12 +93,17 @@ def _text(value, field: str, limit: int = 500) -> str:
 def _number(value, field: str, default: int) -> int:
     if value is None or value == "":
         return default
-    if isinstance(value, bool):
+    if isinstance(value, (bool, float)):
         raise ValueError(f"{field} must be an integer")
     try:
-        return int(value)
+        number = int(value)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{field} must be an integer") from exc
+    if field in BOUNDS:
+        minimum, maximum = BOUNDS[field]
+        if number < minimum or (maximum is not None and number > maximum):
+            raise ValueError(f"{field} is outside the supported range")
+    return number
 
 
 def _url(value: str, field: str, *, required: bool = False) -> str:
@@ -94,7 +126,7 @@ def _normalize_section(section: str, items, previous: list[dict]) -> list[dict]:
     if len(items) > MAX_PROFILES:
         raise ValueError(f"at most {MAX_PROFILES} {section} are supported")
     old = {item["id"]: item for item in previous}
-    defaults = SECTION_DEFAULTS[section]
+    defaults: dict = SECTION_DEFAULTS[section]
     seen: set[str] = set()
     result = []
     for raw in items:
@@ -106,7 +138,7 @@ def _normalize_section(section: str, items, previous: list[dict]) -> list[dict]:
             raise ValueError(f"invalid or duplicate id in {section}: {identifier!r}")
         seen.add(identifier)
         previous_item = old.get(identifier, {})
-        item = {"id": identifier}
+        item: dict = {"id": identifier}
         for field, default in defaults.items():
             value = raw.get(field, default)
             if field in SECRET_FIELDS[section]:
@@ -128,9 +160,9 @@ def _normalize_section(section: str, items, previous: list[dict]) -> list[dict]:
             if item["backend"] not in VIDEO_BACKENDS:
                 raise ValueError("video backend must be one of " + ", ".join(VIDEO_BACKENDS))
             if item["reference"] not in VIDEO_REFERENCES:
-                raise ValueError("video reference must be one of " + ", ".join(VIDEO_REFERENCES))
+                raise ValueError("video reference must be one of " + ", ".join(map(str, VIDEO_REFERENCES)))
             if item["h3_media"] not in H3_MEDIA:
-                raise ValueError("h3_media must be one of " + ", ".join(H3_MEDIA))
+                raise ValueError("h3_media must be one of " + ", ".join(map(str, H3_MEDIA)))
             if item["backend"] == "h3":
                 item["h3_base_url"] = _url(item["h3_base_url"], "h3_base_url", required=True)
             elif item["h3_base_url"]:
@@ -144,7 +176,7 @@ def _normalize_section(section: str, items, previous: list[dict]) -> list[dict]:
 def _normalize(data: dict, previous: dict) -> dict:
     if not isinstance(data, dict):
         raise ValueError("profiles must be a JSON object")
-    doc = {}
+    doc: dict = {}
     for section, _ in SECTIONS:
         doc[section] = _normalize_section(section, data.get(section), previous.get(section, []))
     known = {section: {item["id"] for item in doc[section]} for section, _ in SECTIONS}
@@ -152,7 +184,9 @@ def _normalize(data: dict, previous: dict) -> dict:
         for item in doc[section]:
             gateway_id = item["gateway_id"]
             if gateway_id and gateway_id not in known["gateways"]:
-                raise ValueError(f"{section} entry {item['id']!r} references a missing gateway {gateway_id!r}")
+                raise ValueError(
+                    f"{section} entry {item['id']!r} references a missing gateway {gateway_id!r}"
+                )
     raw_defaults = data.get("defaults")
     if raw_defaults is None:
         raw_defaults = {}
@@ -170,8 +204,13 @@ def _normalize(data: dict, previous: dict) -> dict:
 
 
 def _empty() -> dict:
-    return {"version": 1, "gateways": [], "agents": [], "videos": [],
-            "defaults": {"gateway_id": "", "agent_id": "", "video_id": ""}}
+    return {
+        "version": 1,
+        "gateways": [],
+        "agents": [],
+        "videos": [],
+        "defaults": {"gateway_id": "", "agent_id": "", "video_id": ""},
+    }
 
 
 def load_profiles(root: Path | None = None) -> dict:
@@ -220,9 +259,15 @@ def public_profiles(root: Path | None = None) -> dict:
     return public
 
 
-def apply_profiles(settings: Settings, profiles: dict | None = None, *,
-                   gateway_id: str | None = None, agent_id: str | None = None,
-                   video_id: str | None = None, root: Path | None = None) -> Settings:
+def apply_profiles(
+    settings: Settings,
+    profiles: dict | None = None,
+    *,
+    gateway_id: str | None = None,
+    agent_id: str | None = None,
+    video_id: str | None = None,
+    root: Path | None = None,
+) -> Settings:
     """Fill the flat Settings fields from the selected (or default) profiles.
 
     Explicit ids that no longer exist raise :class:`ConfigError`: a project
@@ -234,8 +279,11 @@ def apply_profiles(settings: Settings, profiles: dict | None = None, *,
     gateways = {item["id"]: item for item in profiles.get("gateways") or []}
     agents = {item["id"]: item for item in profiles.get("agents") or []}
     videos = {item["id"]: item for item in profiles.get("videos") or []}
-    for label, value, table in (("gateway", gateway_id, gateways), ("agent", agent_id, agents),
-                                ("video", video_id, videos)):
+    for label, value, table in (
+        ("gateway", gateway_id, gateways),
+        ("agent", agent_id, agents),
+        ("video", video_id, videos),
+    ):
         if value and value not in table:
             raise ConfigError(f"The selected {label} profile {value!r} does not exist.")
 
@@ -246,6 +294,24 @@ def apply_profiles(settings: Settings, profiles: dict | None = None, *,
         result.text_model = gateway.get("text_model", "")
         result.image_model = gateway.get("image_model", "")
 
+    # A named gateway owns its credentials even when accounts share an endpoint.
+    result._profile_keys = tuple(
+        sorted(
+            {
+                k
+                for k in (
+                    *settings._profile_keys,
+                    settings.api_key,
+                    settings.video_api_key,
+                    settings.coder_api_key,
+                    *(g.get("api_key") for g in gateways.values()),
+                )
+                if k
+            },
+            key=len,
+            reverse=True,
+        )
+    )
     agent = agents.get(agent_id or defaults.get("agent_id") or "")
     if agent:
         result.coder_backend = agent.get("backend") or DEFAULT_CODER_BACKEND
@@ -256,7 +322,9 @@ def apply_profiles(settings: Settings, profiles: dict | None = None, *,
         if result.coder_auth == "api":
             result.coder_model = agent.get("model", "")
             own = gateways.get(agent.get("gateway_id") or "")
-            if own and own.get("base_url", "").rstrip("/") != result.base_url.rstrip("/"):
+            if own:
+                if not own.get("api_key") and own is not gateway:
+                    raise ConfigError("Set the selected coding gateway API key")
                 result.coder_base_url = own.get("base_url", "")
                 result.coder_api_key = own.get("api_key", "")
 
@@ -271,12 +339,15 @@ def apply_profiles(settings: Settings, profiles: dict | None = None, *,
             result.video_base_url = ""
             result.video_api_key = ""
             own = gateways.get(video.get("gateway_id") or "")
-            if own and own.get("base_url", "").rstrip("/") != result.base_url.rstrip("/"):
+            if own:
+                if not own.get("api_key") and own is not gateway:
+                    raise ConfigError("Set the selected video gateway API key")
                 result.video_base_url = own.get("base_url", "")
                 result.video_api_key = own.get("api_key", "")
         elif backend == "h3":
-            result.h3_base_url = _url(video.get("h3_base_url") or "http://127.0.0.1:30053",
-                                     "h3_base_url", required=True)
+            result.h3_base_url = _url(
+                video.get("h3_base_url") or "http://127.0.0.1:30053", "h3_base_url", required=True
+            )
             result.h3_model = video.get("h3_model", "")
             result.h3_steps = _number(video.get("h3_steps"), "h3_steps", 24)
             result.h3_media = video.get("h3_media") or "inline"
@@ -299,8 +370,17 @@ def main() -> None:
             raise ValueError("Expected read or save")
         print(json.dumps({"ok": True, **public_profiles(ROOT)}, ensure_ascii=False))
     except (OSError, ValueError, TypeError) as exc:
-        print(json.dumps({"ok": False, "error": str(exc) if isinstance(exc, ValueError)
-                          else "Cannot read or write local profiles"}, ensure_ascii=False))
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": str(exc)
+                    if isinstance(exc, ValueError)
+                    else "Cannot read or write local profiles",
+                },
+                ensure_ascii=False,
+            )
+        )
         sys.exit(1)
 
 

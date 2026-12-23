@@ -1,5 +1,25 @@
 {
   "translation": {
+    "diagnostics": {
+      "latest": "Latest operation",
+      "shot": "Shot {{index}}",
+      "duration": "{{seconds}} s",
+      "done": "Completed",
+      "failed": "Failed",
+      "interrupted": "Interrupted",
+      "running": "Running",
+      "unfinished": "Unfinished",
+      "elapsed": "Elapsed",
+      "text": "Text requests",
+      "image": "Image requests",
+      "video": "New video tasks",
+      "retry": "Retries",
+      "error": "First error",
+      "workers": "Concurrent videos",
+      "workersHint": "Maximum number of clips generated in parallel",
+      "shotSeconds": "Default shot length (seconds)",
+      "secondsHint": "Applies to new projects"
+    },
     "viewer": {
       "open": "Full-screen preview",
       "previous": "Previous shot",
@@ -41,9 +61,6 @@
       "previousFilmPendingChangesAreNot": "Previous film. Pending changes are not included.",
       "newVideo": "New video",
       "projects": "Projects",
-      "desktopOnlyTitle": "Open on a desktop browser",
-      "desktopOnlyHint": "WorldMax is a desktop workbench. Phones and narrow windows are not supported — widen the browser window to at least 1024px.",
-      "desktopOnlyWidth": "Current window width: {{width}}px",
       "noProjectsYet": "No projects yet.",
       "stages": "stages ·",
       "generating": "Generating",
@@ -344,6 +361,7 @@
       "addDialogue": "Add dialogue"
     },
     "settings": {
+      "gatewayInUse": "Select another gateway for linked agents and video services before removing this gateway.",
       "aPIKey": "API key",
       "baseUrl": "Base URL",
       "localLoginDetectedQuotaAndModel": "Local login detected. Quota and model access were not checked.",

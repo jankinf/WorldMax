@@ -16,7 +16,7 @@ def body(path: str | Path) -> str:
     if text.startswith("---"):
         end = text.find("\n---", 3)
         if end != -1:
-            text = text[end + 4:]
+            text = text[end + 4 :]
     return text.strip()
 
 

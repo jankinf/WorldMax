@@ -2,9 +2,27 @@
 
 [Guide](README.md) · [简体中文](../zh-CN/workspace.md)
 
-Install Node.js and npm. Run `uv run --locked worldmax web` from the repository root. The first launch downloads frontend dependencies. Open the address printed in the terminal, usually [127.0.0.1:4174](http://127.0.0.1:4174). Switching languages changes the interface while preserving your project text. Use the menu at the bottom of the left rail to open Settings or switch themes.
+For a source checkout, install Node.js 22 and npm. The first launch builds the UI automatically. Restart after updating frontend sources. CLI-only use and release bundles with `web/dist` need neither tool.
 
-The selected project and tab live in the URL (`/job/<id>/<tab>`), for example `/job/robot-fight/storyboard`. Copying the address, reloading or using browser Back/Forward restores the same view; an unknown project falls back to the newest one.
+Source builds check the contents and names of UI files at startup, even in an extracted source archive.
+
+FastAPI serves the built files directly.
+
+Run `./worldmax web` from the repository root. Open the address printed in the terminal, usually [127.0.0.1:4174](http://127.0.0.1:4174). Switching languages changes the interface while preserving your project text.
+
+## Projects and settings
+
+Open an existing project from the home screen or create a new one. Renaming a project changes its display title and preserves its folder and links.
+
+1. In **Settings**, add a model gateway for text and images. Each account has its own key, even if two accounts use the same address.
+2. Add a coding agent and a video service. For a subscription, sign in with the official coding CLI on the WorldMax machine. For API access, select the intended gateway. Video can also use a [served H3 model](../h3-ref2va.md) or local inference.
+3. Select defaults for new projects. Save once to validate all changes. Leave a key blank to keep the saved key. Reassign linked services before removing a gateway.
+
+Local service profiles and keys live in `profiles.json` (mode 0600). Execution settings such as shot length and concurrency live in `.env`. Both files are ignored by Git. Environment variables take priority. The [CLI](cli.md) accepts the IDs shown on the profile cards.
+
+## Canvas and events
+
+Open **Canvas** to compare each shot’s proxy, reference and video. Drag on empty space to pan and scroll to zoom. Select a node to filter the event list by stage and shot. Select several nodes to preview a rebuild together. Check the downstream work before confirming. **Run log** shows the latest execution summary and filters events by run, stage and shot. For older events use the [log commands](diagnostics.md).
 
 ## Choose an input
 
@@ -27,25 +45,12 @@ The selected project and tab live in the URL (`/job/<id>/<tab>`), for example `/
 3. Select **Start rebuild** to execute the plan. Saving text or uploading a replacement does not automatically regenerate the film. **Repainting an image and requesting a world revision can themselves call paid services.**
 4. Compare the proxy, reference and generated clip under Shots. Play or download `final.mp4` from the film view. The previous film can stay visible until its replacement passes validation.
 
-## Canvas and structured events
-
-Open **Canvas** from the left rail. Use the folder in the top bar to switch projects and the stage count to expand progress. Each row compares the proxy, reference and generated video. Hover to preview muted clips; below 40% zoom media is unloaded. Dashed lines show stage order, solid lines connect steps within a shot, and purple dashed lines show scheduled `anchor` / `serial` dependencies. Select a node for events; Escape closes the panel and clears the selection.
-
-- Scroll to zoom around the pointer and drag empty space to pan. The toolbar switches pan/select, fits or resets the view, and the minimap jumps to a region.
-- Clicking a node filters the **Structured events** panel to that stage and shot, reading `logs/*.jsonl`: the exception type and last six stack frames of `stage.failed`, the attempt number of `clip.attempt`, and rows such as `task.unconfirmed`, without guessing from the text log. The panel also filters by run, stage and shot on its own and refreshes every 5 seconds during a run.
-- Select several nodes with a marquee and choose **Review rebuild for selected nodes**. The existing rebuild preview computes the scope and call counts; nothing is archived until confirmed. Selecting only `video` nodes does not repaint reference frames; selecting `shots` nodes includes the two downstream steps.
-
 Resolve pending edits before resuming. For a limited preview, use **Finish film** to clear the limit. See [logs and recovery](diagnostics.md) if blocked.
 
-## Settings and profiles
+## Stopping work
 
-The settings panel is grouped into **Model gateways**, **Coding agent**, **Video generation**, **Defaults** and **Execution**, so a video or coding service is no longer configured across two sections:
-
-- **Model gateways** hold the address, key and models used for text and images. Several can be saved.
-- **Coding agent** profiles choose Codex, Copilot or Claude Code, the authentication mode (gateway API or local CLI login), the model, and which gateway to use (default: the default gateway). Local login hides the gateway and model fields.
-- **Video generation** keeps several services: gateway API, H3 service or local inference. Only the fields of the selected type are shown.
-- **Defaults** pick the gateway, coding agent and video service new projects start with.
-
-Profiles live in `profiles.json` at the repository root (git-ignored, mode 0600). Keys stay in that file and are never returned to the browser; leaving a key field blank keeps the stored value. Runtime knobs (coding repairs, image workers, coding timeout, video retries) stay in `.env`.
-
-New projects save the selected gateway, coding agent and video service IDs in `job.json`, using configured defaults for omitted IDs. An explicit video backend skips an incompatible default video service. On `generate`, `--agent-id`, `--video-id` and `--gateway-id` set project choices; on `resume` they apply only to that run. Explicit `WORLDMAX_*` environment variables take precedence over profiles. Without `profiles.json` everything behaves as before, driven by `.env` and environment variables.
+Closing a browser tab leaves the server and its tasks running. Stopping the server
+requests shutdown of its own workers and allows ten seconds for cleanup. CLI jobs
+are independent. A rebuild with no startup confirmation after two minutes receives
+a stop request. Before resuming, check [pending gateway tasks](../gateway.md#recovery).
+Stopping the local process does not cancel a request already accepted by a provider.
