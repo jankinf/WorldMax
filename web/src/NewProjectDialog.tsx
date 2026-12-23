@@ -6,6 +6,7 @@ import {formatDuration, loadDraft, saveDraft} from './params';
 import type {Catalog, Params} from './types';
 
 const LABELS = {
+  h3: 'H3 ref2va 服务（无需本地 GPU）',
   api: '网关 API（无需本地 GPU）',
   local: '本地 MiniMax-H3（可选，需 GPU 和模型权重）',
 } as const;

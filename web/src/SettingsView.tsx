@@ -77,9 +77,13 @@ const GROUPS: {title: MessageKey; note: MessageKey; fields: {key: string; label:
   },
   {
     title: '世界与视频',
-    note: '默认用网关 API。选择本地 MiniMax-H3 时需要 GPU 和模型权重。',
+    note: '默认用网关 API。本地 MiniMax-H3 需要 GPU 和权重；H3 ref2va 服务需要可达的服务地址和模型路径。',
     fields: [
-      {key: 'video_backend', label: '视频后端', hint: 'api（默认）或 local'},
+      {key: 'video_backend', label: '视频后端', hint: 'api（默认）、h3 或 local'},
+      {key: 'h3_base_url', label: 'H3 服务地址', hint: 'SGLang /v1/videos 的根地址，例如 http://127.0.0.1:30053'},
+      {key: 'h3_model', label: 'H3 模型路径', hint: '服务所在机器上的模型路径，使用 h3 后端时必填'},
+      {key: 'h3_steps', label: 'H3 推理步数', hint: '默认 24，范围 1–50', type: 'number'},
+      {key: 'h3_media', label: 'H3 素材传递', hint: 'inline（内联 base64，默认）或 path（同机绝对路径）'},
       {key: 'shot_seconds', label: '默认镜头时长', hint: '新建任务的每镜秒数，已保存的任务沿用原值'},
       {key: 'video_reference', label: '视频参考模式', hint: 'reference 使用白模视频，keyframes 使用首尾帧'},
       {key: 'model_root', label: 'Checkpoint 路径', hint: 'MiniMax-H3-ref2va 目录'},

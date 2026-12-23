@@ -32,6 +32,7 @@ REFERENCE_FILES = (
     "sheet_*.png",
 )
 VIDEO_FILES = (
+    "video.h3windows",
     "video.task.json",
     "last_frame.png",
     "video.download.mp4",
@@ -333,6 +334,8 @@ class Job:
         if folders is None:
             folders = self.shots_dir.glob("shot_*")
         for folder in folders:
+            if any((folder / "video.h3windows").glob("clip_*.task.json")):
+                raise ValueError(f"Cannot rebuild {folder.name} with an unresolved H3 task. Resume it first.")
             task = folder / "video.task.json"
             if not task.exists():
                 continue

@@ -15,6 +15,10 @@ Use a gateway with the following contracts. A chat-compatible endpoint alone can
 | Video · 视频 | `POST /videos/generations` with `async=true`, model, duration, aspect ratio, prompt and references | `task_id` |
 | Poll · 查询任务 | `GET /videos/{task_id}` | `task_status=succeed` with `video_result[0].url`, or `failed` |
 
+These rows describe the default `api` video backend. With `WORLDMAX_VIDEO_BACKEND=h3` the video stage uses SGLang's `/v1/videos` instead, and `/files` and `/videos/generations` are not used; text, image and coding services still need the endpoints above. See [served H3 ref2va](h3-ref2va.md).
+
+以上为默认 `api` 视频后端的接口。设为 `WORLDMAX_VIDEO_BACKEND=h3` 时，视频阶段改走 SGLang 的 `/v1/videos`，不再使用 `/files` 和 `/videos/generations`；文本、图像与编程服务仍需上表接口。见[服务化 H3 ref2va](h3-ref2va.md#配置)。
+
 ## Configuration examples
 
 These are **placeholders** for the default API video backend. Replace the address, key and model IDs with values from your provider in your local `.env`. Update existing entries there. Keep credentials out of Git.

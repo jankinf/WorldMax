@@ -108,14 +108,14 @@ class DotenvTests(TestCase):
         source = Path(__file__).resolve().parents[1] / ".env.example"
         for line in source.read_text().splitlines():
             if line and not line.startswith("#"):
-                self.assertRegex(line, r"^WORLDMAX_[A-Z_]+=$")
+                self.assertRegex(line, r"^WORLDMAX_[A-Z0-9_]+=$")
 
     def test_environment_cannot_hide_an_invalid_saved_choice(self):
         os.environ["WORLDMAX_VIDEO_BACKEND"] = "api"
         save_settings(self.root, {"video_backend": "local"})
         panel = public_settings(self.root)
         self.assertEqual(panel["config"]["video_backend"], "api")
-        self.assertEqual(panel["choices"]["video_backend"], ("api", "local"))
+        self.assertEqual(panel["choices"]["video_backend"], ("api", "local", "h3"))
         with self.assertRaises(ValueError):
             save_settings(self.root, {"video_backend": "invalid"})
         self.assertEqual(Settings.load(self.root, use_env=False).video_backend, "local")

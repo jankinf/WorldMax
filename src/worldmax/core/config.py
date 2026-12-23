@@ -77,9 +77,10 @@ DEFAULT_CODER_AUTH = "api"
 CODER_AUTH_MODES = (DEFAULT_CODER_AUTH, "subscription")
 
 
-VIDEO_BACKENDS = ("api", "local")
+VIDEO_BACKENDS = ("api", "local", "h3")
 CHOICES = {
     "video_backend": VIDEO_BACKENDS,
+    "h3_media": ("inline", "path"),
     "video_reference": ("reference", "keyframes"),
     "coder_backend": CODER_BACKENDS,
     "coder_auth": CODER_AUTH_MODES,
@@ -96,6 +97,7 @@ BOUNDS = {
     "clip_retries": (0, None),
     "coder_repairs": (0, None),
     "keep_steps": (0, STEPS),
+    "h3_steps": (1, 50),
 }
 
 
@@ -124,6 +126,10 @@ class Settings:
     # sends only the first/last photoreal frames.
     video_reference: str = "reference"
     video_resolution: str = ""
+    h3_base_url: str = "http://127.0.0.1:30053"
+    h3_model: str = ""
+    h3_steps: int = 24
+    h3_media: str = "inline"
     model_root: Path = ROOT / "models/MiniMax-H3-ref2va"
     text_device: str = "cuda:1"
     generation_device: str = "cuda:0"
@@ -176,7 +182,22 @@ class Settings:
         for name, options in CHOICES.items():
             if getattr(settings, name) not in options:
                 raise ConfigError(f"WORLDMAX_{name.upper()} must be one of " + ", ".join(map(str, options)))
+        settings.validate_video()
         return settings
+
+    def validate_video(self) -> None:
+        if self.video_backend == "h3":
+            from urllib.parse import urlsplit
+
+            endpoint = urlsplit(self.h3_base_url)
+            if endpoint.scheme not in {"http", "https"} or not endpoint.hostname or endpoint.username:
+                raise ConfigError("WORLDMAX_H3_BASE_URL requires an HTTP(S) host without credentials")
+            if not 1 <= self.h3_steps <= 50:
+                raise ConfigError("WORLDMAX_H3_STEPS must be in [1, 50]")
+
+    @property
+    def h3_endpoint(self) -> str:
+        return self.h3_base_url.rstrip("/")
 
     def _separate_gateway(self, url: str) -> bool:
         return bool(url) and url.rstrip("/") != self.base_url.rstrip("/")
@@ -198,15 +219,16 @@ class Settings:
                 groups["Video API"] = ["video_model"]
                 if self._separate_gateway(self.video_base_url):
                     groups["Video API"].append("video_api_key")
+            elif self.video_backend == "h3":
+                groups["H3 ref2va"] = ["h3_model"]
         return {label: [name for name in names if not getattr(self, name)] for label, names in groups.items()}
 
     def gateway_problems(self, mode: str = "full") -> list[str]:
         missing = [name for names in self.gateway_checks(mode).values() for name in names]
         if not missing:
             return []
-        return [
-            "Missing gateway settings: " + ", ".join(missing) + ". Set them in .env or via WORLDMAX_<NAME>."
-        ]
+        label = "Missing H3 ref2va settings" if "h3_model" in missing else "Missing gateway settings"
+        return [label + ": " + ", ".join(missing) + ". Set them in .env or via WORLDMAX_<NAME>."]
 
     @property
     def coder_label(self) -> str:

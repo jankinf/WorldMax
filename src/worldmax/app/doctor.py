@@ -45,6 +45,11 @@ def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, l
     yield "Playwright Chromium", problems
     problem = session.readiness_problem(settings)
     yield f"{settings.coder_backend} CLI ({settings.coder_auth})", [problem] if problem else []
+    if mode == "full" and settings.video_backend == "h3":
+        try:
+            settings.validate_video()
+        except ValueError as exc:
+            yield "H3 ref2va", [str(exc)]
     if mode == "full" and settings.video_backend == "local":
         from worldmax.backends.video.local_checks import local_problems
 

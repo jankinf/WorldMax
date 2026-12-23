@@ -8,7 +8,12 @@ it omits the proxy's motion.
 ``local`` runs the MiniMax-H3 ref2va checkpoint on a local GPU. It encodes the
 proxy clip and reference images for the model.
 
-Both write an H.264/yuv420p clip at the render contract and return
+``h3`` talks to a served MiniMax-H3 ref2va over SGLang's ``/v1/videos``. It sends
+the same proxy and appearance images as ordered ``conditions``, inline as base64
+data URIs by default, so no GPU, shared filesystem or upload endpoint is needed
+in the WorldMax process.
+
+All three write an H.264/yuv420p clip at the render contract and return
 :class:`ClipResult`.
 """
 
@@ -69,6 +74,21 @@ def generate(
     timing = shot_timing(settings.shot_seconds)
     check_video(proxy, frames=timing.frames)  # the whole shot, not one model pass
 
+    if settings.video_backend == "h3":
+        from . import h3
+
+        return h3.render(
+            settings,
+            proxy,
+            reference,
+            prompt,
+            output,
+            seed,
+            timing,
+            window_prompts=window_prompts,
+            identity=list(identity or []),
+            anchor=anchor,
+        )
     if settings.video_backend == "local":
         from . import local
 

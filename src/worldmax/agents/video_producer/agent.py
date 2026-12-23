@@ -23,6 +23,19 @@ from . import schedule
 STAGE = "video"
 
 
+def _backend_identity(settings: Settings):
+    if settings.video_backend == "h3":
+        return (
+            "h3",
+            settings.h3_endpoint,
+            settings.h3_model,
+            settings.h3_media,
+            settings.h3_steps,
+            settings.seed,
+        )
+    return (settings.video_backend, settings.video_reference)
+
+
 class InvalidClipError(ValueError):
     """A paid clip exists but is unusable. Require an explicit recovery decision."""
 
@@ -80,7 +93,7 @@ class VideoWorker:
         reference = out / "reference.png"
         clip = out / "video.mp4"
 
-        def input_version(keyframes: bool) -> str:
+        def input_version(keyframes: bool, *, legacy=False) -> str:
             files = [proxy, reference]
             if keyframes:
                 files.append(out / "reference_last.png")
@@ -89,13 +102,33 @@ class VideoWorker:
                 if anchor:
                     files.append(anchor)
             role = anchor_role if anchor and not keyframes else None
-            return fingerprint([shot_inputs(shot), style, film_prompt, role], files)
+            inputs = [shot_inputs(shot), style, film_prompt, role]
+            if legacy:
+                return fingerprint(inputs, files)
+            return "v2:" + fingerprint([*inputs, _backend_identity(self.settings)], files).split(":", 1)[1]
+
+        if self.settings.video_backend != "api" and (out / "video.task.json").exists():
+            raise video.SubmissionError("Resume the existing API task before switching video backends.")
+        if self.settings.video_backend != "h3" and any((out / "video.h3windows").glob("clip_*.task.json")):
+            raise video.SubmissionError("Resume the existing H3 task before switching video backends.")
 
         if clip.is_file():
             cached = read_json(out / "video.json") if (out / "video.json").is_file() else {"idx": idx}
             try:
-                if "inputVersion" in cached and cached["inputVersion"] != input_version(cached["keyframes"]):
-                    raise ValueError("Video inputs changed")
+                version = cached.get("inputVersion")
+                if cached.get("backend", self.settings.video_backend) != self.settings.video_backend:
+                    raise ValueError("Video backend changed")
+                if version is not None:
+                    legacy = version.startswith("v1:") if isinstance(version, str) else False
+                    if legacy:
+                        expected = (
+                            self.settings.video_backend == "api"
+                            and self.settings.video_reference == "keyframes"
+                        )
+                        if cached.get("backend") not in ("api", "local") or expected != cached["keyframes"]:
+                            raise ValueError("Video backend or reference mode changed")
+                    if version != input_version(cached["keyframes"], legacy=legacy):
+                        raise ValueError("Video inputs changed")
                 check_video(clip, frames=shot_timing(self.settings.shot_seconds).frames)
             except (ValueError, KeyError, TypeError, ZeroDivisionError, OSError) as exc:
                 raise InvalidClipError(
@@ -112,8 +145,6 @@ class VideoWorker:
             runlog.event("clip.reused")
             self.report(f"[video] shot {idx:03d} kept")
             return cached
-        if self.settings.video_backend == "local" and (out / "video.task.json").exists():
-            raise video.SubmissionError("Resume the existing API task before switching to local video.")
         if not proxy.is_file():
             raise FileNotFoundError(f"shot {idx} has no proxy.mp4; run the shots stage first")
         if not reference.is_file():
@@ -147,7 +178,7 @@ class VideoWorker:
         # must read only its own beats, or the second pass replays the opening.
         timing = shot_timing(self.settings.shot_seconds)
         window_prompts = None
-        if self.settings.video_backend == "local" and timing.windows > 1:
+        if self.settings.video_backend in ("local", "h3") and timing.windows > 1:
             window_prompts = [
                 prompt_for(
                     shot,
@@ -167,7 +198,12 @@ class VideoWorker:
         last: Exception | None = None
         for attempt in range(1, attempts + 1):
             runlog.event("clip.attempt", attempt=attempt)
-            seed = self.settings.seed + attempt - 1  # a retry must not replay the same failure
+            # Each H3 window owns its seed across polling, download and process restarts.
+            seed = (
+                self.settings.seed
+                if self.settings.video_backend == "h3"
+                else self.settings.seed + attempt - 1
+            )
             self.report(
                 f"[video] shot {idx:03d}: rendering ({attempt}/{attempts}) via "
                 f"{self.settings.video_backend}, seed {seed}"

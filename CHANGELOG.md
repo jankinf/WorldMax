@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add served MiniMax-H3 video generation, per-window recovery, and compatibility with saved API clips.
+
 - Track UI source and lockfile content even in extracted checkouts. Stop remaining workspace processes when their parent exits during shutdown.
 
 - FastAPI serves the workspace. Source checkouts build the UI on demand with Node.js and npm. Release bundles include the compiled UI.
