@@ -254,9 +254,12 @@ export function NewProjectDialog({open, catalog, videoBackend, profiles, busy, e
             <span>{t('newProject.shotLength')}</span>
             <select value={params.shot_seconds} disabled={busy}
               onChange={(event) => set('shot_seconds', Number(event.target.value) as 5 | 10 | 15)}>
-              <option value={5}>{t('newProject.5Seconds')}</option>
-              <option value={10}>{t('newProject.10SecondsDefault')}</option>
-              <option value={15}>{t('newProject.15Seconds')}</option>
+              {Object.keys(catalog.workflow.durations).map(Number).map(seconds => (
+                <option key={seconds} value={seconds}>
+                  {t(seconds === catalog.workflow.defaults.shot_seconds
+                    ? 'newProject.defaultDuration' : 'newProject.duration', {seconds})}
+                </option>
+              ))}
             </select>
           </label>
         </div>

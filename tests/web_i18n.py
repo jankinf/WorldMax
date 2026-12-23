@@ -157,6 +157,21 @@ def set_lang(page, value):
     close_dialog(page, dialog)
 
 
+def check_default_duration(browser):
+    original = CONFIG["catalog"]["workflow"]
+    try:
+        CONFIG["catalog"]["workflow"] = web_contract(5)
+        page, failures, writes = workspace(browser, "en", 1366, [])
+        page.locator(".welcome button").click()
+        options = page.get_by_role("dialog").locator("select:has(option[value='15'])")
+        expect(options).to_have_value("5")
+        expect(options.locator("option")).to_have_text(["5 seconds (default)", "10 seconds", "15 seconds"])
+        assert not failures and not writes
+        page.close()
+    finally:
+        CONFIG["catalog"]["workflow"] = original
+
+
 def check_new_project(browser):
     page, failures, writes = workspace(browser, "zh-CN", 1366, [])
     expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
@@ -545,6 +560,7 @@ if __name__ == "__main__":
         chromium = playwright.chromium.launch(executable_path=os.getenv("WORLDMAX_CHROMIUM") or None)
         check_viewer(chromium)
         check_compact_rail(chromium)
+        check_default_duration(chromium)
         check_new_project(chromium)
         check_settings_profiles(chromium)
         check_job(chromium, 1366)
