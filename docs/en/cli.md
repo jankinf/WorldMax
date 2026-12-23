@@ -12,7 +12,7 @@ Check your tools and [configuration](../gateway.md#configuration-examples). The 
 
 ```bash
 uv run --locked worldmax doctor
-uv run --locked worldmax generate "A robot waters a flower in a greenhouse" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
+uv run --locked worldmax generate "A miniature red tram crosses a snowy viaduct and pulls into a warmly lit station" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
 ```
 
 Check model access and quota, then remove `--dry-run` to start. Generation can incur charges. A one-shot preview still prepares the screenplay, storyboard, shared world and assets for the film. The limit applies to staging, reference frames, clip generation and assembly.

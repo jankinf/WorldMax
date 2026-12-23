@@ -18,7 +18,7 @@ For a full job, install Chromium with `.venv-gpu/bin/python -m playwright instal
 
 ### GPU integration test
 
-The opt-in [GPU integration test](../tests/gpu/test_local_video.py) calls `worldmax.backends.video.generate` with the first 121 Sunflower proxy frames and the first frame of the demo film, seed 42 and 5 proxy steps out of 20. It requires the local backend, full proxy conditioning and an audio stream. Each run creates `outputs/h3-*/sunflower.mp4`. Missing gateway settings still cause doctor to exit nonzero. This test only needs its local H3 and FFmpeg checks.
+The opt-in [GPU integration test](../tests/gpu/test_local_video.py) calls `worldmax.backends.video.generate` with the first 121 proxy frames from Midnight Train and the first frame of the demo film, seed 42 and 5 proxy steps out of 20. It requires the local backend, full proxy conditioning and an audio stream. Each run creates `outputs/h3-*/demo.mp4`. Missing gateway settings still cause doctor to exit nonzero. This test only needs its local H3 and FFmpeg checks.
 
 Use a machine with ample VRAM and host memory. The tested configuration uses two 80 GB A800 cards. PyTorch reserved about 76 GiB on the generation device and 75 GiB on the text device. Peak process memory was about 137 GiB. Allow extra headroom for other processes. Replace the verifier path with your upstream checkout. Keep the same checkpoint directory for verification and inference.
 
@@ -48,7 +48,7 @@ UV_PROJECT_ENVIRONMENT=.venv-gpu uv sync --locked --extra gpu --no-dev --python 
 
 ### GPU 集成测试
 
-[GPU 集成测试](../tests/gpu/test_local_video.py) 取《向日葵》白模视频前 121 帧和示例成片首帧，调用 `worldmax.backends.video.generate`。种子为 42，20 步去噪中的前 5 步使用白模视频。默认跳过，显式启用后会验证使用本地后端、未降级且成片包含音轨。每次输出到新的 `outputs/h3-*/sunflower.mp4`。缺少网关配置时 doctor 仍会返回非零退出码，本测试只需本地 H3 与 FFmpeg 检查通过。
+[GPU 集成测试](../tests/gpu/test_local_video.py) 取《午夜列车》白模视频前 121 帧和示例成片首帧，调用 `worldmax.backends.video.generate`。种子为 42，20 步去噪中的前 5 步使用白模视频。默认跳过，显式启用后会验证使用本地后端、未降级且成片包含音轨。每次输出到新的 `outputs/h3-*/demo.mp4`。缺少网关配置时 doctor 仍会返回非零退出码，本测试只需本地 H3 与 FFmpeg 检查通过。
 
 请预留充足的显存和主机内存。双 A800 实测使用两张 80 GB 显卡，PyTorch 在生成卡和文本卡分别预留约 76 GiB 和 75 GiB 显存。进程常驻内存峰值约 137 GiB，请为其他进程留出余量。将下方校验脚本改为本机上游仓库的实际路径，权重校验和推理使用同一目录。
 

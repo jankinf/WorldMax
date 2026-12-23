@@ -3,28 +3,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Sunflower · WorldMax</title>
+<title>Midnight Train · WorldMax</title>
 <style>
   * { box-sizing: border-box }
-  body { margin: 0; background: #141716; color: #f4f5ed; font: 16px/1.5 system-ui, sans-serif }
-  main { width: min(1380px,94%); margin: 4vh auto }
+  body { margin: 0; background: #0c1321; color: #f4f8ff; font: 16px/1.5 system-ui, sans-serif }
+  main { width: min(1380px,92%); margin: 4vh auto }
   header,.bar,nav,figcaption { display:flex; align-items:center; gap:14px; flex-wrap:wrap }
   header,figcaption { justify-content:space-between }
-  strong { color:#ffbe5d; letter-spacing:.1em; text-transform:uppercase }
+  strong { color:#ffc477; letter-spacing:.1em; text-transform:uppercase }
   h1 { margin: 1.5rem 0 0; font-size: clamp(32px,4vw,60px); line-height:1.1; letter-spacing:-.05em }
-  h1 span { font-size:.55em; color:#bcc4bc }
-  p { margin:.7em 0; color:#bcc4bc }
+  h1 span { font-size:.55em; color:#b3c4d8 }
+  p { margin:.7em 0; color:#b3c4d8 }
   section { display:grid; gap:12px; grid-template-columns:1fr 1fr; margin: 24px 0 16px }
   figure { min-width:0; margin:0 }
   video { display:block; width:100%; aspect-ratio:960/544; border-radius:10px; background:black }
   figcaption { margin:.5rem 0; font-weight:600 }
-  small,output { color:#bcc4bc; font-variant-numeric:tabular-nums }
-  button { font:inherit; color:inherit; border:1px solid #515752; background:#252a28; border-radius:8px;
+  small,output { color:#b3c4d8; font-variant-numeric:tabular-nums }
+  button { font:inherit; color:inherit; border:1px solid #44536a; background:#18253a; border-radius:8px;
            padding:10px 16px; cursor:pointer }
-  button:hover { border-color:#ffbe5d }
-  button[aria-current=true],#play { background:#ffbe5d; border-color:#ffbe5d; color:#141716 }
+  button:focus-visible, input:focus-visible { outline:2px solid #a1cdff; outline-offset:3px }
+  button:hover { border-color:#ffc477 }
+  button[aria-current=true],#play { background:#ffc477; border-color:#ffc477; color:#0c1321 }
   #play { width:9rem; font-weight:600 }
-  input { flex:1; min-width:90px; accent-color:#ffbe5d; cursor:pointer }
+  input { flex:1; min-width:90px; accent-color:#ffc477; cursor:pointer }
   nav { margin:20px 0; gap:8px; align-items:stretch }
   nav button { flex:1; text-align:left; font-size:14px }
   @media(max-width:690px) {
@@ -40,11 +41,11 @@
 </style>
 <main>
   <header><strong>WorldMax</strong><small>Offline demo · 960 × 544 · 24 fps · 363 frames</small></header>
-  <h1>Sunflower <span lang="zh">向日葵</span></h1>
-  <p>Compare the camera and motion across three shots. <span lang="zh">拖动进度条或点击镜头，同步对比白模和成片。</span></p>
+  <h1>Midnight Train <span lang="zh">午夜列车</span></h1>
+  <p>Drag the slider or select a shot to compare both videos. <span lang="zh">拖动进度条或点击镜头，同步对比白模和成片。</span></p>
   <section>
-    <figure><figcaption>Proxy · 白模 <small>Three.js</small></figcaption><video src="proxy.mp4" muted playsinline preload="auto"></video></figure>
-    <figure><figcaption>Final · 成片 <small>Video API</small></figcaption><video src="final.mp4" muted playsinline preload="auto"></video></figure>
+    <figure><figcaption>Proxy · 白模 <small>Three.js</small></figcaption><video aria-label="Three.js proxy · 白模" src="proxy.mp4" muted playsinline preload="auto"></video></figure>
+    <figure><figcaption>Final · 成片 <small>Video API</small></figcaption><video aria-label="Final film · 成片" src="final.mp4" muted playsinline preload="auto"></video></figure>
   </section>
   <div class="bar">
     <button id="play">Play 播放</button>
@@ -52,11 +53,11 @@
     <output for="frame">001 / 363</output>
   </div>
   <nav aria-label="Shots 镜头">
-    <button aria-current="true">01　Approach · 驶近</button>
-    <button>02　Water · 浇水</button>
-    <button>03　Bloom · 抬头</button>
+    <button aria-current="true">01　Forest · 出林</button>
+    <button>02　Viaduct · 过桥</button>
+    <button>03　Station · 进站</button>
   </nav>
-  <small>Read-only · No credentials or network required · 只读演示，无需密钥或联网</small>
+  <small>Local playback · 无需联网或密钥</small>
   <p role="alert"></p>
 </main>
 <script>

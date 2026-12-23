@@ -12,7 +12,7 @@
 
 ```bash
 uv run --locked worldmax doctor
-uv run --locked worldmax generate "机器人在温室给花浇水" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
+uv run --locked worldmax generate "一列朱红色微缩电车穿过覆雪高架桥，缓缓停在亮着暖灯的小站" --plots 3 --shots 3 --shot-seconds 5 --shots-limit 1 --dry-run
 ```
 
 确认模型和额度后，去掉 `--dry-run` 执行。生成可能收费。即使只试一镜，剧本、分镜、三维世界和共享资产也会为全片准备。镜头编排、参考帧、视频和拼接只处理选定范围。

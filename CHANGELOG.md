@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Feature [Midnight Train](docs/demo/final.mp4) with its [Three.js proxy](docs/demo/proxy.mp4) and [synchronized player](docs/demo/index.html). Use its first shot for the optional local GPU test.
+
 - Support rigid subjects in proxy and reference generation. Recheck source and delivery files before resuming an unfinished world.
 
 - Browse projects, compare shots on a canvas and filter structured events in the bilingual workspace.
@@ -43,7 +45,7 @@
 
 ### Added
 
-- [Sunflower](docs/demo/final.mp4), a three-shot demo with a [proxy](docs/demo/proxy.mp4) and an [offline comparison player](docs/demo/index.html).
+- [Sunflower](https://github.com/jankinf/WorldMax/tree/v0.1.0-alpha.1/docs/demo), a three-shot demo with a proxy and an offline comparison player.
 - `./worldmax doctor` for per-service local checks, including optional H3 imports, checkpoint shards and visible CUDA devices.
 - Optional local CLI login for Codex, Copilot and Claude Code. Select it in the workspace, set `WORLDMAX_CODER_AUTH=subscription` or pass `--coder-auth subscription` once. Existing setups keep using the gateway API. See [login checks](docs/gateway.md#coding-agents).
 - Codex CLI and Claude Code for writing and repairing scenes, reviewing code and inspecting frames. Codex CLI is now the default. To keep using Copilot, set `WORLDMAX_CODER_BACKEND=copilot` in `.env`. Both new adapters have been tested with local simulated gateways.

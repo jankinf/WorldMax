@@ -6,9 +6,9 @@ WorldMax turns an idea or a screenplay into a multi-shot film. A coding agent st
 
 Paper: [WorldMax: Agentic Long Video Generation from a Code World](https://arxiv.org/abs/2612.25832) (arXiv:2612.25832).
 
-**Sunflower** · A gardening robot waters a sunflower in a greenhouse and watches it lift its head. The proxy is on the left and the finished film is on the right.
+**Midnight Train** · A miniature red tram leaves a snowy forest, crosses a stone viaduct and pulls into a lantern-lit station. The proxy is on the left and the finished film is on the right.
 
-![Side-by-side comparison of the proxy and all three shots of Sunflower](docs/demo/comparison.webp)
+![Side-by-side comparison of the proxy and all three shots of Midnight Train](docs/demo/comparison.webp)
 
 [Watch the film](docs/demo/final.mp4) · [View the proxy](docs/demo/proxy.mp4) · [Offline comparison](docs/demo/index.html) (after cloning, open `docs/demo/index.html` in a browser to scrub both videos together)
 

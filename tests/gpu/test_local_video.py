@@ -1,4 +1,4 @@
-"""Run one local Ref2VA window from WorldMax's bundled Sunflower demo."""
+"""Run one local Ref2VA window from WorldMax's bundled demo."""
 import os
 import socket
 import sys
@@ -13,17 +13,16 @@ from worldmax.core.ffmpeg import first_frame, slice_frames
 from worldmax.backends.video import generate
 
 PROMPT = (
-    "In warm morning sunlight inside a glass greenhouse, a small orange wheeled gardening robot "
-    "rolls slowly forward along a wooden workbench toward a drooping sunflower in a clay pot. "
-    "Follow the camera and motion of the proxy. Cinematic realistic materials, gentle motor hum, "
-    "birdsong, no dialogue."
+    "A miniature red tram with an ivory roof and warm amber windows emerges from a snowy "
+    "pine forest at midnight. Its single headlight shines onto the rails. Follow the camera "
+    "and motion of the proxy. Soft wind and wheels on rails, no dialogue."
 )
 
 
 @skipUnless(os.environ.get("WORLDMAX_TEST_GPU") == "1", "set WORLDMAX_TEST_GPU=1 for H3 inference")
 class LocalVideoTests(TestCase):
     @patch.dict(os.environ, HF_HUB_OFFLINE="1")
-    def test_sunflower_ref2va(self):
+    def test_demo_ref2va(self):
         import resource
 
         # Python audit hooks cannot be removed. Block network access only during this test.
@@ -52,7 +51,7 @@ class LocalVideoTests(TestCase):
         folder = Path(mkdtemp(prefix="h3-", dir=ROOT / "outputs"))
         proxy = slice_frames(demo / "proxy.mp4", folder / "proxy.mp4", 0, CLIP_FRAMES)
         reference = first_frame(demo / "final.mp4", folder / "reference.png")
-        output = folder / "sunflower.mp4"
+        output = folder / "demo.mp4"
         start = time.monotonic()
         result = generate(settings, proxy=proxy, reference=reference, prompt=PROMPT, output=output)
         self.assertEqual(result.backend, "local")

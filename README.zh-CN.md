@@ -6,9 +6,9 @@ WorldMax 把一句创意或一份剧本变成多镜头短片。编程智能体�
 
 论文：[WorldMax: Agentic Long Video Generation from a Code World](https://arxiv.org/abs/2612.25832)（arXiv:2612.25832）。
 
-**《向日葵》**　温室里的园艺机器人给向日葵浇水，花朵缓缓抬头。左侧是白模，右侧是成片。
+**《午夜列车》**　雪夜，一列朱红色微缩电车驶出松林，越过石拱桥，缓缓停靠在亮着暖灯的小站。左侧是白模，右侧是成片。
 
-![《向日葵》三个镜头的白模与成片同步对比](docs/demo/comparison.webp)
+![《午夜列车》三个镜头的白模与成片同步对比](docs/demo/comparison.webp)
 
 [观看成片](docs/demo/final.mp4) · [查看白模](docs/demo/proxy.mp4) · [离线对比](docs/demo/index.html)（克隆后在浏览器打开 `docs/demo/index.html`，可同步拖动两段视频）
 
