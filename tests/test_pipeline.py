@@ -131,6 +131,8 @@ def stub_storyboard(job, chain, screenplay, *, target_shots, settings, report):
                       "beats": [{"t0": round(i * step, 3), "t1": round((i + 1) * step, 3),
                                  "action": "a", "camera": "c"} for i in range(n)],
                       "continuesPrevious": False})
+    shots[1]["dialogue"] = [{"character": "老周", "line": "几点了？", "t0": 0.5, "t1": 2}]
+    shots[2]["dialogue"] = [{"character": "老周", "line": "午夜。"}]
     write_json(job.shots_path, {"filmPrompt": "fp", "shots": shots})
     job.mark("storyboard", shots=len(shots))
     return storyboard.ShotList(shots=shots, shot_seconds=settings.shot_seconds)
@@ -242,6 +244,7 @@ def test_shot_limit_and_completion(tmp_path: Path, settings: Settings) -> None:
     final = pipeline.run("试跑", settings=settings, outputs=outputs,
                          params={"plots": 3, "shots": 3, "shots_limit": 2}, report=lambda line: None)
     check_video(final, frames=FRAMES * 2)
+    assert final.with_suffix(".srt").read_text(encoding="utf-8") == "1\n00:00:10,583 --> 00:00:12,083\n几点了？\n"
     job = Job.open(final.parents[1])
     assert job.params["shots_limit"] == 2
     print("shots-limit: film joined from 2 clips")
@@ -263,10 +266,12 @@ def test_shot_limit_and_completion(tmp_path: Path, settings: Settings) -> None:
         pipeline.main([*args, "--all-shots"])
     assert job.params["shots_limit"] is None
     check_video(final, frames=FRAMES * 3)
+    assert "00:00:20.167 --> 00:00:30.250\n午夜。" in final.with_suffix(".vtt").read_text(encoding="utf-8")
     print("shots-limit cleared: film completed with the third shot")
     messages = []
     final = pipeline.run(job=job, settings=settings, params={"shots_limit": 1}, report=messages.append)
     check_video(final, frames=FRAMES)
+    assert not final.with_suffix(".srt").exists()
     assert job.meta["stages"]["references"]["done"] == 1
     assert job.meta["stages"]["video"]["done"] == 1
     assert (job.shot_dir(2) / "video.mp4").exists()

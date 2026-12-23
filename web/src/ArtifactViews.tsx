@@ -550,11 +550,24 @@ function FinalView({job}: {job: JobDetail}) {
       <header className="artifact-head">
         <div><h2>{t('artifact.finalFilm')}</h2>{previous ? <p>{t('app.previousFilmPendingChangesAreNot')}</p> :
           <p>{String(done.clips ?? '?')} {t('workspace.shots', {count: Number(done.clips)})} · {Math.round(Number(done.seconds ?? 0))} {t('artifact.s')}</p>}</div>
-        <a className="primary-button" href={artifactUrl(job.id, 'final/final.mp4')} download>
-          <Download size={15} /> {t('artifact.downloadFinalMp4')}
-        </a>
+        <div className="artifact-actions">
+          {job.hasSubtitles && <>
+            <a className="ghost-button" href={artifactUrl(job.id, 'final/final.srt')} download="final.srt">
+              <Download size={15} /> SRT
+            </a>
+            {!job.running && <a className="ghost-button" href={`/api/subtitled?job=${encodeURIComponent(job.id)}`} download="subtitled.mp4">
+              <Download size={15} /> {t('artifact.downloadSubtitledMp4')}
+            </a>}
+          </>}
+          <a className="primary-button" href={artifactUrl(job.id, 'final/final.mp4')} download="final.mp4">
+            <Download size={15} /> {t('artifact.downloadFinalMp4')}
+          </a>
+        </div>
       </header>
-      <video className="final-player" src={shotUrl(job.id, 'final/final.mp4', version)} controls />
+      <video className="final-player" src={shotUrl(job.id, 'final/final.mp4', version)} controls>
+        {job.hasSubtitles && <track key={version} kind="subtitles" srcLang="und" label={t('artifact.subtitles')}
+          src={shotUrl(job.id, 'final/final.vtt', version)} default />}
+      </video>
       <img className="final-sheet" src={shotUrl(job.id, 'final/final.png', version)} alt={t('artifact.filmContactSheet')} loading="lazy" />
     </div>
   );

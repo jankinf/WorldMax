@@ -192,6 +192,8 @@
       "cast2": "人物",
       "theFinalFilmHasYetTo": "成片还没有拼好。",
       "downloadFinalMp4": "下载 final.mp4",
+      "downloadSubtitledMp4": "下载硬字幕 MP4",
+      "subtitles": "对白字幕",
       "filmContactSheet": "成片抽帧",
       "noLogEntriesYet": "还没有日志。"
     },

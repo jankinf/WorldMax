@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -12,9 +13,11 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as HTTPError
 
 from worldmax.app import diagnostics, editor
+from worldmax.core import ffmpeg
 from worldmax.core.config import ROOT, ConfigError
 from worldmax.core.job import JobBusyError
 from worldmax.core.jsonutil import read_json
@@ -164,6 +167,21 @@ def application(root=ROOT, outputs=None, static=True):
             jobs.artifact(lookup(job), path),
             headers={"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"},
         )
+
+    @app.get("/api/subtitled")
+    def subtitled(job: str):
+        film = lookup(job)
+        with film.exclusive():
+            video = jobs.artifact(film, "final/final.mp4")
+            subtitles = jobs.artifact(film, "final/final.srt")
+            temp = tempfile.TemporaryDirectory()
+            output = Path(temp.name) / "subtitled.mp4"
+            try:
+                ffmpeg.burn_subtitles(video, subtitles, output)
+            except RuntimeError as exc:
+                temp.cleanup()
+                raise HTTPException(500, "Subtitle export failed. Check FFmpeg and libass.") from exc
+        return FileResponse(output, filename=output.name, background=BackgroundTask(temp.cleanup))
 
     @app.post("/api/coder/login-check")
     async def login(request: Request):
