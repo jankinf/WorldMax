@@ -31,6 +31,22 @@ def terminate(child, *, force=False):
         pass
 
 
+async def stop_group(child):
+    """Wait for the private process group, including descendants that close their pipes."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + STOP_GRACE
+    while loop.time() < deadline:
+        if os.name == "posix":
+            try:
+                os.killpg(child.pid, 0)
+            except ProcessLookupError:
+                return
+        elif child.returncode is not None:
+            return
+        await asyncio.sleep(min(0.05, max(0, deadline - loop.time())))
+    terminate(child, force=True)
+
+
 class Runs:
     def __init__(self):
         self.active = {}
@@ -156,12 +172,13 @@ class Runs:
 
         await asyncio.gather(drain(child.stdout, True), drain(child.stderr))
         code = await child.wait()
+        stopping = self.stopping.get(name)
+        if stopping:
+            await stopping
+            self.stopping.pop(name)
         self.active.pop(name)
-        timer = self.stopping.pop(name, None)
-        if timer:
-            timer.cancel()
         self.lines.pop(name)
-        if code and not timer:
+        if code and not stopping:
             self.errors.setdefault(name, f"pipeline exited with code {code}")
         if ack is not None and not ack.done():
             ack.set_result(dict(ok=False, error=self.errors.get(name)))
@@ -174,12 +191,8 @@ class Runs:
         if name in self.stopping:
             return
 
-        def force_stop():
-            if self.active.get(name) is child:
-                terminate(child, force=True)
-
         terminate(child)
-        self.stopping[name] = asyncio.get_running_loop().call_later(STOP_GRACE, force_stop)
+        self.stopping[name] = asyncio.create_task(stop_group(child))
 
     async def shutdown(self):
         self.closing = True

@@ -180,3 +180,61 @@ def test_import_publish_is_atomic(tmp_path, monkeypatch):
     assert first["id"] != second["id"]
     for item in (first, second):
         assert Job.open(item["job"]).plot_chain_path.is_file()
+
+
+def test_shutdown_reaps_descendant_after_leader_exits(tmp_path, monkeypatch):
+    import os
+    import signal
+    from pathlib import Path
+    import pytest
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("checks process state via Linux procfs")
+    spawn = asyncio.create_subprocess_exec
+    ready = tmp_path / "ready"
+    descendant = (
+        "import time,signal,os; from pathlib import Path; "
+        "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+        f"Path({str(ready)!r}).write_text(str(os.getpid())); time.sleep(10)"
+    )
+    leader = (
+        "import subprocess,sys,time; "
+        f"subprocess.Popen([sys.executable,'-c',{descendant!r}], "
+        "stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(10)"
+    )
+
+    async def fake(*args, **kwargs):
+        return await spawn(sys.executable, "-c", leader, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake)
+    monkeypatch.setattr(runs, "STOP_GRACE", 0.15)
+    monkeypatch.setattr(runs.Settings, "load", lambda: runs.Settings())
+
+    async def check():
+        registry = runs.Runs()
+        job = Job.create("managed", outputs=tmp_path)
+        await registry.start(job)
+        group = registry.active[job.root.name].pid
+        try:
+            for _ in range(150):
+                if ready.exists() and ready.stat().st_size:
+                    break
+                await asyncio.sleep(0.02)
+            pid = int(ready.read_text())
+            assert os.getpgid(pid) == group
+            await asyncio.wait_for(registry.shutdown(), 3)
+            for _ in range(50):
+                try:
+                    if Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z":
+                        return
+                except FileNotFoundError:
+                    return
+                await asyncio.sleep(0.01)
+            pytest.fail("worker descendant survived shutdown")
+        finally:
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    asyncio.run(check())
