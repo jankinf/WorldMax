@@ -64,6 +64,10 @@ def workspace(browser, locale, width, jobs):
             route.fulfill(json={"jobs": jobs})
         elif path == "/api/job":
             route.fulfill(json=DETAIL)
+        elif path == "/api/diagnostics":
+            route.fulfill(json={"run_id": "demo", "operation": "resume", "status": "failed", "elapsed_ms": 4300,
+                                "counts": {"task.created": 2}, "stage_ms": {"video": 4000},
+                                "first_error": {"stage": "video", "shot": 1, "error": "TimeoutError"}})
         elif path == "/api/events":
             route.fulfill(status=204)
         elif path == "/api/artifact":
@@ -210,6 +214,15 @@ def check_job(browser, width):
     fits(dialog)
     dialog.get_by_role("button", name="Close").click()
     tabs.get_by_text("Run log").click()
+    summary = page.locator(".run-summary")
+    expect(summary).to_contain_text("Latest operation")
+    expect(summary).to_contain_text("Shot 2")
+    expect(summary).to_contain_text("4.3 s")
+    fits(summary)
+    picker.select_option("zh-CN")
+    expect(summary).to_contain_text("最近一次执行")
+    expect(summary).to_contain_text("首个错误")
+    fits(summary)
     expect(page.locator(".log-view")).to_have_text("\n".join(DETAIL["log"]))
     assert not failures and writes == [("POST", path) for path in (
         "/api/edit", "/api/rebuild/plan", "/api/rebuild", "/api/rebuild/plan")], (failures, writes)

@@ -40,9 +40,9 @@ from worldmax.core.config import ANCHOR_ALIGN, ANCHOR_REFERENCE
 
 # Weights: a face drifts visibly, a held prop less, a wall hardly at all.
 KIND_WEIGHT = {"character": 3.0, "prop": 2.0, "location": 0.5, "structure": 1.0}
-PRESENCE = 0.2          # visible in at least one sample of the boundary second
-TAU_SERIAL = 0.60       # at or above: same things on both sides -> render B after A
-TAU_PARALLEL = 0.20     # below: nothing shared -> either order
+PRESENCE = 0.2  # visible in at least one sample of the boundary second
+TAU_SERIAL = 0.60  # at or above: same things on both sides -> render B after A
+TAU_PARALLEL = 0.20  # below: nothing shared -> either order
 
 # The mode names, defined once. A mode string that appears in two places and drifts
 # in one of them turns the scheduler into a serial loop that still reports parallelism:
@@ -83,8 +83,10 @@ def _visible(rows: list[list[dict]]) -> dict[str, dict]:
                 entry["hits"] += 1
                 entry["area"] = max(entry["area"], float(row.get("area") or 0.0))
     total = max(1, len(rows))
-    return {name: {"fraction": entry["hits"] / total, "area": entry["area"],
-                   "kind": entry["kind"] or ""} for name, entry in seen.items()}
+    return {
+        name: {"fraction": entry["hits"] / total, "area": entry["area"], "kind": entry["kind"] or ""}
+        for name, entry in seen.items()
+    }
 
 
 def measure(shot_dir: Path, duration: float) -> dict:
@@ -108,8 +110,12 @@ def overlap(before: dict, after: dict) -> dict:
     numerator = sum(weight(name) for name in shared)
     denominator = sum(weight(name) for name in union) or 1.0
     score = numerator / denominator
-    return {"score": round(score, 4), "shared": sorted(shared),
-            "only_before": sorted(ea - eb), "only_after": sorted(eb - ea)}
+    return {
+        "score": round(score, 4),
+        "shared": sorted(shared),
+        "only_before": sorted(ea - eb),
+        "only_after": sorted(eb - ea),
+    }
 
 
 def mode_of(score: float) -> str:
@@ -136,8 +142,7 @@ def anchor_role(mode: str) -> str:
     raise ValueError(f"{mode!r} is not an ordered boundary mode")
 
 
-def plan(shots: list[dict], job, duration: float,
-         report: Callable[[str], None] = print) -> dict:
+def plan(shots: list[dict], job, duration: float, report: Callable[[str], None] = print) -> dict:
     """Measure every boundary and turn the scores into render levels.
 
     ``levels`` is a list of waves: every shot in a wave may be rendered at once, and a
@@ -148,20 +153,27 @@ def plan(shots: list[dict], job, duration: float,
     in either case, both roles advance a wave.
     """
     boundaries: list[dict] = []
-    measured: list[dict] = []
+    measured: list[dict | None] = []
     for shot in shots:
         try:
             measured.append(measure(job.shot_dir(shot["idx"]), duration))
-        except Exception as exc:                    # no entities(): stay safe, go serial
-            report(f"[schedule] shot {shot['idx']:03d}: cannot read entities "
-                   f"({type(exc).__name__}: {exc}); treating every boundary as serial")
+        except Exception as exc:  # no entities(): stay safe, go serial
+            report(
+                f"[schedule] shot {shot['idx']:03d}: cannot read entities "
+                f"({type(exc).__name__}: {exc}); treating every boundary as serial"
+            )
             measured.append(None)
 
     for index in range(len(shots) - 1):
         before, after = measured[index], measured[index + 1]
         if before is None or after is None:
-            result = {"score": 1.0, "shared": [], "only_before": [], "only_after": [],
-                      "reason": "entities unavailable"}
+            result: dict = {
+                "score": 1.0,
+                "shared": [],
+                "only_before": [],
+                "only_after": [],
+                "reason": "entities unavailable",
+            }
         else:
             result = overlap(before["last"], after["first"])
             result["reason"] = ""
@@ -175,13 +187,16 @@ def plan(shots: list[dict], job, duration: float,
             role = anchor_role(mode)
         else:
             role = None
-        result.update({"before": shots[index]["idx"], "after": shots[index + 1]["idx"],
-                       "mode": mode, "role": role})
+        result.update(
+            {"before": shots[index]["idx"], "after": shots[index + 1]["idx"], "mode": mode, "role": role}
+        )
         boundaries.append(result)
-        report(f"[schedule] shot {result['before']:03d} -> {result['after']:03d}: "
-               f"O={result['score']:.3f} {result['mode']}"
-               + (f" ({result['role']})" if result["role"] else "")
-               + (f"  shared={result['shared']}" if result["shared"] else "  (nothing shared)"))
+        report(
+            f"[schedule] shot {result['before']:03d} -> {result['after']:03d}: "
+            f"O={result['score']:.3f} {result['mode']}"
+            + (f" ({result['role']})" if result["role"] else "")
+            + (f"  shared={result['shared']}" if result["shared"] else "  (nothing shared)")
+        )
 
     levels: list[list[int]] = []
     level_of: dict[int, int] = {}
@@ -200,6 +215,21 @@ def plan(shots: list[dict], job, duration: float,
     return {"boundaries": boundaries, "levels": levels}
 
 
-__all__ = ["ALIGN_MODES", "ANCHOR_ALIGN", "ANCHOR_REFERENCE", "KIND_WEIGHT",
-           "MODE_ANCHOR", "MODE_PARALLEL", "MODE_SERIAL", "PRESENCE", "SERIAL_MODES",
-           "TAU_PARALLEL", "TAU_SERIAL", "anchor_role", "measure", "mode_of", "overlap", "plan"]
+__all__ = [
+    "ALIGN_MODES",
+    "ANCHOR_ALIGN",
+    "ANCHOR_REFERENCE",
+    "KIND_WEIGHT",
+    "MODE_ANCHOR",
+    "MODE_PARALLEL",
+    "MODE_SERIAL",
+    "PRESENCE",
+    "SERIAL_MODES",
+    "TAU_PARALLEL",
+    "TAU_SERIAL",
+    "anchor_role",
+    "measure",
+    "mode_of",
+    "overlap",
+    "plan",
+]

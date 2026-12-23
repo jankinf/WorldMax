@@ -1,4 +1,5 @@
 """Non-interactive coding CLIs. Keep role prompts and credentials out of logs."""
+
 from __future__ import annotations
 
 import base64
@@ -16,8 +17,9 @@ class SessionError(RuntimeError):
     pass
 
 
-def _codex(settings: Settings, env: dict, home: Path, prompt: str, images: list[Path],
-           editing: bool) -> tuple[list[str], str]:
+def _codex(
+    settings: Settings, env: dict, home: Path, prompt: str, images: list[Path], editing: bool
+) -> tuple[list[str], str]:
     if editing:
         prompt += (
             "\n\nManaged rendering is enabled. The host pipeline runs Chromium and validates "
@@ -26,9 +28,18 @@ def _codex(settings: Settings, env: dict, home: Path, prompt: str, images: list[
             "and beats. Record browser checks as deferred to the pipeline. Fix issues reported "
             "in REPAIR.md when supplied."
         )
-    command = ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "--color", "never",
-               "--sandbox", "workspace-write" if editing else "read-only",
-               "--output-last-message", str(home / "answer.txt")]
+    command = [
+        "codex",
+        "exec",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--color",
+        "never",
+        "--sandbox",
+        "workspace-write" if editing else "read-only",
+        "--output-last-message",
+        str(home / "answer.txt"),
+    ]
     if settings.coder_auth == "subscription":
         # Use stored ChatGPT auth without adopting a custom API provider or MCP servers.
         command.append("--ignore-user-config")
@@ -41,45 +52,72 @@ def _codex(settings: Settings, env: dict, home: Path, prompt: str, images: list[
         (home / "config.toml").write_text(
             'model_provider = "worldmax"\n'
             'approval_policy = "never"\n'
-            '[model_providers.worldmax]\n'
+            "[model_providers.worldmax]\n"
             'name = "WorldMax"\n'
-            f'base_url = {json.dumps(url)}\n'
+            f"base_url = {json.dumps(url)}\n"
             'wire_api = "responses"\n'
             'env_key = "WORLDMAX_CODEX_KEY"\n'
-            '[shell_environment_policy]\n'
+            "[shell_environment_policy]\n"
             'inherit = "all"\n'
-            'exclude = ["WORLDMAX_CODEX_KEY"]\n', encoding="utf-8")
+            'exclude = ["WORLDMAX_CODEX_KEY"]\n',
+            encoding="utf-8",
+        )
     for path in images:
         command.extend(["--image", str(path.resolve())])
     return [*command, "-"], prompt
 
 
-def _claude(settings: Settings, env: dict, home: Path, prompt: str, images: list[Path],
-            editing: bool) -> tuple[list[str], str]:
+def _claude(
+    settings: Settings, env: dict, home: Path, prompt: str, images: list[Path], editing: bool
+) -> tuple[list[str], str]:
     env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
-    command = ["claude", "--print", "--no-session-persistence", "--strict-mcp-config",
-               "--setting-sources", "", "--permission-mode", "dontAsk"]
+    command = [
+        "claude",
+        "--print",
+        "--no-session-persistence",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "",
+        "--permission-mode",
+        "dontAsk",
+    ]
     if settings.coder_auth == "api":
         url, key = settings.coder_endpoint
         # Claude Code appends /v1/messages. Bare mode disables native login.
-        env.update(ANTHROPIC_BASE_URL=url.removesuffix("/v1"), ANTHROPIC_API_KEY=key,
-                   CLAUDE_CONFIG_DIR=str(home))
+        env.update(
+            ANTHROPIC_BASE_URL=url.removesuffix("/v1"), ANTHROPIC_API_KEY=key, CLAUDE_CONFIG_DIR=str(home)
+        )
         command.extend(["--bare", "--model", settings.coder_model])
     tools = ["Read", "Glob", "Grep"] if not images or editing else []
     allowed = tools.copy()
     if editing:
         tools.extend(["Edit", "Write", "Bash"])
         allowed.extend(["Edit", "Write", "Bash(python render.py *)", "Bash(python tools/probe.py *)"])
-    command.extend(["--tools", ",".join(tools), "--input-format", "stream-json",
-                    "--output-format", "stream-json", "--verbose"])
+    command.extend(
+        [
+            "--tools",
+            ",".join(tools),
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+        ]
+    )
     if allowed:
         command.extend(["--allowedTools", *allowed])
     content = [{"type": "text", "text": prompt}]
     for path in images:
-        content.append({"type": "image", "source": {
-            "type": "base64", "media_type": "image/png",
-            "data": base64.b64encode(path.read_bytes()).decode("ascii"),
-        }})
+        content.append(
+            {
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": base64.b64encode(path.read_bytes()).decode("ascii"),
+                },
+            }
+        )
     message = {"type": "user", "message": {"role": "user", "content": content}}
     return command, json.dumps(message, ensure_ascii=False) + "\n"
 
@@ -96,8 +134,17 @@ def _claude_result(stdout: str) -> tuple[str, bool]:
     return "", True
 
 
-def invoke(work: Path, settings: Settings, env: dict, role: str, prompt: str, images: list[Path],
-           log_name: str, *, editing: bool) -> str:
+def invoke(
+    work: Path,
+    settings: Settings,
+    env: dict,
+    role: str,
+    prompt: str,
+    images: list[Path],
+    log_name: str,
+    *,
+    editing: bool,
+) -> str:
     """Use the same role instructions as Copilot, without its YAML metadata."""
     instructions = (RESOURCES / role).read_text(encoding="utf-8").split("---", 2)[-1].strip()
     prompt = instructions + "\n\n" + prompt
@@ -109,8 +156,16 @@ def invoke(work: Path, settings: Settings, env: dict, role: str, prompt: str, im
         adapter = {"codex": _codex, "claude": _claude}[backend]
         command, stdin = adapter(settings, env, home, prompt, images, editing)
         try:
-            proc = subprocess.run(command, input=stdin, cwd=work, env=env, capture_output=True,
-                                  text=True, errors="replace", timeout=settings.coding_timeout)
+            proc = subprocess.run(
+                command,
+                input=stdin,
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=settings.coding_timeout,
+            )
         except subprocess.TimeoutExpired as exc:
             raise SessionError(f"{backend} timed out after {settings.coding_timeout}s") from exc
         failed = bool(proc.returncode)

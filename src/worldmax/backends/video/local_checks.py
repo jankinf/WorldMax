@@ -1,4 +1,5 @@
 """Cheap checks before a job commits to local H3 inference. No downloads or model loads."""
+
 from __future__ import annotations
 
 import json
@@ -27,8 +28,10 @@ def _weights_present(folder: Path) -> bool:
 def checkpoint_problem(root: Path) -> str | None:
     index = root / "modular_model_index.json"
     if not index.is_file():
-        return ("MiniMax-H3 checkpoint missing modular_model_index.json. Set WORLDMAX_MODEL_ROOT "
-                "to the directory prepared by download_h3.py or use --video-backend api.")
+        return (
+            "MiniMax-H3 checkpoint missing modular_model_index.json. Set WORLDMAX_MODEL_ROOT "
+            "to the directory prepared by download_h3.py or use --video-backend api."
+        )
     try:
         components = json.loads(index.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -40,8 +43,11 @@ def checkpoint_problem(root: Path) -> str | None:
             source = entry[2].get("pretrained_model_name_or_path")
             if not isinstance(source, str) or not source or Path(source).resolve() != root.resolve():
                 return "H3 index points outside WORLDMAX_MODEL_ROOT. Run download_h3.py for this directory."
-    missing = [name for name in ("text_encoder", "transformer", "transformer_ref", "vae", "audio_vae")
-               if not _weights_present(root / name)]
+    missing = [
+        name
+        for name in ("text_encoder", "transformer", "transformer_ref", "vae", "audio_vae")
+        if not _weights_present(root / name)
+    ]
     if missing:
         return "Missing H3 weights in " + ", ".join(missing) + ". Run download_h3.py --verify-only."
     return None
@@ -59,8 +65,10 @@ def device_problems(settings: Settings, torch) -> list[str]:
                 continue
         except (ValueError, TypeError, RuntimeError):
             pass
-        problems.append(f"Set WORLDMAX_{label}_DEVICE to a visible CUDA device "
-                        f"({count} visible, indices start at cuda:0).")
+        problems.append(
+            f"Set WORLDMAX_{label}_DEVICE to a visible CUDA device "
+            f"({count} visible, indices start at cuda:0)."
+        )
     return problems
 
 
@@ -72,11 +80,14 @@ def local_problems(settings: Settings) -> list[str]:
         problems.append(f"WORLDMAX_KEEP_STEPS must be between 0 and {STEPS}.")
     try:
         import torch
+
         problems.extend(device_problems(settings, torch))
         from diffusers import ComponentsManager, ModularPipeline  # noqa: F401
         from diffusers.modular_pipelines.minimax_h3 import MiniMaxH3VideoReference  # noqa: F401
     except (ImportError, OSError, RuntimeError) as exc:
         dependency = getattr(exc, "name", None) or "CUDA / Diffusers"
-        problems.append(f"Cannot load {dependency} for H3. Run uv sync --locked --extra gpu "
-                        "on Linux x86-64 with Python 3.10–3.13 and use the GPU environment.")
+        problems.append(
+            f"Cannot load {dependency} for H3. Run uv sync --locked --extra gpu "
+            "on Linux x86-64 with Python 3.10–3.13 and use the GPU environment."
+        )
     return problems

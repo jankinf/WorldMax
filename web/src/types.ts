@@ -12,7 +12,7 @@ export type Catalog = {
   genres: Genre[];
   styles: Style[];
   stages: Stage[];
-  workflow: {defaults: Params; shotsPerPlot: number; durations: Record<number, number>};
+  workflow: {defaults: Params; videoBackends: Params['video_backend'][]; shotsPerPlot: number; durations: Record<number, number>};
   limits: {plots: [number, number]; shots: [number, number]; shotSeconds: number; idea: number};
   plotStages: Record<string, string>;
   atmospheres: Record<string, string>;
@@ -211,6 +211,9 @@ export type EditResult = {
 
 export type Config = {
   video_backend: Params['video_backend'];
+  defaults?: Record<string, string | number>;
+  bounds?: Record<string, [number, number | null]>;
+  choices?: Record<string, string[]>;
   default_coder_backend: string;
   default_coder_auth: string;
   config: Record<string, string | number | boolean>;

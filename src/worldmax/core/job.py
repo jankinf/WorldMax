@@ -22,12 +22,24 @@ from .workflow import STAGES
 
 # Per-shot artifacts moved when only the rendered media (not the proxy) is redone.
 REFERENCE_FILES = (
-    "reference.png", "reference_record.json", "reference_prompt.txt", "proxy_first.png",
-    "reference_last.png", "reference_last_prompt.txt", "proxy_last.png", "sheet_*.png",
+    "reference.png",
+    "reference_record.json",
+    "reference_prompt.txt",
+    "proxy_first.png",
+    "reference_last.png",
+    "reference_last_prompt.txt",
+    "proxy_last.png",
+    "sheet_*.png",
 )
 VIDEO_FILES = (
-    "video.task.json", "last_frame.png", "video.download.mp4",
-    "video.mp4", "video.json", "video_preview.png", "video.proxy_last.png",
+    "video.h3windows",
+    "video.task.json",
+    "last_frame.png",
+    "video.download.mp4",
+    "video.mp4",
+    "video.json",
+    "video_preview.png",
+    "video.proxy_last.png",
 )
 
 MEDIA_FILES = REFERENCE_FILES + VIDEO_FILES
@@ -54,8 +66,9 @@ class Job:
     root: Path
 
     @classmethod
-    def create(cls, idea: str, *, title: str = "", params: dict | None = None,
-               outputs: str | Path | None = None) -> "Job":
+    def create(
+        cls, idea: str, *, title: str = "", params: dict | None = None, outputs: str | Path | None = None
+    ) -> "Job":
         base = Path(outputs) if outputs else ROOT / "outputs"
         stamp = time.strftime("%Y%m%d-%H%M%S")
         name = f"{stamp}-{slug(title or idea, 'world', 24)}"
@@ -65,8 +78,10 @@ class Job:
             root = base / f"{name}-{suffix}"
             suffix += 1
         root.mkdir(parents=True)
-        write_json(root / "job.json", {"idea": idea, "title": title, "created": stamp,
-                                       "params": params or {}, "stages": {}})
+        write_json(
+            root / "job.json",
+            {"idea": idea, "title": title, "created": stamp, "params": params or {}, "stages": {}},
+        )
         return cls(root)
 
     @property
@@ -78,7 +93,7 @@ class Job:
         if meta.get("params", {}).get("shots_limit") != params.get("shots_limit"):
             # A previous trial's completion only covered its own range. Retain
             # the files and upstream ledger, then let each consumer reuse them.
-            for stage in STAGES[STAGES.index("shots"):]:
+            for stage in STAGES[STAGES.index("shots") :]:
                 meta.get("stages", {}).pop(stage, None)
         meta["params"] = params
         write_json(self.root / "job.json", meta)
@@ -158,8 +173,12 @@ class Job:
             entry["started"] = started
         meta.setdefault("stages", {})[stage] = entry
         _drop_stale(meta, stage)
-        meta["status"] = {"state": "running", "stage": stage, "detail": f"{stage} done",
-                          "updated": entry["finished"]}
+        meta["status"] = {
+            "state": "running",
+            "stage": stage,
+            "detail": f"{stage} done",
+            "updated": entry["finished"],
+        }
         write_json(self.root / "job.json", meta)
 
     def done(self, stage: str) -> bool:
@@ -172,17 +191,23 @@ class Job:
     @property
     def stale(self) -> dict:
         """Stages whose on-disk artifacts no longer match an edit (advisory + run guard)."""
-        return (self.meta.get("stale") or {})
+        return self.meta.get("stale") or {}
 
-    def mark_stale(self, stages: Iterable[str], reason: str, *, shots: Iterable[int] | None = None,
-                   source: str = "") -> None:
+    def mark_stale(
+        self, stages: Iterable[str], reason: str, *, shots: Iterable[int] | None = None, source: str = ""
+    ) -> None:
         meta = self.meta
         table = meta.setdefault("stale", {})
         at = time.strftime("%Y-%m-%dT%H:%M:%S")
         shot_list = sorted({int(idx) for idx in shots}) if shots is not None else None
         for stage in stages:
             previous = table.get(stage) if isinstance(table.get(stage), dict) else {}
-            if shot_list is not None and isinstance(previous, dict) and "shots" not in previous and previous.get("reason"):
+            if (
+                shot_list is not None
+                and isinstance(previous, dict)
+                and "shots" not in previous
+                and previous.get("reason")
+            ):
                 # An earlier edit already made this stage stale in full; do not narrow it.
                 entry = {**previous, "reason": reason, "at": at}
                 if source:
@@ -219,8 +244,12 @@ class Job:
 
     def set_status(self, state: str, *, stage: str = "", detail: str = "") -> None:
         meta = self.meta
-        meta["status"] = {"state": state, "stage": stage, "detail": detail,
-                          "updated": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        meta["status"] = {
+            "state": state,
+            "stage": stage,
+            "detail": detail,
+            "updated": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
         write_json(self.root / "job.json", meta)
 
     def stage_begin(self, stage: str) -> None:
@@ -230,8 +259,7 @@ class Job:
         entry.pop("error", None)
         entry.pop("progress", None)
         entry["started"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-        meta["status"] = {"state": "running", "stage": stage, "detail": "",
-                          "updated": entry["started"]}
+        meta["status"] = {"state": "running", "stage": stage, "detail": "", "updated": entry["started"]}
         write_json(self.root / "job.json", meta)
 
     def stage_failed(self, stage: str, error: str) -> None:
@@ -239,8 +267,12 @@ class Job:
         entry = meta.setdefault("stages", {}).setdefault(stage, {})
         entry.pop("finished", None)
         entry["error"] = error
-        meta["status"] = {"state": "failed", "stage": stage, "detail": error,
-                          "updated": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        meta["status"] = {
+            "state": "failed",
+            "stage": stage,
+            "detail": error,
+            "updated": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
         write_json(self.root / "job.json", meta)
 
     def progress(self, stage: str, done: int, total: int | None = None, detail: str = "") -> None:
@@ -250,9 +282,12 @@ class Job:
         entry.pop("finished", None)
         entry.pop("error", None)
         entry["progress"] = {"done": done, "total": total, "detail": detail}
-        meta["status"] = {"state": "running", "stage": stage,
-                          "detail": detail or (f"{done}/{total}" if total else ""),
-                          "updated": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        meta["status"] = {
+            "state": "running",
+            "stage": stage,
+            "detail": detail or (f"{done}/{total}" if total else ""),
+            "updated": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
         write_json(self.root / "job.json", meta)
 
     # -- run lock
@@ -299,6 +334,8 @@ class Job:
         if folders is None:
             folders = self.shots_dir.glob("shot_*")
         for folder in folders:
+            if any((folder / "video.h3windows").glob("clip_*.task.json")):
+                raise ValueError(f"Cannot rebuild {folder.name} with an unresolved H3 task. Resume it first.")
             task = folder / "video.task.json"
             if not task.exists():
                 continue
@@ -309,7 +346,8 @@ class Job:
             if not (isinstance(record, dict) and record.get("task_id") and record.get("url")):
                 raise ValueError(
                     f"Cannot rebuild {folder.name} with an unresolved video.task.json. "
-                    "Use ./worldmax resume DIR or check the gateway task history first. See docs/gateway.md.")
+                    "Use ./worldmax resume DIR or check the gateway task history first. See docs/gateway.md."
+                )
 
     def archive(self, from_stage: str) -> Path | None:
         """Move ``from_stage``'s artifacts and everything downstream to ``archive/<stamp>/``."""
@@ -318,7 +356,7 @@ class Job:
         destination = self._archive_dir()
         moved = 0
         meta = self.meta
-        removed = STAGES[STAGES.index(from_stage):]
+        removed = STAGES[STAGES.index(from_stage) :]
         if "video" in removed:
             self.check_pending_tasks()
         for stage in removed:
@@ -355,8 +393,14 @@ class Job:
             suffix += 1
         return destination
 
-    def archive_paths(self, paths: Iterable[str | Path], *, label: str = "edit",
-                      stages: Iterable[str] = (), stale: Iterable[str] = ()) -> Path | None:
+    def archive_paths(
+        self,
+        paths: Iterable[str | Path],
+        *,
+        label: str = "edit",
+        stages: Iterable[str] = (),
+        stale: Iterable[str] = (),
+    ) -> Path | None:
         """Move exactly these paths (files or dirs) aside. Stage marks are cleared only
         for ``stages``; stale keys are cleared for ``stale``. Nothing else is touched."""
         destination, moved = None, 0
@@ -378,6 +422,7 @@ class Job:
             self._archive_artifact(path, target)
             moved += 1
         if not moved:
+            stages, stale = tuple(stages), tuple(stale)
             if stages or stale:
                 meta = self.meta
                 for stage in stages:
@@ -396,8 +441,9 @@ class Job:
         write_json(self.root / "job.json", meta)
         return destination
 
-    def archive_shots(self, indices: Iterable[int], *, media: bool = False,
-                      label: str = "shots") -> Path | None:
+    def archive_shots(
+        self, indices: Iterable[int], *, media: bool = False, label: str = "shots"
+    ) -> Path | None:
         """Archive shot directories (``media=False``) or only their reference/video files.
 
         Whole-shot archiving also clears the shots stage; media archiving keeps the proxy.

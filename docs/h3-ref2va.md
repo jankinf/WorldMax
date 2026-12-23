@@ -34,7 +34,7 @@ H3 aligns output to a 17n+5 frame boundary (124 frames for a 121-frame window). 
 
 ## Recovery
 
-Every window has its own `clip_N.task.json` inside `video.h3windows/` next to the shot's `video.mp4`. The task id is written before polling; a crash, timeout or unconfirmed submission resumes that task instead of paying for another. A changed input or an unconfirmed submission stops with an actionable error. Only a provider-reported failure deletes the task file and allows a new task. Finished windows stay on disk after a failure, so a retry submits only the missing ones. Switching video backends changes the cached clip's input version, so a gateway clip is not silently kept.
+The task ID and inputs for each window are stored in `video.h3windows/clip_N.task.json`. Resume with the same settings to continue polling or downloading. A completed window is reused only if the saved inputs match and the clip passes validation. Before changing backends or rebuilding, resolve any pending tasks. If submission was unconfirmed, check the service history before taking further action. Retain the original input fingerprint when recovering a task ID.
 
 ## Limitations
 
@@ -58,7 +58,7 @@ H3 输出按 17n+5 帧对齐（121 帧窗口产出 124 帧）。WorldMax 裁掉�
 
 ## 任务恢复
 
-每个窗口在 `video.h3windows/` 里有独立的 `clip_N.task.json`，任务 id 在轮询前就写盘；崩溃、超时或结果未确认时续跑同一个任务，不重复计费。输入变化或未确认的提交会直接报错停下。只有服务端明确报告失败才删除任务文件并允许新任务。失败后已完成的窗口留在磁盘上，重试只补没做完的窗口。切换视频后端会改变缓存片段的输入版本，不会误用网关产出的片段。
+每个窗口的任务 ID 和输入指纹都保存在 `video.h3windows/clip_N.task.json`。保持配置不变，续跑即可继续轮询或下载。已完成的窗口只有在输入一致、视频校验通过时才会复用。重建或切换后端前需要先处理未完成的任务。若提交状态未确认，请先核对服务端任务记录，补回任务 ID 时保留原输入指纹。
 
 ## 限制
 

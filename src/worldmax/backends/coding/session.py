@@ -47,17 +47,27 @@ def login_problem(settings: Settings) -> str | None:
         hint = "Run 'claude auth login' and sign in with your Claude account."
     try:
         # Status output can include account identifiers or parts of an API key.
-        proc = subprocess.run(command, env=environment(settings), stdin=subprocess.DEVNULL,
-                              text=True, errors="replace", capture_output=True, timeout=15)
+        proc = subprocess.run(
+            command,
+            env=environment(settings),
+            stdin=subprocess.DEVNULL,
+            text=True,
+            errors="replace",
+            capture_output=True,
+            timeout=15,
+        )
         if proc.returncode == 0:
             if backend == "codex":
                 if "logged in using chatgpt" in (proc.stdout + proc.stderr).lower():
                     return None
             else:
                 status = json.loads(proc.stdout)
-                if (isinstance(status, dict) and status.get("loggedIn") is True
-                        and status.get("authMethod") == "claude.ai"
-                        and status.get("apiProvider", "firstParty") == "firstParty"):
+                if (
+                    isinstance(status, dict)
+                    and status.get("loggedIn") is True
+                    and status.get("authMethod") == "claude.ai"
+                    and status.get("apiProvider", "firstParty") == "firstParty"
+                ):
                     return None
     except (OSError, subprocess.TimeoutExpired, ValueError):
         pass
@@ -75,20 +85,48 @@ def _prepare(work: Path, settings: Settings) -> None:
 def environment(settings: Settings) -> dict:
     # Keep the toolchain and renderer usable without forwarding unrelated credentials.
     allowed = {
-        "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM",
-        "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATHEXT",
-        "VIRTUAL_ENV", "CONDA_PREFIX", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SSL_CERT_FILE",
-        "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-        "PLAYWRIGHT_BROWSERS_PATH", "WORLDMAX_FFMPEG", "WORLDMAX_FFPROBE",
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TERM",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "SYSTEMROOT",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PATHEXT",
+        "VIRTUAL_ENV",
+        "CONDA_PREFIX",
+        "LD_LIBRARY_PATH",
+        "DYLD_LIBRARY_PATH",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "NODE_EXTRA_CA_CERTS",
+        "XDG_CACHE_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "PLAYWRIGHT_BROWSERS_PATH",
+        "WORLDMAX_FFMPEG",
+        "WORLDMAX_FFPROBE",
     }
     if settings.coder_auth == "subscription":
         # Preserve the selected CLI's profile and access to the OS credential store.
         allowed.update({"DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"})
-        allowed.update({
-            "codex": {"CODEX_HOME"},
-            "claude": {"CLAUDE_CONFIG_DIR"},
-            "copilot": {"COPILOT_HOME", "COPILOT_GH_HOST", "GH_HOST"},
-        }[settings.coder_backend])
+        allowed.update(
+            {
+                "codex": {"CODEX_HOME"},
+                "claude": {"CLAUDE_CONFIG_DIR"},
+                "copilot": {"COPILOT_HOME", "COPILOT_GH_HOST", "GH_HOST"},
+            }[settings.coder_backend]
+        )
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     if CHROMIUM:
         env["WORLDMAX_CHROMIUM"] = CHROMIUM
@@ -99,21 +137,24 @@ def environment(settings: Settings) -> dict:
         env["COPILOT_DISABLE_LOGIN_SHELL_ENV"] = "1"
         return env
     url, key = settings.coder_endpoint
-    env.update({
-        "COPILOT_PROVIDER_TYPE": "openai",
-        "COPILOT_PROVIDER_BASE_URL": url,
-        "COPILOT_PROVIDER_API_KEY": key,
-        "COPILOT_PROVIDER_WIRE_API": settings.coder_provider_wire_api,
-        "COPILOT_PROVIDER_MODEL_ID": settings.coder_model,
-        "COPILOT_PROVIDER_WIRE_MODEL": settings.coder_model,
-    })
+    env.update(
+        {
+            "COPILOT_PROVIDER_TYPE": "openai",
+            "COPILOT_PROVIDER_BASE_URL": url,
+            "COPILOT_PROVIDER_API_KEY": key,
+            "COPILOT_PROVIDER_WIRE_API": settings.coder_provider_wire_api,
+            "COPILOT_PROVIDER_MODEL_ID": settings.coder_model,
+            "COPILOT_PROVIDER_WIRE_MODEL": settings.coder_model,
+        }
+    )
     return env
 
 
 def _copilot_failure(settings: Settings, code: int, detail: str) -> SessionError:
     if settings.coder_auth == "subscription":
-        return SessionError(f"Copilot exited {code}. Check 'copilot login' and your Copilot access. "
-                            "No coding API fallback.")
+        return SessionError(
+            f"Copilot exited {code}. Check 'copilot login' and your Copilot access. No coding API fallback."
+        )
     return SessionError(f"Copilot exited {code}: {redact(detail, settings)}")
 
 
@@ -135,7 +176,8 @@ def install_agent(work: Path, settings: Settings) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     for name in (AGENT_FILE, REVIEWER_FILE, CODE_REVIEWER_FILE):
         (work / ".github" / "agents" / name).write_text(
-            (here / name).read_text(encoding="utf-8"), encoding="utf-8")
+            (here / name).read_text(encoding="utf-8"), encoding="utf-8"
+        )
     skills = here / "skills"
     if os.environ.get("WORLDMAX_SKILL", "on") != "off":
         for source in sorted(skills.glob("*/SKILL.md")):
@@ -150,19 +192,38 @@ def install_agent(work: Path, settings: Settings) -> Path:
     return target
 
 
-def run(work: Path, prompt: str, settings: Settings, *, log_name: str = "coder.log",
-        attachments: list[Path] | None = None) -> str:
+def run(
+    work: Path,
+    prompt: str,
+    settings: Settings,
+    *,
+    log_name: str = "coder.log",
+    attachments: list[Path] | None = None,
+) -> str:
     """One session. Returns the agent's transcript; raises on a non-zero exit."""
     event("coder.edit")
     _prepare(work, settings)
     if settings.coder_backend != "copilot":
-        return invoke(work, settings, environment(settings), AGENT_FILE, prompt,
-                      attachments or [], log_name, editing=True)
+        return invoke(
+            work,
+            settings,
+            environment(settings),
+            AGENT_FILE,
+            prompt,
+            attachments or [],
+            log_name,
+            editing=True,
+        )
     command = [
-        "copilot", "-C", str(work),
+        "copilot",
+        "-C",
+        str(work),
         *_copilot_model(settings, "xhigh"),
-        "--agent", AGENT_NAME,
-        "--allow-all-tools", "--no-ask-user", "--autopilot",
+        "--agent",
+        AGENT_NAME,
+        "--allow-all-tools",
+        "--no-ask-user",
+        "--autopilot",
     ]
     for path in attachments or []:
         command += ["--attachment", str(path)]
@@ -170,13 +231,21 @@ def run(work: Path, prompt: str, settings: Settings, *, log_name: str = "coder.l
     log = work / "logs" / log_name
     log.parent.mkdir(parents=True, exist_ok=True)
     try:
-        proc = subprocess.run(command, cwd=work, env=environment(settings),
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              timeout=settings.coding_timeout, text=True, errors="replace")
+        proc = subprocess.run(
+            command,
+            cwd=work,
+            env=environment(settings),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=settings.coding_timeout,
+            text=True,
+            errors="replace",
+        )
     except subprocess.TimeoutExpired as exc:
         raise SessionError(f"the coding session ran past {settings.coding_timeout}s") from exc
-    transcript = redact((proc.stdout or "").replace(prompt, "[prompt]") if prompt else
-                        (proc.stdout or ""), settings)
+    transcript = redact(
+        (proc.stdout or "").replace(prompt, "[prompt]") if prompt else (proc.stdout or ""), settings
+    )
     log.write_text(f"copilot edit (exit {proc.returncode})\n{transcript}", encoding="utf-8")
     if proc.returncode != 0:
         tail = "\n".join(transcript.splitlines()[-25:])
@@ -215,17 +284,18 @@ def _attachment(source: Path, scratch: Path, index: int) -> Path:
     image = Image.open(source).convert("RGB")
     if image.width > ATTACHMENT_MAX_WIDTH:
         height = round(image.height * ATTACHMENT_MAX_WIDTH / image.width)
-        image = image.resize((ATTACHMENT_MAX_WIDTH, height), Image.LANCZOS)
+        image = image.resize((ATTACHMENT_MAX_WIDTH, height), Image.Resampling.LANCZOS)
     while True:
-        target = scratch / f"attach_{index:02d}.png"   # JPEG is not delivered as pixels
+        target = scratch / f"attach_{index:02d}.png"  # JPEG is not delivered as pixels
         image.save(target, format="PNG", optimize=True)
         if target.stat().st_size <= ATTACHMENT_MAX_BYTES or image.width <= 640:
             return target
-        image = image.resize((round(image.width * 0.8), round(image.height * 0.8)), Image.LANCZOS)
+        image = image.resize((round(image.width * 0.8), round(image.height * 0.8)), Image.Resampling.LANCZOS)
 
 
-def review(work: Path, images: list[Path], brief: str, settings: Settings, *,
-           log_name: str = "review.log") -> str:
+def review(
+    work: Path, images: list[Path], brief: str, settings: Settings, *, log_name: str = "review.log"
+) -> str:
     """One read-only reviewer session with the renders attached; returns its verdict text.
 
     The coder session cannot see images — the CLI's ``read`` tool hands the model a
@@ -244,23 +314,40 @@ def review(work: Path, images: list[Path], brief: str, settings: Settings, *,
     try:
         attachments = [_attachment(path, scratch, index) for index, path in enumerate(images)]
         if settings.coder_backend != "copilot":
-            return invoke(work, settings, environment(settings), REVIEWER_FILE, REVIEW_PROMPT + brief,
-                          attachments, log_name, editing=False)
+            return invoke(
+                work,
+                settings,
+                environment(settings),
+                REVIEWER_FILE,
+                REVIEW_PROMPT + brief,
+                attachments,
+                log_name,
+                editing=False,
+            )
         command = [
-            "copilot", "-C", str(work),
+            "copilot",
+            "-C",
+            str(work),
             *_copilot_model(settings, "high"),
-            "--agent", REVIEWER_NAME,
-            "--no-ask-user", "--silent",
+            "--agent",
+            REVIEWER_NAME,
+            "--no-ask-user",
+            "--silent",
         ]
         for path in attachments:
             command += ["--attachment", str(path)]
         command += ["--prompt", REVIEW_PROMPT + brief]
         try:
-            proc = subprocess.run(command, cwd=work, env=environment(settings),
-                                  capture_output=True, text=True, timeout=settings.coding_timeout)
+            proc = subprocess.run(
+                command,
+                cwd=work,
+                env=environment(settings),
+                capture_output=True,
+                text=True,
+                timeout=settings.coding_timeout,
+            )
         except subprocess.TimeoutExpired as exc:
-            raise SessionError(f"the review session in {work} ran past "
-                               f"{settings.coding_timeout}s") from exc
+            raise SessionError(f"the review session in {work} ran past {settings.coding_timeout}s") from exc
         text = (proc.stdout or "").strip()
         detail = f"copilot review {len(images)} image(s)\n{text}\n{proc.stderr or ''}"
         log.write_text(redact(detail, settings), encoding="utf-8")
@@ -286,8 +373,7 @@ Do not report style, naming or performance. Do not report anything the skill all
 """
 
 
-def review_code(work: Path, brief: str, settings: Settings, *,
-                log_name: str = "code_review.log") -> str:
+def review_code(work: Path, brief: str, settings: Settings, *, log_name: str = "code_review.log") -> str:
     """One read-only session that checks the source against the skill.
 
     The numeric checks catch what can be spelled as a token (a limb mesh, a texture
@@ -297,23 +383,41 @@ def review_code(work: Path, brief: str, settings: Settings, *,
     event("coder.review_code")
     _prepare(work, settings)
     if settings.coder_backend != "copilot":
-        return invoke(work, settings, environment(settings), CODE_REVIEWER_FILE, CODE_REVIEW_PROMPT + brief,
-                      [], log_name, editing=False)
+        return invoke(
+            work,
+            settings,
+            environment(settings),
+            CODE_REVIEWER_FILE,
+            CODE_REVIEW_PROMPT + brief,
+            [],
+            log_name,
+            editing=False,
+        )
     command = [
-        "copilot", "-C", str(work),
+        "copilot",
+        "-C",
+        str(work),
         *_copilot_model(settings, "high"),
-        "--agent", CODE_REVIEWER_NAME,
-        "--allow-all-tools", "--no-ask-user", "--silent",
+        "--agent",
+        CODE_REVIEWER_NAME,
+        "--allow-all-tools",
+        "--no-ask-user",
+        "--silent",
     ]
     command += ["--prompt", CODE_REVIEW_PROMPT + brief]
     log = work / "logs" / log_name
     log.parent.mkdir(parents=True, exist_ok=True)
     try:
-        proc = subprocess.run(command, cwd=work, env=environment(settings),
-                              capture_output=True, text=True, timeout=settings.coding_timeout)
+        proc = subprocess.run(
+            command,
+            cwd=work,
+            env=environment(settings),
+            capture_output=True,
+            text=True,
+            timeout=settings.coding_timeout,
+        )
     except subprocess.TimeoutExpired as exc:
-        raise SessionError(f"the code review session in {work} ran past "
-                           f"{settings.coding_timeout}s") from exc
+        raise SessionError(f"the code review session in {work} ran past {settings.coding_timeout}s") from exc
     text = (proc.stdout or "").strip()
     detail = f"copilot code review\n{text}\n{proc.stderr or ''}"
     log.write_text(redact(detail, settings), encoding="utf-8")
@@ -344,6 +448,20 @@ def defects(verdict: str) -> str:
     return (notes or text).strip()
 
 
-__all__ = ["AGENT_FILE", "AGENT_NAME", "CODE_REVIEWER_NAME", "REVIEWER_NAME", "SessionError",
-           "available", "defects", "environment", "install_agent", "login_problem", "readiness_problem",
-           "review", "review_code", "run", "verdict"]
+__all__ = [
+    "AGENT_FILE",
+    "AGENT_NAME",
+    "CODE_REVIEWER_NAME",
+    "REVIEWER_NAME",
+    "SessionError",
+    "available",
+    "defects",
+    "environment",
+    "install_agent",
+    "login_problem",
+    "readiness_problem",
+    "review",
+    "review_code",
+    "run",
+    "verdict",
+]

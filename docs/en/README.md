@@ -6,6 +6,7 @@ Start with [installation](../../README.md#quick-start). To see what the pipeline
 
 | Goal | Guide |
 |---|---|
+| Explore sample films | [Explore the prompts, models and settings](../examples/en.md) |
 | Connect a gateway or use a Codex subscription | [Configuration examples](../gateway.md#configuration-examples) · [Coding agents](../gateway.md#coding-agents) |
 | Preview one shot, finish the film or join clips again | [CLI workflow](cli.md) |
 | Import a script, edit shots or replace images | [Workspace and rebuilds](workspace.md) |

@@ -19,6 +19,7 @@ the window before it. Every window is a separately billed service task with its
 own task file, so a failed window resumes its existing task and finished windows
 are never paid for twice.
 """
+
 from __future__ import annotations
 
 import base64
@@ -29,14 +30,20 @@ from pathlib import Path
 import httpx
 
 from worldmax.core import ffmpeg
-from worldmax.core.config import CLIP_FRAMES, CLIP_SECONDS, Settings, check_video
+from worldmax.core.config import CLIP_FRAMES, CLIP_SECONDS, Settings, check_video, shot_timing
 from worldmax.core.fingerprint import fingerprint
 from worldmax.core.jsonutil import write_json
 from worldmax.core.runlog import event
 from .types import ClipResult, RetryableError, SubmissionError, TaskFailedError
 
-MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-        ".webp": "image/webp", ".mp4": "video/mp4", ".mov": "video/quicktime"}
+MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+}
 POLL_INTERVAL = 5.0
 POLL_ATTEMPTS = 720
 REJECTED = {400, 401, 403, 404, 405, 413, 415, 422, 429}
@@ -77,10 +84,11 @@ def _resume(task_file: Path, version: str) -> str | None:
         raise SubmissionError(f"Cannot read {task_file.name}. Refusing to create a duplicate task.") from exc
     if not isinstance(record, dict):
         raise _uncertain(task_file)
-    if record.get("inputVersion", version) != version:
+    if record.get("inputVersion") != version:
         raise SubmissionError(
             "H3 task inputs changed. Restore the original inputs or check the service task "
-            "history. No new request was submitted.")
+            "history. No new request was submitted."
+        )
     if not _valid_id(record.get("id")):
         raise _uncertain(task_file)
     event("task.resumed")
@@ -106,8 +114,10 @@ def _submit(client: httpx.Client, payload: dict, task_file: Path, version: str) 
     if response.status_code in REJECTED:
         task_file.unlink()
         event("task.rejected", http_status=response.status_code)
-        raise SubmissionError(f"H3 request rejected (HTTP {response.status_code}): "
-                              f"{response.text[:300]}. Check the model path, conditions and target.")
+        raise SubmissionError(
+            f"H3 request rejected (HTTP {response.status_code}): "
+            f"{response.text[:300]}. Check the model path, conditions and target."
+        )
     if not response.is_success:
         raise _uncertain(task_file)
     try:
@@ -115,7 +125,7 @@ def _submit(client: httpx.Client, payload: dict, task_file: Path, version: str) 
     except ValueError as exc:
         raise _uncertain(task_file) from exc
     vid = created.get("id") if isinstance(created, dict) else None
-    if not _valid_id(vid):
+    if not isinstance(vid, str) or not vid.strip():
         raise _uncertain(task_file)
     _write_task(task_file, vid, version)
     event("task.created")
@@ -134,8 +144,10 @@ def _poll(client: httpx.Client, vid: str, task_file: Path) -> None:
         except httpx.HTTPError as exc:
             network_errors += 1
             if network_errors > 30:
-                raise RetryableError(f"task {vid}: {network_errors} consecutive poll failures "
-                                     f"({type(exc).__name__}); the task is still billed") from exc
+                raise RetryableError(
+                    f"task {vid}: {network_errors} consecutive poll failures "
+                    f"({type(exc).__name__}); the task is still billed"
+                ) from exc
             event("task.poll_retry", error=type(exc).__name__, attempt=attempt + 1)
             continue
         if response.status_code >= 500:
@@ -156,8 +168,10 @@ def _poll(client: httpx.Client, vid: str, task_file: Path) -> None:
             event("task.failed")
             task_file.unlink(missing_ok=True)
             raise TaskFailedError(f"task {vid} ended with {last}: {body.get('error')}")
-    raise RetryableError(f"task {vid} did not finish within the poll window; last status {last}; "
-                         "it is still billed and is resumed from its task file")
+    raise RetryableError(
+        f"task {vid} did not finish within the poll window; last status {last}; "
+        "it is still billed and is resumed from its task file"
+    )
 
 
 def _download(client: httpx.Client, vid: str, output: Path) -> None:
@@ -173,10 +187,39 @@ def _download(client: httpx.Client, vid: str, output: Path) -> None:
     output.write_bytes(data)
 
 
-def _render_window(client: httpx.Client, settings: Settings, *, text: str, seed: int,
-                   proxy_window: Path, images: list[Path], scratch: Path,
-                   window: int) -> Path:
+def _render_window(
+    client: httpx.Client,
+    settings: Settings,
+    *,
+    text: str,
+    seed: int,
+    proxy_window: Path,
+    images: list[Path],
+    scratch: Path,
+    window: int,
+) -> Path:
     """Submit one window, wait for it, and bring its clip onto the render contract."""
+    task_file = scratch / f"clip_{window}.task.json"
+    version = fingerprint(
+        [settings.h3_endpoint, settings.h3_model, settings.h3_media, settings.h3_steps, seed, text.strip()],
+        [proxy_window, *images],
+    )
+    part = scratch / f"clip_{window}.mp4"
+    receipt = part.with_suffix(".complete.json")
+    if receipt.exists():
+        try:
+            completed = json.loads(receipt.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            raise SubmissionError("Unreadable H3 window record. Check the service history.") from exc
+        if completed != {"inputVersion": version} or not _usable(part):
+            raise SubmissionError("H3 window or inputs changed. Review and rebuild the shot explicitly.")
+        if task_file.exists():
+            _resume(task_file, version)
+            task_file.unlink()
+        event("clip.window_reused", window=window)
+        return part
+    if part.exists() and not task_file.exists():
+        raise SubmissionError("Missing H3 window record. Review and rebuild the shot explicitly.")
     conditions = [_condition("image", _uri(path, settings.h3_media)) for path in images]
     conditions.append(_condition("video", _uri(proxy_window, settings.h3_media)))
     payload = {
@@ -187,13 +230,9 @@ def _render_window(client: httpx.Client, settings: Settings, *, text: str, seed:
         "num_inference_steps": settings.h3_steps,
         "quality": "lossless",
         "output_quality": "default",
-        "target": {"short_edge": 768, "aspect_ratio": "16:9",
-                   "duration_seconds": CLIP_SECONDS},
+        "target": {"short_edge": 768, "aspect_ratio": "16:9", "duration_seconds": CLIP_SECONDS},
         "conditions": conditions,
     }
-    task_file = scratch / f"clip_{window}.task.json"
-    version = fingerprint([settings.h3_endpoint, settings.h3_model, settings.h3_media,
-                           settings.h3_steps, seed, text.strip()], [proxy_window, *images])
     vid = _submit(client, payload, task_file, version)
     _poll(client, vid, task_file)
     raw = scratch / f"raw_{window}.mp4"
@@ -201,8 +240,8 @@ def _render_window(client: httpx.Client, settings: Settings, *, text: str, seed:
     # H3 aligns to a 17n+5 frame boundary (124 for a 121-frame window). Cut the
     # excess and normalise to 960x544/24fps with an audio stream, so the join and
     # check_video see exactly one window.
-    part = scratch / f"clip_{window}.mp4"
     ffmpeg.uniform(raw, part, frames=CLIP_FRAMES)
+    write_json(receipt, {"inputVersion": version})
     task_file.unlink(missing_ok=True)
     return part
 
@@ -217,9 +256,18 @@ def _usable(part: Path) -> bool:
     return True
 
 
-def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output: Path,
-           seed: int | None = None, timing=None, window_prompts: list[str] | None = None,
-           identity: list[Path] | None = None, anchor: Path | None = None) -> ClipResult:
+def render(
+    settings: Settings,
+    proxy: Path,
+    reference: Path,
+    prompt: str,
+    output: Path,
+    seed: int | None = None,
+    timing=None,
+    window_prompts: list[str] | None = None,
+    identity: list[Path] | None = None,
+    anchor: Path | None = None,
+) -> ClipResult:
     """Render the shot as ``timing.windows`` H3 tasks in order.
 
     ``images`` follows the picture numbering in ``prompt_for``: the predecessor's
@@ -227,6 +275,7 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
     then the appearance sheets. The proxy window is a separate video condition;
     the prompt names the pictures, so their order must not drift from it.
     """
+    timing = timing or shot_timing(settings.shot_seconds)
     if not settings.h3_model:
         raise ValueError("WORLDMAX_H3_MODEL is required for the h3 video backend")
     if not 1 <= settings.h3_steps <= 50:
@@ -237,12 +286,20 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
     start_reference = anchor or Path(reference)
     scratch = output.with_suffix(".h3windows")
     scratch.mkdir(exist_ok=True)
+    expected = {f"clip_{i}.task.json" for i in range(timing.windows)}
+    if any(t.name not in expected for t in scratch.glob("*.task.json")):
+        raise SubmissionError(
+            "H3 window count changed with a pending task. Restore the original shot length."
+        )
     finished = False
     try:
         parts: list[Path] = []
-        with httpx.Client(base_url=settings.h3_endpoint,
-                          timeout=httpx.Timeout(180.0, connect=60.0),
-                          transport=httpx.HTTPTransport(retries=4), trust_env=False) as client:
+        with httpx.Client(
+            base_url=settings.h3_endpoint,
+            timeout=httpx.Timeout(180.0, connect=60.0),
+            transport=httpx.HTTPTransport(retries=4),
+            trust_env=False,
+        ) as client:
             for window in range(timing.windows):
                 # Window 0 starts from the anchor when the scheduler ordered the
                 # cut; later windows start from the real last frame of the one
@@ -252,16 +309,20 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
                 text = prompt
                 if window_prompts and window < len(window_prompts):
                     text = window_prompts[window]
-                part = scratch / f"clip_{window}.mp4"
-                if _usable(part):
-                    event("clip.window_reused", window=window)
-                else:
-                    proxy_window = ffmpeg.slice_frames(
-                        proxy, scratch / f"proxy_{window}.mp4", window * CLIP_FRAMES, CLIP_FRAMES)
-                    check_video(proxy_window, frames=CLIP_FRAMES)
-                    part = _render_window(client, settings, text=text, seed=seed + window,
-                                          proxy_window=proxy_window, images=images,
-                                          scratch=scratch, window=window)
+                proxy_window = ffmpeg.slice_frames(
+                    proxy, scratch / f"proxy_{window}.mp4", window * CLIP_FRAMES, CLIP_FRAMES
+                )
+                check_video(proxy_window, frames=CLIP_FRAMES)
+                part = _render_window(
+                    client,
+                    settings,
+                    text=text,
+                    seed=seed + window,
+                    proxy_window=proxy_window,
+                    images=images,
+                    scratch=scratch,
+                    window=window,
+                )
                 parts.append(part)
                 start_reference = ffmpeg.last_frame(part, scratch / f"last_{window}.png")
                 if not start_reference.is_file():
@@ -280,6 +341,10 @@ def render(settings: Settings, proxy: Path, reference: Path, prompt: str, output
             for leftover in scratch.glob("*"):
                 leftover.unlink(missing_ok=True)
             scratch.rmdir()
-    return ClipResult(output, "h3", degraded=False,
-                      detail=f"H3 ref2va via {settings.h3_endpoint}, {timing.windows} window(s), "
-                             f"{settings.h3_steps} steps, {settings.h3_media} media")
+    return ClipResult(
+        output,
+        "h3",
+        degraded=False,
+        detail=f"H3 ref2va via {settings.h3_endpoint}, {timing.windows} window(s), "
+        f"{settings.h3_steps} steps, {settings.h3_media} media",
+    )

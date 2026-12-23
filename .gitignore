@@ -26,3 +26,5 @@ env.local.sh
 .env
 .env.*
 !.env.example
+/WorldMax.tar.gz
+web/.build.lock

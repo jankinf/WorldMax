@@ -10,7 +10,21 @@ from dataclasses import dataclass
 
 from worldmax.core.jsonutil import require_int, require_list, require_text
 
-CAMERA_TERMS = ("特写", "近景", "远景", "全景", "中景", "推镜", "拉镜", "摇镜", "俯拍", "仰拍", "镜头", "机位", "运镜")
+CAMERA_TERMS = (
+    "特写",
+    "近景",
+    "远景",
+    "全景",
+    "中景",
+    "推镜",
+    "拉镜",
+    "摇镜",
+    "俯拍",
+    "仰拍",
+    "镜头",
+    "机位",
+    "运镜",
+)
 EXPOSITION_OPENERS = ("难道", "原来", "这说明", "我终于明白", "看来")
 MAX_LINE_LENGTH = 30
 MAX_LINES_PER_SCENE = 6
@@ -25,8 +39,13 @@ class Screenplay:
     scenes: list[dict]
 
     def to_dict(self) -> dict:
-        return {"title": self.title, "logline": self.logline, "genreNote": self.genreNote,
-                "characters": self.characters, "scenes": self.scenes}
+        return {
+            "title": self.title,
+            "logline": self.logline,
+            "genreNote": self.genreNote,
+            "characters": self.characters,
+            "scenes": self.scenes,
+        }
 
     @classmethod
     def from_dict(cls, payload: dict) -> "Screenplay":
@@ -68,8 +87,17 @@ class Screenplay:
         lines += [f"  {c['name']}（{c.get('role', '')}）：{c['appearance']}" for c in self.characters]
         lines.append("")
         for scene in self.scenes:
-            lines += ["-" * 72, scene["sceneHeading"], f"情节 {scene['plotId']}", "",
-                      f"【梗概】{scene['synopsis']}", "", "【动作】", scene["actionBlock"], ""]
+            lines += [
+                "-" * 72,
+                scene["sceneHeading"],
+                f"情节 {scene['plotId']}",
+                "",
+                f"【梗概】{scene['synopsis']}",
+                "",
+                "【动作】",
+                scene["actionBlock"],
+                "",
+            ]
             if scene.get("dialogues"):
                 lines.append("【台词】")
                 for line in scene["dialogues"]:
@@ -81,9 +109,9 @@ class Screenplay:
         return "\n".join(lines)
 
 
-def validate_scenes(scenes: list, chain, plot_ids: list[int]) -> list[dict]:
+def validate_scenes(scenes: object, chain, plot_ids: list[int]) -> list[dict]:
     """One batch of scenes: exactly ``plot_ids``, in order, spoken only by their cast."""
-    require_list(scenes, "scenes")
+    scenes = require_list(scenes, "scenes")
     ids = [scene.get("plotId") for scene in scenes if isinstance(scene, dict)]
     if ids != plot_ids:
         raise ValueError(f"scenes must be for plots {plot_ids} in order, got {ids}")

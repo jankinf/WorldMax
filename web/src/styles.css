@@ -624,3 +624,11 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
   .asset-preview img { max-height: 25dvh; object-fit: contain; }
   .asset-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.run-summary { padding: 16px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.run-summary-title, .stage-times { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.run-summary code, .run-summary dt, .stage-times { color: var(--muted); font-size: 12px; }
+.run-summary dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin: 14px 0; }
+.run-summary dd { margin: 4px 0 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stage-times span { padding: 4px 8px; background: var(--surface-soft); border-radius: 5px; }
+.run-summary p { margin: 12px 0 0; color: var(--red); }

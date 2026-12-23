@@ -347,7 +347,7 @@ export default function App() {
           {!detail || !current || detail.id !== selected ? (
             <div className="artifact-empty">{t('选一个项目，或者新建一个。')}</div>
           ) : tab === 'log' ? (
-            <LogView job={detail} lines={logLines} />
+            <LogView key={detail.id} job={detail} lines={logLines} stages={stages} />
           ) : catalog ? (
             <ArtifactView job={detail} tab={tab} catalog={catalog}
               onSaved={(result, message) => void handleSaved(result, message)}
