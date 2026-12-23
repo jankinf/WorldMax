@@ -44,6 +44,7 @@ def variant_key(time_of_day: str | None, state_id: str | None) -> str:
 
 # --------------------------------------------------------------------------- per-image overrides
 
+
 def overrides_path(job) -> Path:
     return job.assets_dir / "overrides.json"
 
@@ -75,7 +76,9 @@ def effective_description(overrides: dict, kind: str, name: str, slot: str, fall
     return value or fallback
 
 
-def extra_direction(overrides: dict, kind: str, name: str, slot: str, *, description_is_direction: bool = False) -> str:
+def extra_direction(
+    overrides: dict, kind: str, name: str, slot: str, *, description_is_direction: bool = False
+) -> str:
     """Prompt text added after the standard prompt: an explicit art-direction override."""
     entry = override_for(overrides, kind, name, slot)
     parts = []
@@ -155,8 +158,9 @@ def _parallel(tasks: list[tuple[str, Callable[[], object]]], workers: int, repor
             return task()
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = {pool.submit(copy_context().run, draw_one, i, task): label
-                   for i, (label, task) in enumerate(tasks)}
+        futures = {
+            pool.submit(copy_context().run, draw_one, i, task): label for i, (label, task) in enumerate(tasks)
+        }
         for future in as_completed(futures):
             label = futures[future]
             try:
@@ -166,8 +170,9 @@ def _parallel(tasks: list[tuple[str, Callable[[], object]]], workers: int, repor
                 errors.append(f"{label}: {type(exc).__name__}: {exc}")
                 report(f"[assets] {label}: FAILED {exc}")
     if errors:
-        raise AssetError("some references could not be drawn (re-run to retry only these):\n  "
-                         + "\n  ".join(errors))
+        raise AssetError(
+            "some references could not be drawn (re-run to retry only these):\n  " + "\n  ".join(errors)
+        )
 
 
 def build(settings: Settings, job, chain, world: dict, report: Callable[[str], None] = print) -> dict:
@@ -175,8 +180,8 @@ def build(settings: Settings, job, chain, world: dict, report: Callable[[str], N
     overrides = load_overrides(job)
     lib: dict = {"characters": {}, "locations": {}, "props": {}}
     stills: list[tuple[dict, Path]] = []
-    first: list[tuple[str, Callable]] = []
-    second: list[tuple[str, Callable]] = []
+    first: list[tuple[str, Callable[[], object] | None]] = []
+    second: list[tuple[str, Callable[[], object] | None]] = []
 
     def draw(prompt: str, output: Path, references: list[Path], size) -> Callable | None:
         """A drawing task, or ``None`` when the image is already on disk (never redraw)."""
@@ -197,43 +202,98 @@ def build(settings: Settings, job, chain, world: dict, report: Callable[[str], N
         appearance = effective_description(overrides, "character", name, "front", character["appearance"])
         front_character = {**character, "appearance": appearance}
         lib["characters"][name] = {"front": str(front), "closeup": str(close), "description": appearance}
-        first.append((f"portrait {name}",
-                      draw(with_direction(prompts.character_front(front_character, chain),
-                                          extra_direction(overrides, "character", name, "front")),
-                           front, [], PORTRAIT_SIZE)))
-        second.append((f"close-up {name}",
-                       draw(with_direction(prompts.character_closeup(character, chain),
-                                           extra_direction(overrides, "character", name, "closeup",
-                                                           description_is_direction=True)),
-                            close, [front], SQUARE_SIZE)))
+        first.append(
+            (
+                f"portrait {name}",
+                draw(
+                    with_direction(
+                        prompts.character_front(front_character, chain),
+                        extra_direction(overrides, "character", name, "front"),
+                    ),
+                    front,
+                    [],
+                    PORTRAIT_SIZE,
+                ),
+            )
+        )
+        second.append(
+            (
+                f"close-up {name}",
+                draw(
+                    with_direction(
+                        prompts.character_closeup(character, chain),
+                        extra_direction(
+                            overrides, "character", name, "closeup", description_is_direction=True
+                        ),
+                    ),
+                    close,
+                    [front],
+                    SQUARE_SIZE,
+                ),
+            )
+        )
 
     variants = _location_variants(chain, world)
     for location in chain.locations:
         name = location["name"]
         folder = root / "locations" / slug(name)
-        render = still({"kind": "location", "name": name, "camera": "establishing",
-                        "state": None, "timeOfDay": None}, folder / "render.png")
+        render = still(
+            {"kind": "location", "name": name, "camera": "establishing", "state": None, "timeOfDay": None},
+            folder / "render.png",
+        )
         base = folder / "base.png"
         description = effective_description(overrides, "location", name, "base", location["description"])
         base_location = {**location, "description": description}
         entry = {"base": str(base), "render": str(render), "description": description, "variants": {}}
-        first.append((f"place {name}",
-                      draw(with_direction(prompts.location_base(base_location, chain),
-                                          extra_direction(overrides, "location", name, "base")),
-                           base, [render], REFERENCE_SIZE)))
+        first.append(
+            (
+                f"place {name}",
+                draw(
+                    with_direction(
+                        prompts.location_base(base_location, chain),
+                        extra_direction(overrides, "location", name, "base"),
+                    ),
+                    base,
+                    [render],
+                    REFERENCE_SIZE,
+                ),
+            )
+        )
         for time_of_day, sid in sorted(variants[name], key=lambda v: (v[0], v[1] or "")):
             key = variant_key(time_of_day, sid)
-            v_render = still({"kind": "location", "name": name, "camera": "establishing",
-                              "state": sid, "timeOfDay": time_of_day or None}, folder / "variants" / f"{key}_render.png")
+            v_render = still(
+                {
+                    "kind": "location",
+                    "name": name,
+                    "camera": "establishing",
+                    "state": sid,
+                    "timeOfDay": time_of_day or None,
+                },
+                folder / "variants" / f"{key}_render.png",
+            )
             v_image = folder / "variants" / f"{key}.png"
             text = _state_text(world, "location", name, sid) if sid else ""
-            entry["variants"][key] = {"path": str(v_image), "render": str(v_render),
-                                      "timeOfDay": time_of_day, "stateId": sid, "state": text}
-            second.append((f"place {name} [{time_of_day or '-'} / {text or '-'}]",
-                           draw(with_direction(prompts.location_variant(location, chain, time_of_day, text),
-                                               extra_direction(overrides, "location", name, key,
-                                                               description_is_direction=True)),
-                                v_image, [v_render, base], REFERENCE_SIZE)))
+            entry["variants"][key] = {
+                "path": str(v_image),
+                "render": str(v_render),
+                "timeOfDay": time_of_day,
+                "stateId": sid,
+                "state": text,
+            }
+            second.append(
+                (
+                    f"place {name} [{time_of_day or '-'} / {text or '-'}]",
+                    draw(
+                        with_direction(
+                            prompts.location_variant(location, chain, time_of_day, text),
+                            extra_direction(overrides, "location", name, key, description_is_direction=True),
+                        ),
+                        v_image,
+                        [v_render, base],
+                        REFERENCE_SIZE,
+                    ),
+                )
+            )
         lib["locations"][name] = entry
 
     for prop in chain.props:
@@ -244,32 +304,66 @@ def build(settings: Settings, job, chain, world: dict, report: Callable[[str], N
         description = effective_description(overrides, "prop", name, "base", prop["description"])
         base_prop = {**prop, "description": description}
         entry = {"base": str(base), "render": str(render), "description": description, "states": {}}
-        first.append((f"prop {name}",
-                      draw(with_direction(prompts.prop_base(base_prop, chain),
-                                          extra_direction(overrides, "prop", name, "base")),
-                           base, [render], SQUARE_SIZE)))
+        first.append(
+            (
+                f"prop {name}",
+                draw(
+                    with_direction(
+                        prompts.prop_base(base_prop, chain), extra_direction(overrides, "prop", name, "base")
+                    ),
+                    base,
+                    [render],
+                    SQUARE_SIZE,
+                ),
+            )
+        )
         for state in world["storyStates"]["props"].get(name, {}).get("states", []):
-            s_render = still({"kind": "prop", "name": name, "state": state["id"]},
-                             folder / "states" / f"{state['id']}_render.png")
+            s_render = still(
+                {"kind": "prop", "name": name, "state": state["id"]},
+                folder / "states" / f"{state['id']}_render.png",
+            )
             s_image = folder / "states" / f"{state['id']}.png"
-            entry["states"][state["id"]] = {"path": str(s_image), "render": str(s_render), "state": state["text"]}
-            second.append((f"prop {name} [{state['text']}]",
-                           draw(with_direction(prompts.prop_state(prop, chain, state["text"]),
-                                               extra_direction(overrides, "prop", name, state["id"],
-                                                               description_is_direction=True)),
-                                s_image, [s_render, base], SQUARE_SIZE)))
+            entry["states"][state["id"]] = {
+                "path": str(s_image),
+                "render": str(s_render),
+                "state": state["text"],
+            }
+            second.append(
+                (
+                    f"prop {name} [{state['text']}]",
+                    draw(
+                        with_direction(
+                            prompts.prop_state(prop, chain, state["text"]),
+                            extra_direction(
+                                overrides, "prop", name, state["id"], description_is_direction=True
+                            ),
+                        ),
+                        s_image,
+                        [s_render, base],
+                        SQUARE_SIZE,
+                    ),
+                )
+            )
         lib["props"][name] = entry
 
-    first = [(label, task) for label, task in first if task is not None]
-    second = [(label, task) for label, task in second if task is not None]
-    report(f"[assets] {len(stills)} world stills to take, {len(first) + len(second)} images to draw "
-           "(everything else is kept)")
+    pending_first = [(label, task) for label, task in first if task is not None]
+    pending_second = [(label, task) for label, task in second if task is not None]
+    report(
+        f"[assets] {len(stills)} world stills to take, {len(pending_first) + len(pending_second)} images to draw "
+        "(everything else is kept)"
+    )
     render_stills(job.world_dir, stills)
-    _parallel(first, settings.image_workers, report)
-    _parallel(second, settings.image_workers, report)
+    _parallel(pending_first, settings.image_workers, report)
+    _parallel(pending_second, settings.image_workers, report)
     write_json(root / "library.json", lib)
-    job.mark("assets", characters=len(lib["characters"]), locations=len(lib["locations"]),
-             props=len(lib["props"]), drawn=len(first) + len(second), model=settings.image_model)
+    job.mark(
+        "assets",
+        characters=len(lib["characters"]),
+        locations=len(lib["locations"]),
+        props=len(lib["props"]),
+        drawn=len(pending_first) + len(pending_second),
+        model=settings.image_model,
+    )
     return lib
 
 
@@ -280,6 +374,19 @@ def load(job) -> dict:
     return read_json(path)
 
 
-__all__ = ["AssetError", "asset_path", "build", "effective_description", "extra_direction",
-           "load", "load_overrides", "override_for", "override_key", "overrides_path",
-           "render_path", "save_overrides", "variant_key", "with_direction"]
+__all__ = [
+    "AssetError",
+    "asset_path",
+    "build",
+    "effective_description",
+    "extra_direction",
+    "load",
+    "load_overrides",
+    "override_for",
+    "override_key",
+    "overrides_path",
+    "render_path",
+    "save_overrides",
+    "variant_key",
+    "with_direction",
+]

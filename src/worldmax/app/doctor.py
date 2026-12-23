@@ -1,4 +1,5 @@
 """Shared local readiness checks for the launcher and the pipeline."""
+
 from __future__ import annotations
 
 import argparse
@@ -6,8 +7,9 @@ import sys
 from collections.abc import Iterator
 
 from worldmax.backends.coding import session
+from worldmax.web import BUILD_HINT, workspace_ready
 from worldmax.core import ffmpeg
-from worldmax.core.config import CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, Settings
+from worldmax.core.config import ROOT, CHROMIUM, CODER_AUTH_MODES, CODER_BACKENDS, VIDEO_BACKENDS, Settings
 
 
 def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, list[str]]]:
@@ -15,11 +17,15 @@ def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, l
         return
     problems = []
     if not ffmpeg.available():
-        problems.append("ffmpeg/ffprobe are not usable (the renderer encodes every clip with them); "
-                        "set WORLDMAX_FFMPEG / WORLDMAX_FFPROBE")
+        problems.append(
+            "ffmpeg/ffprobe are not usable (the renderer encodes every clip with them); "
+            "set WORLDMAX_FFMPEG / WORLDMAX_FFPROBE"
+        )
     elif ffmpeg.major_version() < 6:
-        problems.append(f"ffmpeg is too old ({ffmpeg.version()}); WorldMax needs ffmpeg >= 6 — "
-                        f"point WORLDMAX_FFMPEG at a newer build")
+        problems.append(
+            f"ffmpeg is too old ({ffmpeg.version()}); WorldMax needs ffmpeg >= 6 — "
+            f"point WORLDMAX_FFMPEG at a newer build"
+        )
     yield "FFmpeg and ffprobe", problems
     problems = []
     try:
@@ -32,13 +38,16 @@ def tool_checks(settings: Settings, mode: str = "full") -> Iterator[tuple[str, l
                 playwright.chromium.launch(executable_path=CHROMIUM).close()
         except PlaywrightError as exc:
             detail = next(iter(str(exc).splitlines()), type(exc).__name__)
-            problems.append(f"Playwright Chromium could not start ({detail}). "
-                            "Install it with python -m playwright install chromium")
+            problems.append(
+                f"Playwright Chromium could not start ({detail}). "
+                "Install it with python -m playwright install chromium"
+            )
     yield "Playwright Chromium", problems
     problem = session.readiness_problem(settings)
     yield f"{settings.coder_backend} CLI ({settings.coder_auth})", [problem] if problem else []
     if mode == "full" and settings.video_backend == "local":
         from worldmax.backends.video.local_checks import local_problems
+
         yield "Local MiniMax-H3", local_problems(settings)
 
 
@@ -46,18 +55,24 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="./worldmax doctor", description=__doc__)
     parser.add_argument("--coder-backend", choices=CODER_BACKENDS)
     parser.add_argument("--coder-auth", choices=CODER_AUTH_MODES)
-    parser.add_argument("--video-backend", choices=("api", "local"))
+    parser.add_argument("--video-backend", choices=VIDEO_BACKENDS)
     args = parser.parse_args(argv)
     try:
         settings = Settings.load()
     except (ValueError, RuntimeError):
-        print("[FAIL] Invalid configuration. Check backend, authentication, reference mode and numeric fields.")
+        print(
+            "[FAIL] Invalid configuration. Check backend, authentication, reference mode and numeric fields."
+        )
         return 1
     for name, value in vars(args).items():
         if value:
             setattr(settings, name, value)
     print(f"WorldMax local checks · Python {sys.version.split()[0]}")
     failed = False
+    if workspace_ready(ROOT):
+        print("[OK] Workspace files")
+    else:
+        print(f"[INFO] Optional Web UI unavailable. {BUILD_HINT}")
     for label, missing in settings.gateway_checks().items():
         if missing:
             failed = True

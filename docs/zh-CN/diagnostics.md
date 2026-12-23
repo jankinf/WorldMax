@@ -15,19 +15,12 @@
 
 ## 定位一次失败
 
-将 `outputs/JOB` 换成任务目录。在仓库根目录运行下列命令，按时间读取最近三次操作的关键事件。一次编辑也可能产生独立记录。
+将 `outputs/JOB` 换成实际目录。`inspect` 汇总最近一次操作的耗时、事件次数和首个错误。`logs` 显示事件，可以按级别过滤。两条命令都支持 `--all` 查看历次执行，包括编辑记录。
 
 ```bash
-python3 - outputs/JOB <<'PY'
-import json, pathlib, sys
-for path in sorted((pathlib.Path(sys.argv[1]) / "logs").glob("*.jsonl"))[-3:]:
-    print(path.name)
-    for line in path.read_text().splitlines():
-        row = json.loads(line)
-        if row["event"].startswith(("run.", "stage.", "task.")) or "error" in row:
-            print(row["time"], row["event"], row.get("stage", "-"),
-                  row.get("shot", "-"), row.get("error", "-"), row.get("frames", [])[-1:])
-PY
+./worldmax inspect outputs/JOB
+./worldmax logs outputs/JOB --level error
+./worldmax logs outputs/JOB --all
 ```
 
 时间使用 UTC。每个文件一个 `run_id`，每行一个事件。镜头索引从 0 开始，`shot=1` 对应界面第二镜和 `shot_001`。从第一条失败记录往后看，最末尾的 `run.failed` 可能只是上层汇总。强制结束进程可能没有结束记录。新建任务的预检失败时还没有任务目录，请查看终端或工作台提示。
@@ -42,3 +35,5 @@ PY
 | 输入变化、片段损坏 | 备份任务，核对未决请求，再恢复原输入或在[工作台](workspace.md)查看重建范围 |
 
 **交给 Agent 排查**　先让它只读目标任务的事件文件，给出失败阶段、镜头、错误类型和最后一个代码位置。需要时再在本机核对 `run.log` 和会话文件。日志留在任务目录，不自动上传。对外报告前只摘录必要字段，人工检查并去除敏感信息。请勿上传整个任务、密钥、提示词、会话记录或带签名的链接。
+
+工作台的**运行日志**页汇总最近一次操作，包括编辑。可以查看总耗时、各阶段耗时、请求次数、重试次数和首个错误。视频任务只统计网关新建的任务。用 `inspect --all` 查询更早的记录。

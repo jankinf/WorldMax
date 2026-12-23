@@ -21,6 +21,6 @@
 - [agents](../../src/worldmax/agents/) 组织剧本、分镜、世界、资产和视频任务。编程角色、技能与[渲染模板](../../src/worldmax/agents/world_coder/templates/)跟随世界编排模块。
 - [backends](../../src/worldmax/backends/) 连接编程 CLI、文本、图片和视频服务。视频入口按后端分派，加载 H3 时才需要 GPU 依赖。
 - [core](../../src/worldmax/core/) 提供配置、锁、产物校验、日志、浏览器渲染和媒体工具。项目参数保存在任务里，服务配置来自环境和 `.env`。
-- [Web 服务](../../web/server/) 启动 Python 子进程并提供文件访问和事件流。[界面](../../web/src/)使用 Python 返回的流程和默认值。修改进程协议时保持 JSON 响应与日志分离。
+- [Web 服务](../../src/worldmax/web/) 启动 Python 子进程并提供文件访问和事件流。[界面](../../web/src/)使用 Python 返回的流程和默认值。修改进程协议时保持 JSON 响应与日志分离。
 
 开发使用 `uv sync --locked`，前端使用 `npm --prefix web ci`。按[贡献指南](../../.github/CONTRIBUTING.md#local-checks)运行检查。调试任务时先看[日志](diagnostics.md)，测试使用临时目录和模拟网关，避免触发真实请求。

@@ -19,6 +19,7 @@ Three commands, all read-only:
 Coordinates are world metres, in the same frame as the world and `camera_trajectory.json`.
 FOV is the camera's vertical field of view in degrees, as set in the shot program.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -113,8 +114,7 @@ def cmd_beats(a):
         for name, p in (beat.get("points") or {}).items():
             if name not in names:
                 names.append(name)
-            res[name] = project(p, beat["camera"], beat["target"], beat.get("fov", 48),
-                                a.width, a.height)
+            res[name] = project(p, beat["camera"], beat["target"], beat.get("fov", 48), a.width, a.height)
         rows.append((beat.get("t"), res))
     print("t      " + "  ".join(f"{n:>16s}" for n in names))
     bad = 0
@@ -141,9 +141,23 @@ def cmd_video(a):
     ffmpeg = os.environ.get("WORLDMAX_FFMPEG", "ffmpeg")
     width, height = 160, 90
     raw = subprocess.run(
-        [ffmpeg, "-v", "error", "-i", a.path, "-vf", f"scale={width}:{height}",
-         "-pix_fmt", "gray", "-f", "rawvideo", "-"],
-        check=True, capture_output=True).stdout
+        [
+            ffmpeg,
+            "-v",
+            "error",
+            "-i",
+            a.path,
+            "-vf",
+            f"scale={width}:{height}",
+            "-pix_fmt",
+            "gray",
+            "-f",
+            "rawvideo",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+    ).stdout
     frame_bytes = width * height
     frames = len(raw) // frame_bytes
     if frames < 2:
@@ -153,8 +167,8 @@ def cmd_video(a):
     pixels = memoryview(raw)
     diffs = []
     for start in range(frame_bytes, frames * frame_bytes, frame_bytes):
-        prev = pixels[start - frame_bytes:start]
-        curr = pixels[start:start + frame_bytes]
+        prev = pixels[start - frame_bytes : start]
+        curr = pixels[start : start + frame_bytes]
         diffs.append(sum(abs(x - y) for x, y in zip(prev, curr)) / frame_bytes)
     med = statistics.median(diffs)
     spikes = [(i + 1, round(v, 2)) for i, v in enumerate(diffs) if v > max(8.0, med * 6)]
@@ -176,8 +190,7 @@ def _join_negative_values(argv):
     out, i = [], 0
     while i < len(argv):
         item = argv[i]
-        if (item in ("--camera", "--target")
-                and i + 1 < len(argv) and argv[i + 1].startswith("-")):
+        if item in ("--camera", "--target") and i + 1 < len(argv) and argv[i + 1].startswith("-"):
             out.append(f"{item}={argv[i + 1]}")
             i += 2
             continue
@@ -192,8 +205,11 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("project")
-    p.add_argument("--camera", required=True,
-                   help="x,y,z (quote values that start with a minus, or pass them after a space)")
+    p.add_argument(
+        "--camera",
+        required=True,
+        help="x,y,z (quote values that start with a minus, or pass them after a space)",
+    )
     p.add_argument("--target", required=True)
     p.add_argument("--fov", type=float, default=48)
     p.add_argument("--points", required=True)

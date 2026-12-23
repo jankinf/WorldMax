@@ -22,12 +22,28 @@ MAX_LINES_PER_SHOT = 5
 MAX_LINE_LENGTH = 30
 MIN_BEAT_SECONDS = 1.2
 MAX_BEAT_SECONDS = 2.8
-SHOT_SIZES = {"extreme_wide": "大远景", "wide": "远景", "full": "全景", "medium": "中景",
-              "medium_close": "近景", "close_up": "特写", "extreme_close_up": "大特写",
-              "over_the_shoulder": "过肩"}
+SHOT_SIZES = {
+    "extreme_wide": "大远景",
+    "wide": "远景",
+    "full": "全景",
+    "medium": "中景",
+    "medium_close": "近景",
+    "close_up": "特写",
+    "extreme_close_up": "大特写",
+    "over_the_shoulder": "过肩",
+}
 CLOSE_SIZES = ("medium_close", "close_up", "extreme_close_up")
-CAMERA_MOVES = {"static": "固定", "dolly_in": "推", "dolly_out": "拉", "pan": "横摇",
-                "tilt": "纵摇", "track": "跟拍", "arc": "环绕", "crane": "升降", "handheld": "手持"}
+CAMERA_MOVES = {
+    "static": "固定",
+    "dolly_in": "推",
+    "dolly_out": "拉",
+    "pan": "横摇",
+    "tilt": "纵摇",
+    "track": "跟拍",
+    "arc": "环绕",
+    "crane": "升降",
+    "handheld": "手持",
+}
 
 
 def beat_count(seconds: float) -> int:
@@ -56,18 +72,26 @@ class ShotList:
 
     def to_dict(self) -> dict:
         timing = self.timing
-        return {"filmPrompt": self.film_prompt, "shotFrames": timing.frames,
-                "shotSeconds": timing.duration, "requestedSeconds": timing.seconds,
-                "count": self.count, "seconds": round(self.seconds, 3),
-                "shots": self.shots, "warnings": self.warnings}
+        return {
+            "filmPrompt": self.film_prompt,
+            "shotFrames": timing.frames,
+            "shotSeconds": timing.duration,
+            "requestedSeconds": timing.seconds,
+            "count": self.count,
+            "seconds": round(self.seconds, 3),
+            "shots": self.shots,
+            "warnings": self.warnings,
+        }
 
     @classmethod
     def from_dict(cls, payload: dict) -> "ShotList":
         timing = shot_timing(payload.get("requestedSeconds") or DEFAULT_SHOT_SECONDS)
-        return cls(shots=payload.get("shots") or [],
-                   film_prompt=payload.get("filmPrompt") or "",
-                   warnings=payload.get("warnings") or [],
-                   shot_seconds=timing.seconds)
+        return cls(
+            shots=payload.get("shots") or [],
+            film_prompt=payload.get("filmPrompt") or "",
+            warnings=payload.get("warnings") or [],
+            shot_seconds=timing.seconds,
+        )
 
 
 def _beats(value, timing, where: str) -> list[dict]:
@@ -82,15 +106,18 @@ def _beats(value, timing, where: str) -> list[dict]:
             if isinstance(number, bool) or not isinstance(number, (int, float)):
                 raise ValueError(f"{where}.beats[{index}].{name} must be a number")
         if abs(float(t0) - cursor) > 0.06:
-            raise ValueError(f"{where}.beats[{index}].t0 is {t0}, expected {cursor:.2f}: beats are contiguous")
+            raise ValueError(
+                f"{where}.beats[{index}].t0 is {t0}, expected {cursor:.2f}: beats are contiguous"
+            )
         length = float(t1) - float(t0)
         if not MIN_BEAT_SECONDS <= length <= MAX_BEAT_SECONDS:
-            raise ValueError(f"{where}.beats[{index}] lasts {length:.2f}s; each beat is "
-                             f"{MIN_BEAT_SECONDS}–{MAX_BEAT_SECONDS:.1f}s")
+            raise ValueError(
+                f"{where}.beats[{index}] lasts {length:.2f}s; each beat is "
+                f"{MIN_BEAT_SECONDS}–{MAX_BEAT_SECONDS:.1f}s"
+            )
         action = require_text(beat.get("action"), f"{where}.beats[{index}].action")
         camera = str(beat.get("camera") or "").strip()
-        out.append({"t0": round(float(t0), 6), "t1": round(float(t1), 6),
-                    "action": action, "camera": camera})
+        out.append({"t0": round(float(t0), 6), "t1": round(float(t1), 6), "action": action, "camera": camera})
         cursor = float(t1)
     if abs(cursor - timing.duration) > 0.08:
         raise ValueError(f"{where}.beats end at {cursor:.2f}s; the shot is {timing.duration:.2f}s long")
@@ -118,7 +145,9 @@ def validate(payload: dict, chain, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> 
         if plot_id not in plots:
             raise ValueError(f"{where}.plotId {plot_id} does not exist")
         if plot_id < previous_plot:
-            raise ValueError(f"{where} goes back to beat {plot_id} after {previous_plot}; shots run in film order")
+            raise ValueError(
+                f"{where} goes back to beat {plot_id} after {previous_plot}; shots run in film order"
+            )
         if plot_id > previous_plot + 1:
             raise ValueError(f"{where} skips from beat {previous_plot} to {plot_id}; every beat needs a shot")
         previous_plot = plot_id
@@ -142,7 +171,9 @@ def validate(payload: dict, chain, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> 
         cast = require_list(shot.get("cast", []), f"{where}.cast")
         outside = [name for name in cast if name not in plot["involvedCharacters"]]
         if outside:
-            raise ValueError(f"{where}.cast {outside} are not in beat {plot_id} ({plot['involvedCharacters']})")
+            raise ValueError(
+                f"{where}.cast {outside} are not in beat {plot_id} ({plot['involvedCharacters']})"
+            )
         if not cast:
             warnings.append(f"{where} names no cast")
         props = require_list(shot.get("props", []), f"{where}.props")
@@ -152,11 +183,15 @@ def validate(payload: dict, chain, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> 
 
         dialogue = require_list(shot.get("dialogue", []), f"{where}.dialogue")
         if len(dialogue) > MAX_LINES_PER_SHOT:
-            raise ValueError(f"{where} has {len(dialogue)} lines; a {timing.seconds}s shot holds at most "
-                             f"{MAX_LINES_PER_SHOT}")
+            raise ValueError(
+                f"{where} has {len(dialogue)} lines; a {timing.seconds}s shot holds at most "
+                f"{MAX_LINES_PER_SHOT}"
+            )
         for d_index, line in enumerate(dialogue):
-            speaker = require_text(line.get("character") if isinstance(line, dict) else None,
-                                   f"{where}.dialogue[{d_index}].character")
+            speaker = require_text(
+                line.get("character") if isinstance(line, dict) else None,
+                f"{where}.dialogue[{d_index}].character",
+            )
             text = require_text(line.get("line"), f"{where}.dialogue[{d_index}].line")
             if speaker not in cast:
                 raise ValueError(f"{where}.dialogue[{d_index}]: {speaker!r} speaks but is not in frame")
@@ -170,22 +205,28 @@ def validate(payload: dict, chain, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> 
                     if isinstance(number, bool) or not isinstance(number, (int, float)):
                         raise ValueError(f"{where}.dialogue[{d_index}].{name} must be a number")
                 if not 0 <= float(t0) < float(t1) <= timing.duration + 0.06:
-                    raise ValueError(f"{where}.dialogue[{d_index}] runs {t0}-{t1}s; the shot is "
-                                     f"0-{timing.duration:.2f}s")
+                    raise ValueError(
+                        f"{where}.dialogue[{d_index}] runs {t0}-{t1}s; the shot is 0-{timing.duration:.2f}s"
+                    )
                 line = {**line, "t0": round(float(t0), 6), "t1": round(float(t1), 6)}
                 dialogue[d_index] = line
 
         prop_states = {name: plot.get("propStates", {}).get(name, "") for name in props}
-        shot.update({
-            "cast": cast, "props": props, "dialogue": dialogue,
-            "startTime": round(index * timing.duration, 6), "shotFrames": timing.frames,
-            "timeOfDay": plot.get("timeOfDay", ""),
-            "atmosphere": plot["atmosphere"],
-            "locationState": plot.get("locationState", ""),
-            "propStates": {k: v for k, v in prop_states.items() if v},
-            # The reference prompt uses this summary. Beats define the timing.
-            "motionDesc": "；".join(beat["action"] for beat in shot["beats"]),
-        })
+        shot.update(
+            {
+                "cast": cast,
+                "props": props,
+                "dialogue": dialogue,
+                "startTime": round(index * timing.duration, 6),
+                "shotFrames": timing.frames,
+                "timeOfDay": plot.get("timeOfDay", ""),
+                "atmosphere": plot["atmosphere"],
+                "locationState": plot.get("locationState", ""),
+                "propStates": {k: v for k, v in prop_states.items() if v},
+                # The reference prompt uses this summary. Beats define the timing.
+                "motionDesc": "；".join(beat["action"] for beat in shot["beats"]),
+            }
+        )
 
     if previous_plot != len(plots):
         raise ValueError(f"the shot list ends at beat {previous_plot}; it must reach beat {len(plots)}")
@@ -198,8 +239,7 @@ def validate(payload: dict, chain, shot_seconds: int = DEFAULT_SHOT_SECONDS) -> 
         same = previous is not None and previous["plotId"] == shot["plotId"]
         shot["continuesPrevious"] = bool(same and previous["shotSize"] == shot["shotSize"])
         shot["isNewCamera"] = not shot["continuesPrevious"]
-    return ShotList(shots=shots, film_prompt=film_prompt, warnings=warnings,
-                    shot_seconds=timing.seconds)
+    return ShotList(shots=shots, film_prompt=film_prompt, warnings=warnings, shot_seconds=timing.seconds)
 
 
 def _one_of(value, options: dict, where: str) -> str:
@@ -209,5 +249,12 @@ def _one_of(value, options: dict, where: str) -> str:
     return value
 
 
-__all__ = ["CLOSE_SIZES", "CAMERA_MOVES", "MAX_SHOTS_PER_PLOT", "SHOT_SIZES", "ShotList",
-           "beat_count", "validate"]
+__all__ = [
+    "CLOSE_SIZES",
+    "CAMERA_MOVES",
+    "MAX_SHOTS_PER_PLOT",
+    "SHOT_SIZES",
+    "ShotList",
+    "beat_count",
+    "validate",
+]

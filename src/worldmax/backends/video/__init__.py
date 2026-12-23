@@ -21,10 +21,20 @@ from . import api
 from .types import ClipResult, RetryableError, SubmissionError, TaskFailedError
 
 
-def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
-             output: Path, seed: int | None = None, keep_steps: int | None = None,
-             runner=None, window_prompts: list[str] | None = None,
-             identity: list[Path] | None = None, anchor: Path | None = None) -> ClipResult:
+def generate(
+    settings: Settings,
+    *,
+    proxy: Path,
+    reference: Path,
+    prompt: str,
+    output: Path,
+    seed: int | None = None,
+    keep_steps: int | None = None,
+    runner=None,
+    window_prompts: list[str] | None = None,
+    identity: list[Path] | None = None,
+    anchor: Path | None = None,
+) -> ClipResult:
     """Render one clip. ``proxy`` is the world's own render; ``reference`` is its first frame.
 
     ``runner`` is an already-loaded :class:`worldmax.backends.video.backbone.H3`; pass one when
@@ -61,12 +71,26 @@ def generate(settings: Settings, *, proxy: Path, reference: Path, prompt: str,
 
     if settings.video_backend == "local":
         from . import local
-        return local.render(settings, proxy, reference, prompt, output, seed, keep_steps, runner, timing,
-                            window_prompts=window_prompts, identity=list(identity or []), anchor=anchor)
+
+        return local.render(
+            settings,
+            proxy,
+            reference,
+            prompt,
+            output,
+            seed,
+            keep_steps,
+            runner,
+            timing,
+            window_prompts=window_prompts,
+            identity=list(identity or []),
+            anchor=anchor,
+        )
     if runner is not None:
         raise ValueError("a loaded runner only makes sense with the local backend")
-    return api.render(settings, proxy, reference, prompt, output, timing,
-                      identity=list(identity or []), anchor=anchor)
+    return api.render(
+        settings, proxy, reference, prompt, output, timing, identity=list(identity or []), anchor=anchor
+    )
 
 
 __all__ = ["ClipResult", "RetryableError", "SubmissionError", "TaskFailedError", "generate"]

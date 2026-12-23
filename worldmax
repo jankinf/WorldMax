@@ -2,4 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
-exec "${WORLDMAX_PYTHON:-python3}" -m worldmax "$@"
+if [[ -z "${WORLDMAX_PYTHON:-}" ]]; then
+  if [[ -x .venv/bin/python ]]; then
+    export PATH="$PWD/.venv/bin:$PATH"
+    WORLDMAX_PYTHON="$PWD/.venv/bin/python"
+  elif [[ -x .venv/Scripts/python.exe ]]; then
+    WORLDMAX_PYTHON="$PWD/.venv/Scripts/python.exe"
+  else
+    WORLDMAX_PYTHON=python3
+  fi
+fi
+exec "$WORLDMAX_PYTHON" -m worldmax "$@"

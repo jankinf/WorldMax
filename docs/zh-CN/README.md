@@ -6,6 +6,7 @@
 
 | 你要做什么 | 从这里开始 |
 |---|---|
+| 复现实例 | [查看示例的完整提示词、模型与参数](../examples/zh-CN.md) |
 | 连接网关、让 Codex 使用订阅 | [配置示例](../gateway.md#configuration-examples) · [编程后端](../gateway.md#coding-agents) |
 | 先试一镜、补全或重新拼接 | [命令行生成与续跑](cli.md) |
 | 导入剧本、改镜头、替换图片 | [工作台与重建范围](workspace.md) |

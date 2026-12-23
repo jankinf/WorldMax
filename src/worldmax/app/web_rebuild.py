@@ -1,4 +1,5 @@
 """Web rebuild bridge. Acknowledge only after locked preflight and archiving."""
+
 import json
 import sys
 
@@ -18,8 +19,13 @@ def main():
         if not isinstance(request, dict) or not request.get("revision"):
             raise ValueError("The project changed. Reopen the rebuild preview.")
         settings = Settings.load()
-        run(job=Job.open(sys.argv[1]), settings=settings, rebuild_request=request, on_rebuilt=acknowledge,
-            report=lambda line: print(line, file=sys.stderr, flush=True))
+        run(
+            job=Job.open(sys.argv[1]),
+            settings=settings,
+            rebuild_request=request,
+            on_rebuilt=acknowledge,
+            report=lambda line: print(line, file=sys.stderr, flush=True),
+        )
     except Exception as exc:
         acknowledge({"ok": False, "error": redact(str(exc), settings)})
         sys.exit(1)

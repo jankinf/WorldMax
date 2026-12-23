@@ -28,8 +28,14 @@ EXTRACTION_PREFACE = """你收到的是用户已经写好的剧本，不是一�
 """
 
 
-def chain_messages(script_text: str, *, title: str = "", genre: str = "modern_urban",
-                   visual_style: str = "cinematic_realism", extra: str = "") -> list[dict]:
+def chain_messages(
+    script_text: str,
+    *,
+    title: str = "",
+    genre: str = "modern_urban",
+    visual_style: str = "cinematic_realism",
+    extra: str = "",
+) -> list[dict]:
     system = EXTRACTION_PREFACE + build_system_prompt()
     lines = [
         "【用户剧本】",
@@ -48,8 +54,7 @@ def chain_messages(script_text: str, *, title: str = "", genre: str = "modern_ur
         lines.insert(1, f"【片名（用户给定）】{title.strip()}")
     if extra.strip():
         lines.insert(-1, f"【额外要求】{extra.strip()}")
-    return [{"role": "system", "content": system},
-            {"role": "user", "content": "\n".join(lines)}]
+    return [{"role": "system", "content": system}, {"role": "user", "content": "\n".join(lines)}]
 
 
 def chain_repair(error: Exception) -> str:
@@ -81,17 +86,19 @@ def scene_messages(chain, script_text: str, plot_ids: list[int]) -> list[dict]:
 - synopsis 用一两句话概括这一场，不写镜头语言；
 - 说话人必须是该情节 involvedCharacters 里的人；如果原剧本有旁白/画外音，把说话人映射到一个出场角色，或省略该句；
 - 只输出 JSON。"""
-    user = "\n\n".join([
-        f"【剧本】{chain.title}｜{chain.script['logline']}",
-        f"【全片情节大纲】\n{outline}",
-        f"【本次要整理的情节】\n{targets}",
-        "【用户剧本全文】\n" + script_text.strip(),
-        """请输出：
+    user = "\n\n".join(
+        [
+            f"【剧本】{chain.title}｜{chain.script['logline']}",
+            f"【全片情节大纲】\n{outline}",
+            f"【本次要整理的情节】\n{targets}",
+            "【用户剧本全文】\n" + script_text.strip(),
+            """请输出：
 {"scenes": [{"plotId": 1, "sceneHeading": "内景 · 地点 · 时间",
   "synopsis": "本场发生了什么", "actionBlock": "动作段落",
   "dialogues": [{"character": "角色名", "line": "原文台词", "parenthetical": ""}]}]}
 scenes 必须恰好是所要求的情节，同序同号；dialogue 可以为空数组。""",
-    ])
+        ]
+    )
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 

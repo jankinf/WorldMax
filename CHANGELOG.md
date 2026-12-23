@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Track UI source and lockfile content even in extracted checkouts. Stop remaining workspace processes when their parent exits during shutdown.
+
+- FastAPI serves the workspace. Source checkouts build the UI on demand with Node.js and npm. Release bundles include the compiled UI.
+- Stop workspace-owned workers on server shutdown. Closing a browser tab leaves the job running. Publish imported jobs only after intake succeeds.
+- Show the latest operation, stage timings and first failure in the workspace log. Support logging without a console callback.
+- Share shot duration defaults and numeric bounds between the CLI and workspace. Resume saved jobs with their original parameters unless overridden.
+- Normalize numeric video task IDs so interrupted gateway requests can resume.
+- Use `./worldmax setup` to initialize configuration and install Chromium. The launcher selects the project virtual environment and preserves an explicit Python override.
+- Inspect run summaries with `./worldmax inspect DIR` and filter events with `./worldmax logs DIR --level error`.
+- Validate saved settings independently of environment overrides. Redact credentials from live worker logs.
+- Share local and CI checks, including an isolated installation of the release bundle.
+
 - Verified a one-shot preview and continuation to three shots with a local Codex login and API media generation. The first clip was reused unchanged. All 363 frames matched the source clips, and the workspace download matched the assembled file.
 
 - Verified one local MiniMax-H3 Ref2VA window with the GPU extra and shared uv lock on two 80 GB A800 cards. The decoded clip contains 121 frames and stereo audio.
@@ -13,7 +25,7 @@
 - Preserve edited imports and rebuild the exact stages and shots shown in the preview, including dependent cuts. The previous film stays available during regeneration.
 - Resume short imported scripts and incomplete keyframe pairs. Check input fingerprints before reusing new cached media or gateway tasks.
 - Fixed missing dialogue, repeated rebuild dialogs, keyword entry, upload previews, shot numbering and trial length estimates. External runs now show where to stop them.
-- Run the offline Python suite with `uv run --locked pytest -q`. The workspace rebuilds outdated frontend assets on launch.
+- Run the offline Python suite with `uv run --locked pytest -q`.
 
 - Fixed a 404 on the workspace home page in development mode. The server falls back to polling when native file watchers are unavailable.
 - Use `./worldmax generate "IDEA"` to start a film and `./worldmax resume DIR` to continue it. Add `--all-shots` to finish a trial. The original CLI forms still work.

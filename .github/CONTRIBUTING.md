@@ -4,20 +4,16 @@ Start from `main` and keep each commit focused on one change. Use a short impera
 
 ## Local checks
 
-Install uv, Python 3.10 or newer, FFmpeg 6+ with ffprobe on PATH, Node.js and npm. Run these commands at the repository root. No gateway key, GPU or coding CLI login is required for the offline suites.
+Install uv, Python 3.10 or newer and FFmpeg 6+ with ffprobe on PATH. [Building the UI from source](../web/README.md#frontend-changes) and web checks require Node.js 22 and npm. Run these commands at the repository root. No gateway key, GPU or coding CLI login is required for the offline suites.
 
 ```bash
 uv sync --locked
-uv run --locked ruff check
-uv run --locked vulture
-uv run --locked pytest -q
-npm --prefix web ci
-npm --prefix web run typecheck
-npm --prefix web run build
-npm --prefix web test
-uv run --locked python tests/web_i18n.py
-uv run --locked python tests/web_rebuild.py
+uv run --locked python scripts/check.py
 ```
+
+Pass `--python` for static checks and pytest or `--web` for the frontend build, HTTP contract and browser tests. Set `WORLDMAX_CHROMIUM` to an installed Chrome executable or run `uv run --locked python -m playwright install chromium`. The web checks install locked npm dependencies.
+
+Ruff lint and Vulture cover the Python code. Ruff formatting and ty cover `src/worldmax` and `scripts`. Offline checks allow unresolved GPU imports only in the three local inference modules. See [source distribution checks](../docs/development/release.md) for testing a clean checkout.
 
 The [GPU integration test](../docs/local-video.md#gpu-integration-test) is skipped by default. Run it separately with local H3 weights and a GPU environment.
 

@@ -246,9 +246,11 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
             <span>{t('镜头时长')}</span>
             <select value={params.shot_seconds} disabled={busy}
               onChange={(event) => set('shot_seconds', Number(event.target.value) as 5 | 10 | 15)}>
-              <option value={5}>{t('5 秒')}</option>
-              <option value={10}>{t('10 秒（默认）')}</option>
-              <option value={15}>{t('15 秒')}</option>
+              {Object.keys(catalog.workflow.durations).map(Number).map(seconds => (
+                <option key={seconds} value={seconds}>
+                  {t('{seconds} 秒', {seconds})}{seconds === catalog.workflow.defaults.shot_seconds ? t('（默认）') : ''}
+                </option>
+              ))}
             </select>
           </label>
         </div>
@@ -286,8 +288,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
           <label className="field">
             <span>{t('视频后端')}</span>
             <select value={params.video_backend} onChange={(event) => set('video_backend', event.target.value as Params['video_backend'])} disabled={busy}>
-              <option value="api">{t(LABELS.api)}</option>
-              <option value="local">{t(LABELS.local)}</option>
+              {catalog.workflow.videoBackends.map(key => <option key={key} value={key}>{t(LABELS[key])}</option>)}
             </select>
           </label>
           <label className="field">

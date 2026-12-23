@@ -1,5 +1,5 @@
 import {useI18n, type MessageKey} from './i18n';
-import {Fragment, useMemo, useState} from 'react';
+import {Fragment, useEffect, useMemo, useState} from 'react';
 import {Download, ExternalLink, Play, ScrollText, Film, MapPin, Users} from 'lucide-react';
 import {artifactUrl, shotUrl} from './api';
 import {ScheduleView} from './ScheduleView';
@@ -559,7 +559,67 @@ function FinalView({job}: {job: JobDetail}) {
   );
 }
 
-export function LogView({job, lines}: {job: JobDetail; lines: string[]}) {
+type RunSummary = {
+  run_id: string;
+  operation?: string;
+  status: 'done' | 'failed' | 'interrupted' | 'unfinished';
+  elapsed_ms?: number;
+  stage_ms: Record<string, number>;
+  counts: Record<string, number>;
+  first_error?: {stage?: string; shot?: number; error?: string; event: string};
+};
+
+function RunOverview({job, stages}: {job: JobDetail; stages: Catalog['stages']}) {
+  const {t} = useI18n();
+  const [run, setRun] = useState<RunSummary | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: number | undefined;
+    async function refresh() {
+      try {
+        const response = await fetch(`/api/diagnostics?job=${encodeURIComponent(job.id)}`, {signal: controller.signal});
+        if (response.ok) setRun(await response.json());
+      } catch {
+        // The plain log stays available even if diagnostics are interrupted.
+      } finally {
+        if (job.running && !controller.signal.aborted) timer = window.setTimeout(refresh, 4000);
+      }
+    }
+    void refresh();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [job.id, job.running]);
+  if (!run) return null;
+
+  const stage = (key: string) => stages.find(s => s.key === key)?.label ?? key;
+  const duration = (ms: number) => t('{seconds} 秒', {seconds: (ms / 1000).toFixed(1)});
+  const status = {done: t('执行完成'), failed: t('执行失败'), interrupted: t('执行中断'),
+    unfinished: job.running ? t('运行中') : t('未完成')};
+  const error = run.first_error;
+  const counts = run.counts;
+  const retries = Object.entries(counts).reduce((n, [key, value]) => n + (key.endsWith('retry') ? value : 0), 0);
+
+  return (
+    <section className="run-summary">
+      <div className="run-summary-title"><strong>{t('最近一次执行')} · {status[run.status]}</strong>
+        <code>{run.operation} · {run.run_id}</code>
+      </div>
+      <dl>
+        {run.elapsed_ms != null && <div><dt>{t('总耗时')}</dt><dd>{duration(run.elapsed_ms)}</dd></div>}
+        <div><dt>{t('文本请求')}</dt><dd>{counts['text.request'] ?? 0}</dd></div>
+        <div><dt>{t('图像请求')}</dt><dd>{counts['image.request'] ?? 0}</dd></div>
+        <div><dt>{t('新建视频任务')}</dt><dd>{counts['task.created'] ?? 0}</dd></div>
+        <div><dt>{t('请求重试')}</dt><dd>{retries}</dd></div>
+      </dl>
+      {Object.keys(run.stage_ms).length > 0 && <div className="stage-times">
+        {Object.entries(run.stage_ms).map(([name, ms]) => <span key={name}>{stage(name)} · {duration(ms)}</span>)}
+      </div>}
+      {error && <p role="status">{[t('首个错误'), error.stage && stage(error.stage),
+        error.shot != null && t('镜头 {index}', {index: error.shot + 1}), error.error || error.event].filter(Boolean).join(' · ')}</p>}
+    </section>
+  );
+}
+
+export function LogView({job, lines, stages}: {job: JobDetail; lines: string[]; stages: Catalog['stages']}) {
   const {t} = useI18n();
   const text = (lines.length ? lines : job.log).join('\n');
   return (
@@ -567,6 +627,7 @@ export function LogView({job, lines}: {job: JobDetail; lines: string[]}) {
       <header className="artifact-head">
         <div><h2>{t('运行日志')}</h2><p>{t('最后 {count} 行 · 完整日志见 outputs/{job}', {count: text.split('\n').length, job: job.id})}</p></div>
       </header>
+      <RunOverview job={job} stages={stages} />
       <pre className="log-view">{text || t('还没有日志。')}</pre>
     </div>
   );
