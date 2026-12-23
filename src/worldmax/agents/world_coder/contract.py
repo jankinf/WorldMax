@@ -345,7 +345,7 @@ def check_sources(root: Path, entries: list[dict]) -> list[str]:
         if limbs and ("Mesh(" in text or "Geometry(" in text):
             problems.append(
                 f"case/{rel}: builds articulated limbs ({', '.join(sorted(set(limbs)))}); "
-                "a blockout character is one cylinder, a head sphere and a nose — "
+                "figure.js supplies the proxy and "
                 "the joints are empty groups, see figure.js"
             )
 
@@ -367,8 +367,8 @@ def check_sources(root: Path, entries: list[dict]) -> list[str]:
             if token in text:
                 problems.append(
                     f"case/{rel}: a character module must not build geometry "
-                    f"({token}); it is a cylinder with a head and a nose, supplied "
-                    "by ../figure.js"
+                    f"({token}); use figure() from ../figure.js. For a rigid nonhuman "
+                    "subject, supply parts instead of adapting the human marker."
                 )
                 break
     if not figure_module.is_file():

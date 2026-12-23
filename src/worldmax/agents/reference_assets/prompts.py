@@ -32,12 +32,12 @@ def medium(chain) -> str:
 def character_front(character: dict, chain) -> str:
     return "\n\n".join(
         [
-            f"Full-body front-view reference of {character['name']}: standing upright, arms relaxed, "
-            "neutral expression, looking straight at the camera, the whole body from head to feet in frame.",
+            f"Show the complete subject {character['name']} in its natural orientation. "
+            "For a person use a relaxed front view. For an object show the entire silhouette "
+            "at a slight angle so its front and side are clear. Never add human features to objects.",
             f"Appearance (follow exactly): {character['appearance']}",
             f"Rendered as {medium(chain)}.",
-            "This is the character's canon image: the same face, build, hair and outfit will be copied "
-            "from it into every scene, so make every feature clear and distinctive.",
+            "Preserve the same proportions, materials, colours and identifying features across scenes.",
             WHITE + " Nobody else, no props, no scenery. " + NO_TEXT,
         ]
     )
@@ -46,9 +46,9 @@ def character_front(character: dict, chain) -> str:
 def character_closeup(character: dict, chain) -> str:
     return "\n\n".join(
         [
-            f"Image 0 is the canon full-body image of {character['name']}.",
-            "Make a head-and-shoulders close-up of the same person: identical face, skin, hair, "
-            "age, and the same outfit at the collar. Facing the camera, neutral expression, eyes open.",
+            f"Image 0 shows {character['name']}. Match its appearance exactly.",
+            "For an object, show a close-up of its distinctive front details without adding any "
+            "human features. For a person, show the same face, hair and collar in a neutral portrait.",
             f"Rendered as {medium(chain)}.",
             WHITE + " " + NO_TEXT,
         ]
@@ -133,24 +133,24 @@ def shot_frame(shot: dict, chain, entries: list[dict]) -> str:
 
     blocks.append(
         "【必须保持不变】\n"
-        "· 机位、裁切与透视；画面中的人数和可见者。\n"
-        "· 每个人物的位置、身高尺度、朝向与前后遮挡关系。\n"
+        "· 机位、裁切与透视；画面中主体的数量和可见范围。\n"
+        "· 每个主体的位置、尺寸、朝向与前后遮挡关系。\n"
         "· 每件道具与陈设的位置、占画比例；景深层级。\n"
         "· 不得增加、删除、缩放或移动任何主体。"
     )
 
     if cast:
         blocks.append(
-            "【人物范围】\n"
-            f"本镜出场人物：{'、'.join(cast)}。只保留 Image 0 中已经可见的人，"
-            "位置与尺度与 Image 0 一致。名单中尚未出现在 Image 0 的人此时还未入画，"
-            "不要把他们提前画进画面。可见人物的面部、发型、体型与服装按下方角色参考图还原。"
+            "【主体范围】\n"
+            f"本镜主体：{'、'.join(cast)}。只保留 Image 0 中已经可见的主体，"
+            "位置与尺度与 Image 0 一致。名单中尚未出现在 Image 0 的主体此时还未入画，"
+            "不要提前画入。按参考图还原外观，物体保持原形，禁止添加人形特征。"
         )
 
     if entries:
         lines = ["【外观参考】以下每张是同一类主体的拼图，格内各是一个主体；按编号取用，不得混用："]
         for index, sheet in enumerate(entries, start=1):
-            kind = {"location": "场景", "character": "人物", "prop": "关键道具"}.get(
+            kind = {"location": "场景", "character": "主体", "prop": "关键道具"}.get(
                 sheet.get("kind"), "参考"
             )
             subjects = "、".join(sheet.get("subjects") or [])
@@ -165,9 +165,9 @@ def shot_frame(shot: dict, chain, entries: list[dict]) -> str:
     if cast:
         blocks.append(
             "【尺度锁定（硬约束）】\n"
-            "每个重绘人物从头顶到脚底的高度，必须与 Image 0 中对应圆柱的投影高度一致，"
-            "高度比严格落在 0.98–1.10 之间；双脚落在圆柱底部的同一接地点。"
-            "远处人物在画面中本来较小，不得放大成标准人像比例。"
+            "重绘主体的投影高度必须与 Image 0 中对应白模一致，"
+            "高度比严格落在 0.98–1.10 之间；保留白模的接触位置、轮廓比例与方向。"
+            "保留远处主体的透视缩小效果。"
         )
 
     if shot.get("timeOfDay") or shot.get("locationState"):

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support rigid subjects in proxy and reference generation. Recheck source and delivery files before resuming an unfinished world.
+
 - Browse projects, compare shots on a canvas and filter structured events in the bilingual workspace.
 - Pin gateway, agent and video profiles per job. Validate settings together and redact keys from every configured account.
 

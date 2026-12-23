@@ -132,10 +132,13 @@ detail, materials or lighting mood. A place has to read as that place by its
   colour change** on one of those boxes (debris appears, a window goes dark);
   never as new geometry.
 - Characters: **import `figure` from `../figure.js` and call it** — do not write your
-  own character geometry. It builds the real-scale cylinder, head sphere and nose box
-  the skill asks for, with the named `rig` joints as empty groups, and it is the only
-  character builder the pipeline accepts. Pass the character's `height` and flat
-  colours (`cloth`, `skin`, `hair`); limbs, face and clothing detail are not modelled.
+  own character geometry. For people, pass height, shoulderWidth and flat colours
+  (cloth, skin, hair). For a rigid nonhuman lead, use figure(THREE, {name, height,
+  parts}) instead. Do not stretch a human figure or give an object a human head.
+  Supply 1–12 rigid parts, each {size:[width,height,depth], center:[x,y,z], color}
+  in metres, +Y up, +Z forward. A part is a box unless axis:"x", "y" or "z" is
+  specified for a cylinder (e.g. wheels). The union spans y=0 to the declared
+  height. Keep only silhouette, contact surfaces and direction markers.
   `figure.js` is pipeline-owned: do not edit it, and do not build a second one in
   `util.js` or anywhere else.
 - Props: real size, centred on their own origin, one to three primitives, with
@@ -185,12 +188,12 @@ The world's marks and cameras will be used to frame every shot, so verify them
 numerically. The `read` tool gives this session no pixels, so do not try to read
 the PNGs and do not write your own inspection scripts. Use `python tools/probe.py`:
 
-- For every location, project each character's head and feet, and the centre of
+- For every location, project the top and bottom of each subject, and the centre of
   each mark, from that location's `establishing` camera and from each other
   registered camera: `python tools/probe.py project --camera ... --target ...
-  --fov ... --points "head=x,y,z;feet=x,y,z;mark=x,y,z"`. A mark that leaves the
+  --fov ... --points "top=x,y,z;base=x,y,z;mark=x,y,z"`. A mark that leaves the
   frame from every camera is unusable for staging.
-- Characters stand at their real `height`; a figure occupying under ~25% of the
+- Subjects retain their real `height`; a figure occupying under ~25% of the
   frame height in the closest usable camera is too small for its action to read.
 - Regions must not overlap, and no camera may point through a wall.
 
@@ -295,9 +298,9 @@ write your own pixel, tile-map or projection scripts and do not try to read
 separately and returns any visual defect in `REPAIR.md`.
 
 1. **Framing over the beat.** Write the camera and the key points of each beat
-   (heads, feet, the prop being handled) into a `beats.json` and run
+   (top and base of each subject, driven props) into a `beats.json` and run
    `python tools/probe.py beats --file beats.json`. Every point must be inside
-   @WIDTH@x@HEIGHT@; a head within 12 px of the top edge will be cropped in the
+   @WIDTH@x@HEIGHT@; a subject within 12 px of the top edge will be cropped in the
    generated clip.
 2. **Temporal integrity.** `python tools/probe.py video proxy.mp4`: no run of
    identical frames (a frozen shot) and no jump cut unless the shot asks for one.
@@ -305,7 +308,7 @@ separately and returns any visual defect in `REPAIR.md`.
 3. **The computed quantities in section 1 of the blockout skill**, one by one: every
    root path's depth component, each motion's start and stop second, camera
    extrinsics and crossings, and the trajectory of any driven prop. Keep the L0
-   cylinder and flat-colour rules of section 2 throughout.
+   proxy and flat-colour rules of section 2 throughout.
 <!--/SKILL-->
 
 Fix what fails and re-render. Write `result.json` with `"status": "candidate"`,

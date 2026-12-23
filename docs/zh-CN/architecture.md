@@ -15,6 +15,8 @@
 | `video` | 同目录的 `video.mp4`、`last_frame.png`、`video.json` |
 | `final` | `final/final.mp4` |
 
+人物和运动物体都能登记为主体。[白模模板](../../src/worldmax/agents/world_coder/templates/figure.js)为人物提供直立标记。刚性物体可通过 `parts` 传入最多 12 个盒体或圆柱，以米为单位描述轮廓。最低点必须接触 y = 0 的地面，最高点与登记高度一致。续跑未完成的世界时，源码与交付文件都要通过校验才能复用。
+
 ## 修改代码时从哪里开始
 
 - [app](../../src/worldmax/app/) 管理预检、执行、编辑、重建计划和归档。重建预览和实际执行共用范围计算。修改依赖时，分别检查白模的连续性和视频末帧的引用。

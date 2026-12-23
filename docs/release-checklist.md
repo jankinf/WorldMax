@@ -8,6 +8,9 @@
 
 #### 代码与文档
 
+- [x] 非人主体白模离线检查覆盖尺寸、接地、人物兼容及续跑时重新校验源码。见[渲染测试](../tests/test_shot_runtime.py)和[源码测试](../tests/test_world_sources.py)。
+- [ ] 《午夜列车》验收三镜画面、方向和切镜，核对脱敏成片与白模逐帧对齐后更新双语首页。
+
 - [x] **未确认任务恢复**　补回网关任务 ID 时保留输入指纹。若输入发生变化，停止轮询和重提。见[恢复操作](gateway.md#recovery)和[网关测试](../tests/test_media.py)。
 - [x] **运行日志**　保留工作台的 `run.log`，按次写入 JSONL，记录阶段、镜头、缓存、修复、重试和失败位置。见[诊断指南](zh-CN/diagnostics.md)和[失败与并发测试](../tests/test_runlog.py)。
 - [x] **Python 包化**　迁移到 [src/worldmax](../src/worldmax/)，支持 `uv run worldmax` 和 `./worldmax`。检查 Web 子进程、渲染模板以及任务目录读取。见[启动测试](../tests/test_launcher.py)和[渲染测试](../tests/test_shot_runtime.py)。

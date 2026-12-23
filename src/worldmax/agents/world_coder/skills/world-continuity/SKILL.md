@@ -38,8 +38,8 @@ changes through the same objects rather than through new ones.
 - Register at least the minimum the brief asks for, and one camera per shot named
   `shot_<idx padded to three digits>`. A shot whose camera does not exist cannot be
   staged, and inventing one at staging time breaks continuity with the world.
-- `establishing` must frame **every** mark of its location, head to foot. A camera that
-  crops a character's feet at the start of a shot makes every later frame drift.
+- `establishing` must frame **every** mark of its location, from base to top. A camera that
+  crops a subject's ground contact at the start of a shot makes every later frame drift.
 - Name marks and cameras by what they are (`door`, `table_front`, `over_desk`), because
   the storyboard and the shot coder only ever see the names.
 

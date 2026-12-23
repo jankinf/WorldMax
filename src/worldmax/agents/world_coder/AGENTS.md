@@ -29,8 +29,8 @@ afterwards, so detail you add is detail it erases. Do not chase photorealism.
 before writing any scene code and follow it, and read
 `.github/skills/world-continuity/SKILL.md` before building or revising the world.**
 Boxes, cylinders and cones; flat colours; one key light and one fill; no
-textures, no shadows, no post-processing. Characters are cylinders with a head —
-an articulated body model buys nothing and costs tokens.
+textures, no shadows, no post-processing. Use figure.js for people (upright markers) and
+rigid nonhuman subjects (simple parts matching the silhouette).
 
 Both skills are at `.github/skills/<name>/SKILL.md` **relative to this directory**;
 read those paths directly (for example `cat .github/skills/blockout/SKILL.md`). Do not

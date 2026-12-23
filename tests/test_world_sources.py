@@ -55,3 +55,17 @@ def test_incomplete_world_does_not_bypass_source_checks(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="repair requested"):
         agent.build_world(job, chain, Settings())
     assert not job.done(agent.STAGE)
+
+
+def test_nonhuman_reference_brief_keeps_object_features():
+    from types import SimpleNamespace
+    from worldmax.agents.reference_assets import prompts
+
+    character = dict(name="Tram", appearance="Red, ivory roof")
+    chain = SimpleNamespace(script={})
+    front = prompts.character_front(character, chain)
+    closeup = prompts.character_closeup(character, chain)
+    assert "Red, ivory roof" in front and "Never add human features" in front
+    assert "For an object" in closeup and "same person" not in closeup
+    first = prompts.shot_frame({"cast": ["Tram"]}, chain, [])
+    assert "禁止添加人形特征" in first and "双脚" not in first

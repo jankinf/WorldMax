@@ -15,6 +15,8 @@ The CLI and workspace call the same Python pipeline. Stages exchange files insid
 | `video` | `video.mp4`, `last_frame.png` and `video.json` in the shot directory |
 | `final` | `final/final.mp4` |
 
+People and moving objects can both be registered as subjects. The [proxy builder](../../src/worldmax/agents/world_coder/templates/figure.js) uses an upright marker for people. For rigid objects, pass up to 12 boxes or cylinders in `parts` to describe the silhouette in metres. The lowest point must touch the ground at y = 0 and the top must match the declared height. A resumed, unfinished world must pass source and delivery checks before the pipeline can reuse it.
+
 ## Where to make changes
 
 - [app](../../src/worldmax/app/) handles preflight, execution, editing, rebuild plans and archiving. Preview and execution share the same scope calculation. Consider both proxy continuity and video anchors when changing dependencies.

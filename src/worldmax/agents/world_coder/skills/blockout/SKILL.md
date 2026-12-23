@@ -1,6 +1,6 @@
 ---
 name: blockout
-description: Blockout proxy authoring for the world coder. States which spatiotemporal quantities must be computed in code (3D root trajectories and depth, motion onsets and pauses, camera extrinsics and crossings, driven props) and which must be geometrically abstracted (L0 cylinder characters, flat-coloured primitives, no limb gestures). Read before writing any scene code.
+description: Blockout proxy authoring for the world coder. States which spatiotemporal quantities must be computed in code (3D root trajectories and depth, motion onsets and pauses, camera extrinsics and crossings, driven props) and which must be geometrically abstracted (L0 subject proxies, flat-coloured primitives, no limb gestures). Read before writing any scene code.
 tools: ["read"]
 ---
 
@@ -16,7 +16,7 @@ Write executable Three.js scene modules and shot staging code to render the bloc
 - **Driven Props**: If a story beat requires an object to be lifted, carried, or displaced, animate the prop's 3D bounding primitive along its target trajectory.
 
 ## 2. Mandatory Geometric Abstraction (Do NOT Over-Model)
-- **L0 Character Proxies**: Represent every cast member as a real-scale vertical cylinder topped with a head sphere and a forward-facing nose indicator. Do NOT construct articulated limbs, joints, or skeletal rigs.
-- **Frame-0 Pose & Scale Integrity**: At frame 0 of each window, place all character cylinders at their exact ground-truth marks, heights, and facing directions, as P_i(0) serves as the geometric canvas for reference painting.
+- **L0 Character Proxies**: Use figure.js for every cast member. People use a vertical cylinder, head sphere and nose. For rigid nonhuman subjects use the parts option to preserve dimensions, contact and direction with simple boxes or cylinders. Never add a human head to an object. Do NOT construct articulated limbs, joints, or skeletal rigs.
+- **Frame-0 Pose & Scale Integrity**: At frame 0 of each window, place all subject proxies at their exact ground-truth marks, heights, and facing directions, as P_i(0) serves as the geometric canvas for reference painting.
 - **Flat-Colored Scene Primitives**: Model architectural layouts, occlusion pillars, and static furniture using flat-colored bounding boxes. Do NOT write procedural textures, fine surface meshes, or ornamental geometry (appearance is delegated to R_i).
 - **No Local Limb Gestures**: Do NOT animate arm waving, hand gestures, or facial expressions in code (local semantics are delegated to text prompt x_i).
