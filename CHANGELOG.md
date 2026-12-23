@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Track UI source and lockfile content even in extracted checkouts. Stop remaining workspace processes when their parent exits during shutdown.
+
 - FastAPI serves the workspace. Source checkouts build the UI on demand with Node.js and npm. Release bundles include the compiled UI.
 - Stop workspace-owned workers on server shutdown. Closing a browser tab leaves the job running. Publish imported jobs only after intake succeeds.
 - Show the latest operation, stage timings and first failure in the workspace log. Support logging without a console callback.

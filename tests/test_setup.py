@@ -49,7 +49,7 @@ def test_workspace_files(tmp_path, monkeypatch, capsys):
 
 def test_auto_build_once_and_refresh(tmp_path, monkeypatch):
     web = tmp_path / "web"
-    (tmp_path / ".git").mkdir()
+
     (web / "src").mkdir(parents=True)
     (web / "src/catalog.json").write_text("{}")
     (web / "package-lock.json").write_text("{}")
@@ -70,6 +70,19 @@ def test_auto_build_once_and_refresh(tmp_path, monkeypatch):
     launch.prepare_ui(tmp_path)
     launch.prepare_ui(tmp_path)
     assert calls == ["ci", "run"]
-    os.utime(web / "dist/index.html", (1, 1))
+    source = web / "src/catalog.json"
+    os.utime(source, None)
+    launch.prepare_ui(tmp_path)
+    assert calls == ["ci", "run"]
+    source.write_text('{"changed":true}')
+    os.utime(source, (1, 1))
     launch.prepare_ui(tmp_path)
     assert calls == ["ci", "run", "run"]
+
+    source.unlink()
+    source.write_text("{}")
+    (web / "src/extra.ts").write_text("export {}")
+    launch.prepare_ui(tmp_path)
+    (web / "src/extra.ts").unlink()
+    launch.prepare_ui(tmp_path)
+    assert calls == ["ci", "run", "run", "run", "run"]

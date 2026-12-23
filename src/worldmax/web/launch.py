@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import os
 import shutil
 import socket
@@ -28,23 +29,31 @@ async def serve(server, sock, child):
     await task
 
 
+def input_digest(web, *, dependencies=False):
+    inputs = [web / "package.json", web / "package-lock.json"]
+    if not dependencies:
+        inputs.extend(web / name for name in ("index.html", "vite.config.ts", "tsconfig.json"))
+        for name in ("src", "public"):
+            inputs.extend(sorted((web / name).rglob("*")))
+    digest = hashlib.sha256()
+    for path in inputs:
+        if path.is_file():
+            digest.update(path.relative_to(web).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def prepare_ui(root, *, dev=False):
-    """A release archive has no Git metadata and ships a complete bundle."""
+    """Only prebuilt releases and minimal runtime installs can omit UI sources."""
     web = root / "web"
-    index = web / "dist/index.html"
+    stamp = web / "dist/.worldmax-inputs"
 
     def needs_build():
         if not workspace_ready(root):
             return True
-        if not (root / ".git").exists():
+        if (web / "dist/.worldmax-release").is_file() or not (web / "package-lock.json").is_file():
             return False
-        inputs = [
-            web / name for name in ("index.html", "package.json", "package-lock.json", "vite.config.ts")
-        ]
-        for folder in ("src", "public"):
-            inputs.extend((web / folder).rglob("*"))
-        built = index.stat().st_mtime_ns
-        return any(path.exists() and path.stat().st_mtime_ns > built for path in inputs)
+        return not stamp.is_file() or stamp.read_bytes() != input_digest(web).encode()
 
     if not dev and not needs_build():
         return
@@ -53,17 +62,21 @@ def prepare_ui(root, *, dev=False):
     with FileLock(web / ".build.lock", timeout=180):
         if not dev and not needs_build():
             return
-        dependencies = web / "node_modules/.package-lock.json"
+        dependencies = web / "node_modules/.worldmax-inputs"
+        expected = input_digest(web, dependencies=True).encode()
         if (
             not (web / "node_modules/vite").is_dir()
-            or not dependencies.exists()
-            or (web / "package-lock.json").stat().st_mtime_ns > dependencies.stat().st_mtime_ns
+            or not dependencies.is_file()
+            or dependencies.read_bytes() != expected
         ):
             subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=web, stdout=sys.stderr, check=True)
+        dependencies.write_bytes(expected)
         if not dev:
+            source = input_digest(web)
             subprocess.run(["npm", "run", "build"], cwd=web, stdout=sys.stderr, check=True)
             if not workspace_ready(root):
                 raise SystemExit(BUILD_HINT)
+            stamp.write_text(source)
 
 
 def main(args):

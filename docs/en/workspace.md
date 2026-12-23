@@ -4,6 +4,8 @@
 
 For a source checkout, install Node.js 22 and npm. The first launch builds the UI automatically. Restart after updating frontend sources. CLI-only use and release bundles with `web/dist` need neither tool.
 
+Source builds check the contents and names of UI files at startup, even in an extracted source archive.
+
 FastAPI serves the built files directly.
 
 Run `./worldmax web` from the repository root. Open the address printed in the terminal, usually [127.0.0.1:4174](http://127.0.0.1:4174). Switching languages changes the interface while preserving your project text.

@@ -25,6 +25,7 @@ def build(tmp):
         raise ValueError("Build output must not be tracked in Git")
     subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=web, check=True)
     subprocess.run(["npm", "run", "build"], cwd=web, check=True)
+    (web / "dist/.worldmax-release").touch()
     # Append only the UI to the tracked files. Keep build tools and caches out.
     subprocess.run(["tar", "-rf", source, "-C", stage, "WorldMax/web/dist"], check=True)
     archive = tmp / "WorldMax.tar.gz"
