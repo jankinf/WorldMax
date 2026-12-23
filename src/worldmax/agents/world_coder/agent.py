@@ -350,9 +350,15 @@ def build_world(
         ),
     )
 
-    problems = (
-        _verify_world(world, chain, entries, states) if job.world_manifest_path.is_file() else ["not built"]
-    )
+    # An interrupted or rejected build may already have a renderable manifest.
+    resuming = job.world_manifest_path.is_file()
+    problems = ["not built"]
+    if resuming:
+        problems = (
+            contract.check_sources(world, entries)
+            or contract.check_delivery(world)
+            or _verify_world(world, chain, entries, states)
+        )
     locked = contract.lock(world)
     attempt = 0
     while problems:
@@ -360,14 +366,16 @@ def build_world(
             raise WorldError(
                 f"the world still fails verification after {attempt} sessions:\n  " + "\n  ".join(problems)
             )
-        if attempt:
-            write_text(world / "REPAIR.md", repair_brief(problems, attempt))
-            runlog.event("coder.repair", attempt=attempt, problems=len(problems))
-            report(f"[world] repair round {attempt}: {len(problems)} problems")
+        repairing = attempt > 0 or resuming
+        if repairing:
+            repair_number = attempt + int(resuming)
+            write_text(world / "REPAIR.md", repair_brief(problems, repair_number))
+            runlog.event("coder.repair", attempt=repair_number, problems=len(problems))
+            report(f"[world] repair round {repair_number}: {len(problems)} problems")
         else:
             report(f"[world] building {len(entries)} modules with {settings.coder_label}")
         session.run(
-            world, _prompt("build the world", repair=attempt > 0), settings, log_name=f"world_{attempt}.log"
+            world, _prompt("build the world", repair=repairing), settings, log_name=f"world_{attempt}.log"
         )
         contract.write_generated(
             world / "case", entries, [], settings.shot_seconds

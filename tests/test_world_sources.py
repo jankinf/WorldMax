@@ -29,3 +29,29 @@ def test_brief_includes_the_validated_height_range():
     chain = SimpleNamespace(title="Test", script={"stylePrompt": ""}, characters=[], locations=[], props=[])
     brief = prompts.world_brief(chain, [], {})
     assert f"between {contract.MIN_HEIGHT} and {contract.MAX_HEIGHT} metres" in brief
+
+
+def test_incomplete_world_does_not_bypass_source_checks(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import pytest
+    from worldmax.agents.world_coder import agent
+    from worldmax.core.job import Job
+    from worldmax.core.config import Settings
+
+    job = Job.create("fixture", outputs=tmp_path)
+    job.world_dir.mkdir(exist_ok=True)
+    job.world_manifest_path.write_text('{}')
+    chain = SimpleNamespace(title="Fixture", script={"stylePrompt": ""}, characters=[], locations=[], props=[])
+    monkeypatch.setattr(agent.contract, "story_states", lambda chain: {})
+    monkeypatch.setattr(agent.contract, "check_sources", lambda *args: ["invalid proxy"])
+    monkeypatch.setattr(agent, "_verify_world", lambda *args: [])
+
+    def repair(world, prompt, *args, **kwargs):
+        assert "REPAIR.md" in prompt
+        assert "invalid proxy" in (world / "REPAIR.md").read_text()
+        raise RuntimeError("repair requested")
+
+    monkeypatch.setattr(agent.session, "run", repair)
+    with pytest.raises(RuntimeError, match="repair requested"):
+        agent.build_world(job, chain, Settings())
+    assert not job.done(agent.STAGE)
