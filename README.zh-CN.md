@@ -54,7 +54,7 @@ uv sync --locked --no-dev
 生成三个镜头，每镜约 5 秒。正式生成可能产生费用，追加 `--dry-run` 可只检查参数和环境。
 
 ```bash
-./worldmax generate "温室里的机器人给一株向日葵浇水" --plots 3 --shots 3 --shot-seconds 5
+./worldmax generate "一列朱红色微缩电车穿过覆雪高架桥，缓缓停在亮着暖灯的小站" --plots 3 --shots 3 --shot-seconds 5
 ```
 
 终端会打印任务目录，成片保存在该目录的 `final/final.mp4`。更多选项见 `./worldmax generate --help`。

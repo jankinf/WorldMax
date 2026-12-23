@@ -54,7 +54,7 @@ Run `./worldmax doctor` to check local tools and settings. Then choose the comma
 Generate three shots of about five seconds each. Generation may incur charges. Append `--dry-run` to check your settings and arguments without starting a job.
 
 ```bash
-./worldmax generate "A robot waters a sunflower in a greenhouse" --plots 3 --shots 3 --shot-seconds 5
+./worldmax generate "A miniature red tram crosses a snowy viaduct and pulls into a warmly lit station" --plots 3 --shots 3 --shot-seconds 5
 ```
 
 The CLI prints the job directory and saves the film there as `final/final.mp4`. Run `./worldmax generate --help` for more options.
