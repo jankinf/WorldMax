@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from worldmax.app import editor, pipeline
 from worldmax.core.config import Settings, VIDEO_BACKENDS
+from worldmax.core.job import Job
 from worldmax.core.workflow import DEFAULTS, STAGES
 
 
@@ -51,9 +52,7 @@ def create(root, body):
     # A job becomes visible to the workspace only after intake has committed.
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root, prefix=".intake-") as tmp:
-        job = pipeline.create(
-            idea, title=str(body.get("title") or "")[:80], params=resolved, outputs=Path(tmp)
-        )
+        job = Job.create(idea, title=str(body.get("title") or "")[:80], params=resolved, outputs=Path(tmp))
         if intake:
             editor.dispatch("intake_set", intake, job.root)
         destination = root / job.root.name

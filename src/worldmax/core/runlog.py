@@ -70,7 +70,16 @@ def span(name, **fields):
 def redact(text, settings=None):
     settings = settings or _settings.get()
     if settings:
-        for key in (settings.api_key, settings.video_api_key, settings.coder_api_key):
+        for key in sorted(
+            {
+                settings.api_key,
+                settings.video_api_key,
+                settings.coder_api_key,
+                *getattr(settings, "_profile_keys", ()),
+            },
+            key=len,
+            reverse=True,
+        ):
             if key:
                 text = text.replace(key, "[redacted]")
     text = re.sub(r"(?i)Bearer\s+[^\s,]+", "Bearer [redacted]", text)

@@ -18,7 +18,8 @@ from worldmax.app import diagnostics, editor
 from worldmax.core.config import ROOT, ConfigError
 from worldmax.core.job import JobBusyError
 from worldmax.core.jsonutil import read_json
-from worldmax.core.settings_io import public_settings, save_settings
+from worldmax.core.settings_io import public_settings, save_workspace
+from worldmax.core.profiles import public_profiles, save_profiles
 
 from . import actions, jobs
 from .runs import Runs
@@ -112,8 +113,21 @@ def application(root=ROOT, outputs=None, static=True):
 
     @app.put("/api/config")
     async def update(request: Request):
-        await asyncio.to_thread(save_settings, root, await payload(request))
+        await asyncio.to_thread(save_workspace, root, await payload(request, 2 << 20))
         return config()
+
+    @app.get("/api/profiles")
+    def profiles():
+        return {"ok": True, **public_profiles(root)}
+
+    @app.put("/api/profiles")
+    async def update_profiles(request: Request):
+        await asyncio.to_thread(save_profiles, root, await payload(request, 2 << 20))
+        return config()
+
+    @app.get("/api/job/events")
+    def job_events(id: str, run: str = "", stage: str = "", shot: int | None = None):
+        return diagnostics.history(lookup(id).root, run, stage, shot)
 
     @app.get("/api/events")
     async def events():
@@ -200,11 +214,14 @@ def application(root=ROOT, outputs=None, static=True):
         body = await payload(request, 4 << 20)
         job = lookup(body.get("job"))
         kind = body.get("kind")
-        if kind not in ("chain", "screenplay", "storyboard"):
+        if kind not in ("chain", "screenplay", "storyboard", "rename"):
             raise HTTPException(400, "Unknown edit kind")
         with runs.reserve(job):
             result = await asyncio.to_thread(
-                editor.dispatch, f"save_{kind}", body.get("payload") or {}, job.root
+                editor.dispatch,
+                "rename" if kind == "rename" else f"save_{kind}",
+                body.get("payload") or {},
+                job.root,
             )
         runs.send()
         return result
@@ -230,5 +247,11 @@ def application(root=ROOT, outputs=None, static=True):
         return result
 
     if static:
+
+        @app.get("/job/{job_id}")
+        @app.get("/job/{job_id}/{tab}")
+        def workspace_route():
+            return FileResponse(root / "web/dist/index.html", headers={"Cache-Control": "no-cache"})
+
         app.mount("/", StaticFiles(directory=root / "web/dist", html=True))
     return app

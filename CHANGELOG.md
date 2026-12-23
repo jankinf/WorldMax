@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Browse projects, compare shots on a canvas and filter structured events in the bilingual workspace.
+- Pin gateway, agent and video profiles per job. Validate settings together and redact keys from every configured account.
+
 - Add served MiniMax-H3 video generation, per-window recovery, and compatibility with saved API clips.
 
 - Track UI source and lockfile content even in extracted checkouts. Stop remaining workspace processes when their parent exits during shutdown.

@@ -23,10 +23,13 @@ from .config import (
     ROOT,
     Settings,
 )
+from .profiles import public_profiles, save_profiles, PROFILES_FILE
 from .workflow import web_contract
 
-KEYS = {item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings)}
-SECRETS = {item.name for item in fields(Settings) if not item.repr}
+KEYS = {
+    item.name: "WORLDMAX_" + item.name.upper() for item in fields(Settings) if not item.name.startswith("_")
+}
+SECRETS = {item.name for item in fields(Settings) if not item.repr and item.name in KEYS}
 
 
 def public_settings(root: Path) -> dict:
@@ -38,6 +41,10 @@ def public_settings(root: Path) -> dict:
         value = os.getenv(KEYS[field])
         if value in map(str, choices):
             config[field] = value
+    profiles = public_profiles(root)
+    selected = profiles["defaults"]
+    agent = next((a for a in profiles["agents"] if a["id"] == selected["agent_id"]), {})
+    video = next((v for v in profiles["videos"] if v["id"] == selected["video_id"]), {})
     seconds = config.get("shot_seconds")
     defaults = {
         field.name: field.default
@@ -46,17 +53,19 @@ def public_settings(root: Path) -> dict:
     }
     return {
         "config": config,
+        "profiles": profiles,
         "defaults": defaults,
         "bounds": BOUNDS,
         "workflow": web_contract(
             int(seconds) if seconds and seconds in map(str, CHOICES["shot_seconds"]) else DEFAULT_SHOT_SECONDS
         ),
         "choices": {name: tuple(map(str, choices)) for name, choices in CHOICES.items()},
-        "default_coder_backend": DEFAULT_CODER_BACKEND,
-        "default_coder_auth": DEFAULT_CODER_AUTH,
+        "default_coder_backend": agent.get("backend", DEFAULT_CODER_BACKEND),
+        "default_coder_auth": agent.get("auth", DEFAULT_CODER_AUTH),
         "overridden": overridden,
         **{f"has_{name}": bool(os.getenv(KEYS[name]) or stored.get(KEYS[name])) for name in SECRETS},
         "video_backend": os.getenv(KEYS["video_backend"])
+        or video.get("backend")
         or config.get("video_backend")
         or defaults["video_backend"],
     }
@@ -102,6 +111,40 @@ def save_settings(root: Path, changes: dict, *, migrate: bool = False) -> None:
                     "Invalid setting. Check backend, coding authentication, reference mode and numbers."
                 ) from exc
             draft.replace(path)
+
+
+def save_workspace(root: Path, changes: dict) -> None:
+    """Validate both stores before publishing a settings dialog submission."""
+    if "profiles" not in changes:
+        save_settings(root, changes)
+        return
+    runtime = {k: v for k, v in changes.items() if k != "profiles"}
+    with (
+        FileLock(root / ".env.lock", timeout=5),
+        FileLock(root / ".profiles.lock", timeout=5),
+        tempfile.TemporaryDirectory(dir=root, prefix=".profiles.") as tmp,
+    ):
+        draft = Path(tmp)
+        for name in (".env", PROFILES_FILE):
+            if (root / name).exists():
+                (draft / name).write_bytes((root / name).read_bytes())
+        save_profiles(draft, changes["profiles"])
+        save_settings(draft, runtime)
+        Settings.load(draft, use_env=False)
+        previous = root / PROFILES_FILE
+        backup = draft / "previous"
+        if previous.exists():
+            backup.write_bytes(previous.read_bytes())
+            backup.chmod(0o600)
+        (draft / PROFILES_FILE).replace(previous)
+        try:
+            (draft / ".env").replace(root / ".env")
+        except OSError:
+            if backup.exists():
+                backup.replace(previous)
+            else:
+                previous.unlink(missing_ok=True)
+            raise
 
 
 def migrate_yaml(root: Path) -> None:

@@ -23,8 +23,10 @@ uv run --locked worldmax generate "机器人在温室给花浇水" --plots 3 --s
 | `--shots` | 16 | 分镜目标，每个情节 1 到 4 镜。超过上限会下调 |
 | `--shot-seconds` | `WORLDMAX_SHOT_SECONDS` (10) | 选择 5、10 或 15 秒，对应 121、242、363 帧 |
 | `--shots-limit` | 全片 | 从第一镜起选前 N 镜 |
-| `--video-backend` | 按配置，默认 `api` | 可选 `local`，任务保存所选后端 |
+| `--video-backend` | 按配置，默认 `api` | 可选 `h3` 和 `local`，任务保存所选后端 |
 | `--coder-backend`、`--coder-auth` | 按配置，默认 `codex` 和 `api` | 仅本次覆盖，续跑时需再次传入或写入 `.env` |
+
+在[工作台设置](workspace.md)查看服务 ID，用 `--gateway-id`、`--agent-id`、`--video-id` 指定服务。新项目会保存所选 ID，包括已设定的默认服务。视频服务决定使用哪个后端，显式选择后端会跳过与其不兼容的默认视频服务。续跑时覆盖 ID 仅本次生效。已绑定的配置被删除后，请恢复该配置或明确指定替代 ID。
 
 ## 找回任务
 

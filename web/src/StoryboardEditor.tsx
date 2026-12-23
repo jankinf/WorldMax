@@ -47,7 +47,7 @@ export function StoryboardEditor({job, catalog, onSaved, onCancel}: Props) {
     setError('');
     try {
       const result = await postJson<EditResult>('/api/edit', {job: job.id, kind: 'storyboard', payload: {shots: draft}});
-      onSaved(result, '分镜已保存。');
+      onSaved(result, 'storyboard.storyboardSaved');
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : String(exc));
     } finally {
@@ -59,8 +59,8 @@ export function StoryboardEditor({job, catalog, onSaved, onCancel}: Props) {
     <div className="artifact-stack edit-form">
       <header className="artifact-head">
         <div>
-          <h2>{t('编辑分镜')}</h2>
-          <p>{t('每个镜头按约两秒一拍写清动作与相机；保存后按提示重做受影响镜头。')}</p>
+          <h2>{t('storyboard.editStoryboard')}</h2>
+          <p>{t('storyboard.describeActionAndCameraMovementIn')}</p>
         </div>
       </header>
       {draft.map((shot, index) => {
@@ -70,28 +70,28 @@ export function StoryboardEditor({job, catalog, onSaved, onCancel}: Props) {
         return (
           <section className="edit-card shot-edit-card" key={index}>
             <header className="shot-edit-head">
-              <b>{t('镜头 {index}', {index: index + 1})}</b>
-              <Select value={String(shot.plotId)} options={job.chain!.plots.map((item) => ({value: String(item.plotId), label: `${t('情节')} ${item.plotId} · ${item.title}`}))}
+              <b>{t('workspace.shot', {index: index + 1})}</b>
+              <Select value={String(shot.plotId)} options={job.chain!.plots.map((item) => ({value: String(item.plotId), label: `${t('artifact.plot')} ${item.plotId} · ${item.title}`}))}
                 onChange={(value) => setShot(index, {plotId: Number(value), cast: [], props: [], dialogue: []})} />
               <span className="tag is-muted">{plot?.location || '—'}</span>
-              <span className="tag is-muted">{plot?.timeOfDay || t('单一光照')}</span>
+              <span className="tag is-muted">{plot?.timeOfDay || t('artifact.singleLightingSetup')}</span>
               <div className="shot-edit-tools">
-                <button type="button" className="icon-button" onClick={() => move(index, -1)} disabled={index === 0} title={t('上移')}><ArrowUp size={14} /></button>
-                <button type="button" className="icon-button" onClick={() => move(index, 1)} disabled={index === draft.length - 1} title={t('下移')}><ArrowDown size={14} /></button>
-                <button type="button" className="icon-button" onClick={() => duplicate(index)} title={t('复制')}><Copy size={14} /></button>
-                <button type="button" className="icon-button" onClick={() => remove(index)} title={t('删除')}><Trash2 size={14} /></button>
+                <button type="button" className="icon-button" onClick={() => move(index, -1)} disabled={index === 0} title={t('storyboard.moveUp')}><ArrowUp size={14} /></button>
+                <button type="button" className="icon-button" onClick={() => move(index, 1)} disabled={index === draft.length - 1} title={t('storyboard.moveDown')}><ArrowDown size={14} /></button>
+                <button type="button" className="icon-button" onClick={() => duplicate(index)} title={t('storyboard.duplicate')}><Copy size={14} /></button>
+                <button type="button" className="icon-button" onClick={() => remove(index)} title={t('app.delete')}><Trash2 size={14} /></button>
               </div>
             </header>
             <div className="edit-grid">
-              <Field label={t('景别')}><Select value={shot.shotSize} options={catalog.shotSizes} onChange={(value) => setShot(index, {shotSize: value})} /></Field>
-              <Field label={t('运镜')}><Select value={shot.cameraMove} options={catalog.cameraMoves} onChange={(value) => setShot(index, {cameraMove: value})} /></Field>
-              <Field label={t('焦距 (mm)')}><TextInput type="number" value={String(shot.lens ?? 35)} onChange={(value) => setShot(index, {lens: Number(value) || 35})} /></Field>
-              <Field label={t('机位说明')} hint={t('在哪、朝哪、多高；运镜在这里写清')}><TextInput value={shot.cameraNote || ''} onChange={(value) => setShot(index, {cameraNote: value})} /></Field>
+              <Field label={t('storyboard.shotSize')}><Select value={shot.shotSize} options={catalog.shotSizes} onChange={(value) => setShot(index, {shotSize: value})} /></Field>
+              <Field label={t('storyboard.cameraMovement')}><Select value={shot.cameraMove} options={catalog.cameraMoves} onChange={(value) => setShot(index, {cameraMove: value})} /></Field>
+              <Field label={t('storyboard.focalLengthMm')}><TextInput type="number" value={String(shot.lens ?? 35)} onChange={(value) => setShot(index, {lens: Number(value) || 35})} /></Field>
+              <Field label={t('storyboard.cameraPosition')} hint={t('storyboard.specifyPositionDirectionHeightAndMovement')}><TextInput value={shot.cameraNote || ''} onChange={(value) => setShot(index, {cameraNote: value})} /></Field>
             </div>
-            <Field label={t('首帧画面')} hint={t('第一帧的静态快照：景别、构图、站位、朝向、光线；不写进行中的动作')}>
+            <Field label={t('storyboard.firstFrame')} hint={t('storyboard.describeTheOpeningStillIncludingFraming')}>
               <TextArea value={shot.ffDesc} rows={3} onChange={(value) => setShot(index, {ffDesc: value})} />
             </Field>
-            <Field label={t('逐拍动作')} hint={t('约两秒一拍：t0–t1、动作、相机')}>
+            <Field label={t('storyboard.actionByBeat')} hint={t('storyboard.aboutTwoSecondsPerBeatSpecify')}>
               <div className="field-list">
                 {(shot.beats || []).map((beat, beatIndex) => (
                   <div className="dialogue-row" key={beatIndex}>
@@ -104,37 +104,37 @@ export function StoryboardEditor({job, catalog, onSaved, onCancel}: Props) {
                 ))}
               </div>
             </Field>
-            <Field label={t('声音')}><TextArea value={shot.audioDesc || ''} rows={2} onChange={(value) => setShot(index, {audioDesc: value})} /></Field>
-            <Field label={t('出场角色')}><ToggleChips options={castOptions} value={shot.cast || []}
+            <Field label={t('storyboard.sound')}><TextArea value={shot.audioDesc || ''} rows={2} onChange={(value) => setShot(index, {audioDesc: value})} /></Field>
+            <Field label={t('plot.cast')}><ToggleChips options={castOptions} value={shot.cast || []}
               onChange={(value) => {
                 setShot(index, {
                   cast: value,
                   dialogue: (shot.dialogue || []).filter((line) => value.includes(line.character)),
                 });
               }} /></Field>
-            <Field label={t('关键道具')}><ToggleChips options={propOptions} value={shot.props || []} onChange={(value) => setShot(index, {props: value})} /></Field>
+            <Field label={t('plot.keyProps')}><ToggleChips options={propOptions} value={shot.props || []} onChange={(value) => setShot(index, {props: value})} /></Field>
             <div className="shot-derived">
-              <span>{t('场景状态：')}{plot?.locationState || t('常态')}</span>
+              <span>{t('storyboard.locationState')}{plot?.locationState || t('artifact.default')}</span>
               {Object.entries(plot?.propStates || {}).map(([name, state]) => <span key={name}>{name}：{state}</span>)}
             </div>
-            <h4>{t('台词')}</h4>
-            {(shot.dialogue || []).length === 0 && <p className="muted">{t('（本镜无对白）')}</p>}
+            <h4>{t('artifact.dialogue')}</h4>
+            {(shot.dialogue || []).length === 0 && <p className="muted">{t('storyboard.noDialogueInThisShot')}</p>}
             {(shot.dialogue || []).map((line, lineIndex) => (
               <div className="dialogue-row" key={lineIndex}>
-                <select aria-label={t('角色名')} value={line.character} onChange={(event) => setShot(index, {
+                <select aria-label={t('workspace.speaker')} value={line.character} onChange={(event) => setShot(index, {
                   dialogue: (shot.dialogue || []).map((item, j) => j === lineIndex ? {...item, character: event.target.value} : item),
                 })}>
                   {(shot.cast || []).map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
                 <TextInput value={line.line} onChange={(value) => setShot(index, {
                   dialogue: (shot.dialogue || []).map((item, j) => j === lineIndex ? {...item, line: value} : item),
-                })} placeholder={t('台词')} />
-                <button type="button" className="link-danger" aria-label={t('删除台词')} onClick={() => setShot(index, {dialogue: (shot.dialogue || []).filter((_, j) => j !== lineIndex)})}><Trash2 size={13} /></button>
+                })} placeholder={t('artifact.dialogue')} />
+                <button type="button" className="link-danger" aria-label={t('workspace.removeDialogue')} onClick={() => setShot(index, {dialogue: (shot.dialogue || []).filter((_, j) => j !== lineIndex)})}><Trash2 size={13} /></button>
               </div>
             ))}
             <button type="button" className="ghost-button" disabled={(shot.cast || []).length === 0}
               onClick={() => setShot(index, {dialogue: [...(shot.dialogue || []), {character: (shot.cast || [])[0], line: ''}]})}>
-              <Plus size={13} /> {t('添加台词')}
+              <Plus size={13} /> {t('screenplay.addDialogue')}
             </button>
           </section>
         );

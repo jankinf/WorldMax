@@ -41,6 +41,7 @@ ACTIONS = (
     "coder_login_check",
     "asset",
     "archive",
+    "rename",
     "plan_rebuild",
     "request_world_revision",
 )
@@ -364,6 +365,14 @@ def request_world_revision(job: Job, payload: dict) -> dict:
 # --------------------------------------------------------------------------- archive / rebuild
 
 
+def rename_job(job: Job, payload: dict) -> dict:
+    title = payload.get("title")
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100 or not title.strip().isprintable():
+        raise EditorError("expected a title of 1 to 100 printable characters")
+    job.update_meta(lambda meta: meta.update(displayTitle=title.strip()))
+    return {"title": title.strip()}
+
+
 def archive_action(job: Job, payload: dict) -> dict:
     shots = payload.get("shots") or []
     media = bool(payload.get("media"))
@@ -378,6 +387,7 @@ def plan_rebuild(job: Job, payload: dict) -> dict:
         job,
         from_stage=payload.get("from"),
         shots=payload.get("shots") or None,
+        video_shots=payload.get("videoShots") or payload.get("video_shots") or None,
         media_shots=payload.get("mediaShots") or payload.get("media_shots") or None,
         all_stale=bool(payload.get("all_stale")),
     )
@@ -521,6 +531,7 @@ def dispatch(action, payload, root=None):
         "intake_validate": intake_validate,
         "asset": asset_action,
         "archive": archive_action,
+        "rename": rename_job,
         "plan_rebuild": plan_rebuild,
         "request_world_revision": request_world_revision,
     }

@@ -72,6 +72,7 @@ def plan(
     from_stage: str | None = None,
     shots: list[int] | None = None,
     media_shots: list[int] | None = None,
+    video_shots: list[int] | None = None,
     all_stale: bool = False,
 ) -> dict:
     """Every request also covers pending edits, even when their scopes differ."""
@@ -95,7 +96,11 @@ def plan(
     if full.intersection({"storyboard", "assets"}):
         full.add("shots")
 
-    requested = {"shots": set(shots or ()), "references": set(media_shots or ())}
+    requested = {
+        "shots": set(shots or ()),
+        "references": set(media_shots or ()),
+        "video": set(video_shots or ()),
+    }
     for values in requested.values():
         if not values <= indices:
             raise ValueError("Unknown shot in rebuild request")
@@ -173,6 +178,7 @@ def execute(job: Job, request: dict) -> dict:
         job,
         from_stage=request.get("from"),
         shots=request.get("shots"),
+        video_shots=request.get("videoShots") or request.get("video_shots"),
         media_shots=request.get("mediaShots") or request.get("media_shots"),
         all_stale=bool(request.get("all_stale")),
     )

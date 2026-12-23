@@ -61,7 +61,7 @@ export function planLabel(plan: RebuildPlan, t: Translate, label: (key: string) 
   if (count && (plan.counts.video_clips !== count || plan.counts.image_calls !== count)) {
     return label(plan.label);
   }
-  if (count && plan.action.type === 'shots') return t('重做 {count} 个受影响镜头（proxy、参考帧、视频）', {count});
-  if (count && plan.action.type === 'media') return t('只重做 {count} 个受影响镜头的参考帧和视频（保留 proxy）', {count});
+  if (count && plan.action.type === 'shots') return t('rebuildPlans.rebuildProxiesReferenceFramesAndClips', {count});
+  if (count && plan.action.type === 'media') return t('rebuildPlans.regenerateReferenceFramesAndClipsFor', {count});
   return label(plan.label);
 }

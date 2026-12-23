@@ -1,23 +1,24 @@
-import {LanguageSelect, useI18n} from './i18n';
+import {useI18n} from './i18n';
 import {useEffect, useMemo, useState} from 'react';
 import {Boxes, Clapperboard, FileJson, FileText, Film, Info, Loader2, Sparkles, Wand2, X} from 'lucide-react';
 import {readFileAsText} from './api';
 import {formatDuration, loadDraft, saveDraft} from './params';
-import type {Catalog, Params} from './types';
+import type {Catalog, Params, Profiles} from './types';
 
 const LABELS = {
-  h3: 'H3 ref2va 服务（无需本地 GPU）',
-  api: '网关 API（无需本地 GPU）',
-  local: '本地 MiniMax-H3（可选，需 GPU 和模型权重）',
+  api: 'newProject.gatewayApiNoLocalGpuRequired',
+  local: 'newProject.localMinimaxH3OptionalRequiresA',
+  h3: 'newProject.h3Ref2vaServiceNoLocalGpu',
 } as const;
 
 type Mode = 'idea' | 'script' | 'json';
 const MAX_SCRIPT = 60000;
 
-export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCreate, onClose}: {
+export function NewProjectDialog({open, catalog, videoBackend, profiles, busy, error, onCreate, onClose}: {
   open: boolean;
   catalog: Catalog;
   videoBackend: Params['video_backend'];
+  profiles?: Profiles;
   busy: boolean;
   error: string;
   onCreate: (body: Record<string, unknown>) => void;
@@ -38,11 +39,18 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
     if (open) {
       setMode('idea');
       const draft = loadDraft(videoBackend, catalog);
-      setParams(draft);
-      setKeywordText(draft.keywords.join(', '));
+      const videoId = draft.video_id && profiles?.videos.some((item) => item.id === draft.video_id)
+        ? draft.video_id : (profiles?.defaults.video_id || null);
+      const service = profiles?.videos.find((item) => item.id === videoId);
+      const agentId = draft.agent_id && profiles?.agents.some((item) => item.id === draft.agent_id)
+        ? draft.agent_id : (profiles?.defaults.agent_id || null);
+      const next = {...draft, gateway_id: profiles?.defaults.gateway_id || null, video_id: videoId, agent_id: agentId,
+        video_backend: (service?.backend as Params['video_backend'] | undefined) ?? draft.video_backend};
+      setParams(next);
+      setKeywordText(next.keywords.join(', '));
       setFileError('');
     }
-  }, [open, videoBackend]);
+  }, [open, videoBackend, catalog, profiles]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,11 +88,11 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
     if (mode !== 'json' || !bundleText.trim()) return '';
     try {
       const parsed = JSON.parse(bundleText);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return t('需要一个 JSON 对象');
-      if (!parsed.plotChain || !parsed.screenplay) return t('需要 plotChain 和 screenplay 两个键');
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return t('newProject.enterAJsonObject');
+      if (!parsed.plotChain || !parsed.screenplay) return t('newProject.bothPlotchainAndScreenplayAreRequired');
       return '';
     } catch (exc) {
-      return t('JSON 格式无效') + ' · ' + String(exc);
+      return t('workspace.invalidJson') + ' · ' + String(exc);
     }
   }, [bundleText, mode, t]);
 
@@ -131,33 +139,32 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
         <header className="dialog-head">
           <span className="dialog-icon is-create"><Sparkles size={18} /></span>
           <div className="dialog-copy">
-            <h2 id="new-project-title">{t('新建长视频')}</h2>
-            <p>{t('从一句话创意开始，或直接拿已经写好的剧本来出分镜、建世界。')}</p>
+            <h2 id="new-project-title">{t('app.newVideo')}</h2>
+            <p>{t('newProject.startWithAnIdeaOrUse')}</p>
           </div>
-          <LanguageSelect />
-          <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label={t('关闭')}><X size={18} /></button>
+          <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label={t('assets.close')}><X size={18} /></button>
         </header>
 
         <div className="mode-grid">
           <button type="button" className={`mode-card${mode === 'idea' ? ' is-selected' : ''}`}
             onClick={() => setMode('idea')} disabled={busy}>
-            <Sparkles size={16} /><strong>{t('一句话创意')}</strong><small>{t('让模型写情节链和剧本')}</small>
+            <Sparkles size={16} /><strong>{t('newProject.oneLineIdea')}</strong><small>{t('newProject.generateAPlotChainAndScreenplay')}</small>
           </button>
           <button type="button" className={`mode-card${mode === 'script' ? ' is-selected' : ''}`}
             onClick={() => setMode('script')} disabled={busy}>
-            <FileText size={16} /><strong>{t('粘贴剧本')}</strong><small>{t('只提取结构，不重新创作')}</small>
+            <FileText size={16} /><strong>{t('newProject.pasteScreenplay')}</strong><small>{t('newProject.extractStructureAndPreserveTheStory')}</small>
           </button>
           <button type="button" className={`mode-card${mode === 'json' ? ' is-selected' : ''}`}
             onClick={() => setMode('json')} disabled={busy}>
-            <FileJson size={16} /><strong>{t('结构化 JSON')}</strong><small>{t('带着自己的对象表导入')}</small>
+            <FileJson size={16} /><strong>{t('newProject.structuredJson')}</strong><small>{t('newProject.importYourOwnAssetLists')}</small>
           </button>
         </div>
 
         {mode === 'idea' && (
           <label className="field">
-            <span>{t('创意')} <b>*</b></span>
+            <span>{t('newProject.idea')} <b>*</b></span>
             <textarea value={idea} onChange={(event) => setIdea(event.target.value)}
-              placeholder={t('雨夜，钟表匠的孙女在打烊的旧钟表店里修好了一只停摆二十年的怀表，店里所有的钟开始倒着走')}
+              placeholder={t('newProject.onARainyNightAWatchmaker')}
               maxLength={catalog.limits.idea} rows={3} autoFocus disabled={busy} />
             <small>{idea.length} / {catalog.limits.idea}</small>
           </label>
@@ -165,27 +172,27 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
 
         {mode === 'script' && (
           <label className="field">
-            <span>{t('剧本原文')} <b>*</b></span>
+            <span>{t('newProject.screenplayText')} <b>*</b></span>
             <textarea value={scriptText} onChange={(event) => setScriptText(event.target.value)}
-              placeholder={t('把已经写好的剧本粘贴到这里。WorldMax 只从里面提取角色/场景/道具和节拍，不添加新剧情。')}
+              placeholder={t('newProject.pasteYourScreenplayHereWorldmaxExtracts')}
               rows={12} disabled={busy} autoFocus />
-            <small>{scriptText.length} / {MAX_SCRIPT} {t('· 节拍数由剧本决定')}</small>
+            <small>{scriptText.length} / {MAX_SCRIPT} {t('newProject.theScreenplayDeterminesTheBeatCount')}</small>
             <input type="file" accept=".txt,.md,text/plain,text/markdown"
               onChange={(event) => void readFile(event.target.files?.[0] || null, 'script')} disabled={busy} />
-            <small className="hint"><Info size={12} /> {t('粘贴剧本后，WorldMax 提取结构、生成分镜，再按分镜建世界。')}</small>
+            <small className="hint"><Info size={12} /> {t('newProject.worldMaxExtractsTheStructureCreatesA')}</small>
           </label>
         )}
 
         {mode === 'json' && (
           <div className="field">
-            <span>{t('结构化剧本包')} <b>*</b></span>
+            <span>{t('newProject.screenplayBundle')} <b>*</b></span>
             <textarea value={bundleText} onChange={(event) => setBundleText(event.target.value)}
               placeholder={'{"plotChain": {...}, "screenplay": {...}}'} rows={10} disabled={busy} autoFocus />
             <input type="file" accept=".json,application/json"
               onChange={(event) => void readFile(event.target.files?.[0] || null, 'json')} disabled={busy} />
             <small>
-              {t('需要 plotChain 和 screenplay 两个键。')}<a href="/api/script-template" download="worldmax-script-bundle.json">{t('下载模板')}</a>
-              {' '}{t('· 可以带自己的角色/场景/道具表，导入时只做校验，不调用模型。')}
+              {t('newProject.bothPlotchainAndScreenplayAreRequired2')}<a href="/api/script-template" download="worldmax-script-bundle.json">{t('newProject.downloadTemplate')}</a>
+              {' '}{t('newProject.includeYourOwnCharactersLocationsAnd')}
             </small>
             {jsonError && <p className="form-error">{jsonError}</p>}
           </div>
@@ -193,12 +200,12 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
 
         <div className="field-row">
           <label className="field">
-            <span>{t('片名（可选）')}</span>
+            <span>{t('newProject.titleOptional')}</span>
             <input type="text" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80}
-              placeholder={mode === 'idea' ? t('留空则用创意自动命名') : t('留空则用剧本标题')} disabled={busy} />
+              placeholder={mode === 'idea' ? t('newProject.leaveBlankToUseTheIdea') : t('newProject.leaveBlankToUseTheScreenplay')} disabled={busy} />
           </label>
           <label className="field">
-            <span>{t('题材')}</span>
+            <span>{t('newProject.genre')}</span>
             <select value={params.genre} onChange={(event) => set('genre', event.target.value)} disabled={busy}>
               {catalog.genres.map((genre) => (
                 <option key={genre.key} value={genre.key}>{genre.label}</option>
@@ -209,7 +216,7 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
         </div>
 
         <fieldset className="field">
-          <legend>{t('视觉风格')}</legend>
+          <legend>{t('newProject.visualStyle')}</legend>
           <div className="style-grid">
             {catalog.styles.map((style) => (
               <button type="button" key={style.key}
@@ -221,13 +228,13 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
               </button>
             ))}
           </div>
-          {selectedStyle && <p className="hint"><Info size={13} /> {t('画面风格提示词会写进每个镜头的渲染与视频提示。')}</p>}
+          {selectedStyle && <p className="hint"><Info size={13} /> {t('newProject.theVisualStylePromptAppliesTo')}</p>}
         </fieldset>
 
         <div className={mode === 'idea' ? 'slider-grid' : ''}>
           {mode === 'idea' && (
-            <Slider label={t('情节节点')} value={params.plots} min={catalog.limits.plots[0]} max={catalog.limits.plots[1]}
-              hint={t('选 3 个节点即可试跑。5 个以上需覆盖起因、发展、中点、高潮和结局。')}
+            <Slider label={t('newProject.plotBeats')} value={params.plots} min={catalog.limits.plots[0]} max={catalog.limits.plots[1]}
+              hint={t('newProject.try3BeatsForAPreview')}
               onChange={(value) => {
                 const next = {...params, plots: value};
                 if (next.shots < value) next.shots = value;
@@ -235,79 +242,107 @@ export function NewProjectDialog({open, catalog, videoBackend, busy, error, onCr
                 saveDraft(next);
               }} disabled={busy} />
           )}
-          <Slider label={t('镜头数')} value={shots} min={minShots} max={maxShots}
+          <Slider label={t('newProject.shotCount')} value={shots} min={minShots} max={maxShots}
             hint={mode === 'idea'
-              ? t('每个镜头 {duration} 秒（实际 {actual} 秒），决定片长。', {
+              ? t('workspace.eachShotLastsSecondsSecondsRendered', {
                 duration: params.shot_seconds,
                 actual: perShot.toFixed(2),
               })
-              : t('导入后如果节拍数超过镜头数，会自动抬高到每个情节至少一镜。')}
+              : t('newProject.importIncreasesTheShotCountIf')}
             onChange={(value) => set('shots', value)} disabled={busy} />
           <label className="field">
-            <span>{t('镜头时长')}</span>
+            <span>{t('newProject.shotLength')}</span>
             <select value={params.shot_seconds} disabled={busy}
               onChange={(event) => set('shot_seconds', Number(event.target.value) as 5 | 10 | 15)}>
-              {Object.keys(catalog.workflow.durations).map(Number).map(seconds => (
-                <option key={seconds} value={seconds}>
-                  {t('{seconds} 秒', {seconds})}{seconds === catalog.workflow.defaults.shot_seconds ? t('（默认）') : ''}
-                </option>
-              ))}
+              <option value={5}>{t('newProject.5Seconds')}</option>
+              <option value={10}>{t('newProject.10SecondsDefault')}</option>
+              <option value={15}>{t('newProject.15Seconds')}</option>
             </select>
           </label>
         </div>
 
         <div className="estimate">
           <Clapperboard size={16} />
-          <span>{t('预计片长约')} <b>{formatDuration(seconds)}</b></span>
-          {trial && <span>{t('本次试跑约')} <b>{formatDuration(trial * perShot)}</b></span>}
-          {tooLong && <em>{t('超过 10 分钟的片子建议先切成几段分别生成')}</em>}
+          <span>{t('newProject.estimatedDuration')} <b>{formatDuration(seconds)}</b></span>
+          {trial && <span>{t('app.trialDuration')} <b>{formatDuration(trial * perShot)}</b></span>}
+          {tooLong && <em>{t('newProject.considerSplittingFilmsOver10Minutes')}</em>}
         </div>
 
         <details className="advanced" open={advanced} onToggle={(event) => setAdvanced((event.target as HTMLDetailsElement).open)}>
-          <summary><Wand2 size={15} /> {t('更多选项')}</summary>
+          <summary><Wand2 size={15} /> {t('newProject.moreOptions')}</summary>
           {mode === 'idea' && (
             <>
               <div className="field-row">
                 <label className="field">
-                  <span>{t('关键词')}</span>
+                  <span>{t('newProject.keywords')}</span>
                   <input value={keywordText} onChange={({target}) => {
                     setKeywordText(target.value);
                     set('keywords', target.value.split(/[，,、]/).map(k => k.trim()).filter(Boolean));
-                  }} placeholder={t('用逗号分隔，例如：怀表，雨夜，父女')} disabled={busy} />
+                  }} placeholder={t('newProject.separateWithCommasEGPocket')} disabled={busy} />
                 </label>
                 <label className="field">
-                  <span>{t('主角设定')}</span>
-                  <input value={params.protagonist} onChange={(event) => set('protagonist', event.target.value)} placeholder={t('例如：二十岁的修表匠学徒，左撇子')} disabled={busy} />
+                  <span>{t('newProject.protagonist')}</span>
+                  <input value={params.protagonist} onChange={(event) => set('protagonist', event.target.value)} placeholder={t('newProject.aLeftHandedTwentyYearOld')} disabled={busy} />
                 </label>
               </div>
               <label className="field">
-                <span>{t('额外要求')}</span>
-                <textarea value={params.extra} onChange={(event) => set('extra', event.target.value)} rows={2} placeholder={t('例如：不要旁白；结尾留白；避免血腥')} disabled={busy} />
+                <span>{t('newProject.additionalRequirements')}</span>
+                <textarea value={params.extra} onChange={(event) => set('extra', event.target.value)} rows={2} placeholder={t('newProject.noNarrationOpenEndingAvoidGore')} disabled={busy} />
               </label>
             </>
           )}
           <label className="field">
-            <span>{t('视频后端')}</span>
-            <select value={params.video_backend} onChange={(event) => set('video_backend', event.target.value as Params['video_backend'])} disabled={busy}>
-              {catalog.workflow.videoBackends.map(key => <option key={key} value={key}>{t(LABELS[key])}</option>)}
+            <span>{t('newProject.videoBackend')}</span>
+            <select value={params.video_backend} disabled={busy || Boolean(profiles?.videos.some((item) => item.id === params.video_id))}
+              onChange={(event) => set('video_backend', event.target.value as Params['video_backend'])}>
+              {(catalog.workflow.videoBackends ?? ['api', 'h3', 'local']).map(backend => (
+                <option key={backend} value={backend}>{t(LABELS[backend])}</option>
+              ))}
             </select>
           </label>
+          {Boolean(profiles?.videos.length) && (
+            <label className="field">
+              <span>{t('newProject.videoService')}</span>
+              <select value={params.video_id ?? ''} disabled={busy}
+                onChange={(event) => {
+                  const videoId = event.target.value;
+                  const service = profiles?.videos.find((item) => item.id === videoId);
+                  const backend = (service?.backend as Params['video_backend'] | undefined) ?? videoBackend;
+                  const next = {...params, video_id: videoId || null, video_backend: backend};
+                  setParams(next);
+                  saveDraft(next);
+                }}>
+                <option value="">{t('newProject.followDefault')}</option>
+                {profiles?.videos.map((item) => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}
+              </select>
+            </label>
+          )}
+          {Boolean(profiles?.agents.length) && (
+            <label className="field">
+              <span>{t('newProject.codingAgent')}</span>
+              <select value={params.agent_id ?? ''} disabled={busy}
+                onChange={(event) => set('agent_id', event.target.value || null)}>
+                <option value="">{t('newProject.followDefault')}</option>
+                {profiles?.agents.map((item) => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}
+              </select>
+            </label>
+          )}
           <label className="field">
-            <span>{t('只做前 N 个镜头（试跑）')}</span>
-            <input type="number" min={1} max={shots} placeholder={t('留空 = 全部')}
+            <span>{t('newProject.previewOnlyTheFirstNShots')}</span>
+            <input type="number" min={1} max={shots} placeholder={t('newProject.leaveBlankForAllShots')}
               value={trial ?? ''}
               onChange={(event) => set('shots_limit', event.target.value ? Math.max(1, Math.min(shots, Number(event.target.value))) : null)}
               disabled={busy} />
-            <small>{t('先花很少的钱确认世界和画面方向对不对，之后再补全。')}</small>
+            <small>{t('newProject.checkTheWorldAndVisualStyle')}</small>
           </label>
         </details>
 
         {(error || fileError) && <p className="form-error" role="alert">{errorText(error || fileError)}</p>}
 
         <div className="dialog-actions">
-          <button type="button" onClick={onClose} disabled={busy}>{t('取消')}</button>
+          <button type="button" onClick={onClose} disabled={busy}>{t('app.cancel')}</button>
           <button type="submit" className="primary" disabled={busy || !ready}>
-            {busy ? <><Loader2 size={15} className="spin" /> {t('创建中…')}</> : <><Film size={15} /> {t('创建并开始')}</>}
+            {busy ? <><Loader2 size={15} className="spin" /> {t('newProject.creating')}</> : <><Film size={15} /> {t('newProject.createAndStart')}</>}
           </button>
         </div>
       </form>

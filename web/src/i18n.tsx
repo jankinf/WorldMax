@@ -1,11 +1,14 @@
-import {createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode} from 'react';
-import {Languages} from 'lucide-react';
-import {workspaceError} from './messages';
-import {english} from './english';
+import i18next from 'i18next';
+import {I18nextProvider, useTranslation} from 'react-i18next';
+import {useEffect, useMemo, type ReactNode} from 'react';
 import type {Catalog} from './types';
+import {workspaceError} from './messages';
+import zhCN from './locales/zh-CN.json';
+import en from './locales/en.json';
+import type {MessageKey} from './locales/keys';
 
-type Locale = 'zh-CN' | 'en';
-export type MessageKey = keyof typeof english;
+export type {MessageKey};
+export type Locale = 'zh-CN' | 'en';
 export type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
 const storageKey = 'worldmax-language';
 
@@ -19,70 +22,61 @@ function initialLocale(): Locale {
   return /^zh(-|$)/i.test(navigator.language) ? 'zh-CN' : 'en';
 }
 
-const singular: Partial<Record<MessageKey, string>> = {
-  '个镜头': 'shot', '个情节': 'plot beat', '个角色': 'character', '个场景': 'location',
-  '个道具': 'prop', '个点位': 'mark', '个机位': 'camera', '个模块': 'module',
-  '轮': 'session', '个 proxy': 'proxy', '个片段': 'clip', '张参考帧': 'reference frame',
-  '个镜头重排': 'shot to restage', '段视频': 'clip',
-  '先试跑前 {count} 个镜头': 'Preview the first shot',
-  '{count} 拍/镜': '1 beat per shot',
-  '最后 {count} 行 · 完整日志见 outputs/{job}': 'Last line · Full log in outputs/{job}',
-};
-
-function translations(locale: Locale) {
-  const en = locale === 'en';
-  const t: Translate = (key, values) => {
-    const one = values?.count === 1 ? singular[key] : undefined;
-    const text = en ? one ?? english[key] : key;
-    return values ? text.replace(/\{(\w+)\}/g, (_, name) => String(values[name])) : text;
-  };
-  // Only for labels supplied by WorldMax. Never pass prompts, logs or project text.
-  const label = (source: string) => Object.hasOwn(english, source) ? t(source as MessageKey) : source;
-  const errorText = (raw: string) => workspaceError(raw, en);
-  return {locale, t, label, errorText, separator: en ? ', ' : '、'};
-}
-
-const Language = createContext<(ReturnType<typeof translations> & {select: (locale: Locale) => void}) | null>(null);
+// Both locales ship with the app, so lookups stay synchronous and never suspend.
+// `translation` holds UI copy; `catalog` holds backend source-text labels that
+// label() resolves at runtime (genres, stages, rebuild plans, ...).
+void i18next.init({
+  resources: {'zh-CN': zhCN, en},
+  lng: initialLocale(),
+  fallbackLng: 'zh-CN',
+  supportedLngs: ['zh-CN', 'en'],
+  ns: ['translation', 'catalog'],
+  defaultNS: 'translation',
+  interpolation: {escapeValue: false},
+  react: {useSuspense: false},
+});
 
 export function LanguageProvider({children}: {children: ReactNode}) {
-  const [locale, setLocale] = useState(initialLocale);
-  const value = useMemo(() => ({
-    ...translations(locale),
-    select(next: Locale) {
-      setLocale(next);
-      try {
-        localStorage.setItem(storageKey, next);
-      } catch {
-        // Keep the in-memory choice.
-      }
-    },
-  }), [locale]);
-
-  useLayoutEffect(() => {
-    document.documentElement.lang = locale;
-    document.title = value.t('WorldMax · 一个世界，一部长片');
-  }, [locale, value]);
-
-  return <Language.Provider value={value}>{children}</Language.Provider>;
+  useEffect(() => {
+    const apply = (language: string) => {
+      document.documentElement.lang = language;
+      document.title = i18next.t('workspace.worldMaxOneWorldOneFilm');
+    };
+    apply(i18next.language);
+    i18next.on('languageChanged', apply);
+    return () => {
+      i18next.off('languageChanged', apply);
+    };
+  }, []);
+  return <I18nextProvider i18n={i18next}>{children}</I18nextProvider>;
 }
 
 export function useI18n() {
-  const value = useContext(Language);
-  if (!value) throw new Error('Missing LanguageProvider');
-  return value;
-}
-
-export function LanguageSelect() {
-  const {locale, select, t} = useI18n();
-  return (
-    <label className="language-select" title={t('界面语言')}>
-      <Languages size={15} aria-hidden="true" />
-      <select aria-label={t('界面语言')} value={locale} onChange={(event) => select(event.target.value as Locale)}>
-        <option value="zh-CN" lang="zh-CN">简体中文</option>
-        <option value="en" lang="en">English</option>
-      </select>
-    </label>
-  );
+  const {t: translate, i18n} = useTranslation();
+  const locale: Locale = i18n.resolvedLanguage === 'en' ? 'en' : 'zh-CN';
+  return useMemo(() => {
+    const isEn = locale === 'en';
+    const t: Translate = (key, values) => (values ? translate(key, {...values}) : translate(key)) as string;
+    // Only for labels supplied by WorldMax. Never pass prompts, logs or project text.
+    const label = (source: string) => (isEn && i18n.exists(source, {ns: 'catalog'})
+      ? i18n.t(source, {ns: 'catalog'})
+      : source);
+    return {
+      locale,
+      t,
+      label,
+      errorText: (raw: string) => workspaceError(raw, isEn),
+      separator: isEn ? ', ' : '、',
+      select(next: Locale) {
+        try {
+          localStorage.setItem(storageKey, next);
+        } catch {
+          // Keep the in-memory choice.
+        }
+        void i18next.changeLanguage(next);
+      },
+    };
+  }, [locale, translate, i18n]);
 }
 
 export function useCatalog(source?: Catalog): Catalog | undefined {

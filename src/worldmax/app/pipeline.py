@@ -33,6 +33,7 @@ from worldmax.core.config import (
 from worldmax.core import runlog
 from worldmax.core.job import STAGES, Job
 from worldmax.core.jsonutil import read_json
+from worldmax.core.profiles import apply_profiles, load_profiles
 from worldmax.core.workflow import DEFAULTS, shot_target
 
 RESUME_HINT = "resume with: ./worldmax resume {job}"
@@ -113,16 +114,56 @@ def resolve_params(stored: dict | None, given: dict | None) -> dict:
     return params
 
 
-def resolve_run(settings: Settings, stored: dict | None, given: dict | None) -> tuple[Settings, dict]:
+PROFILE_IDS = ("gateway_id", "agent_id", "video_id")
+
+
+def _pin_defaults(params: dict, profiles: dict) -> None:
+    for key in PROFILE_IDS:
+        if params.get(key):
+            continue
+        default = profiles["defaults"].get(key)
+        if key == "video_id" and default and params.get("video_backend"):
+            # An explicit backend (e.g. --video-backend local) can opt out of a different default.
+            if not any(
+                v["id"] == default and v["backend"] == params["video_backend"] for v in profiles["videos"]
+            ):
+                continue
+        params[key] = default or None
+
+
+def resolve_run(
+    settings: Settings,
+    stored: dict | None,
+    given: dict | None,
+    *,
+    coder_backend: str | None = None,
+    coder_auth: str | None = None,
+) -> tuple[Settings, dict]:
     params = resolve_params({"shot_seconds": settings.shot_seconds, **(stored or {})}, given)
-    params["video_backend"] = params["video_backend"] or settings.video_backend
-    return replace(settings, video_backend=params["video_backend"]), params
+    if stored is None or any(params.get(key) for key in PROFILE_IDS):
+        profiles = load_profiles()
+        if stored is None:
+            _pin_defaults(params, profiles)
+        selection = {key: params[key] for key in PROFILE_IDS}
+        if any(selection.values()):
+            settings = apply_profiles(settings, profiles, **selection).with_environment(ROOT)
+    if params["video_id"]:
+        # A pinned video service defines its own backend.
+        params["video_backend"] = settings.video_backend
+    else:
+        params["video_backend"] = params["video_backend"] or settings.video_backend
+    effective = replace(settings, video_backend=params["video_backend"])
+    if coder_backend:
+        effective.coder_backend = coder_backend
+    if coder_auth:
+        effective.coder_auth = coder_auth
+    return effective, params
 
 
 def create(idea: str, *, title: str = "", params: dict | None = None, outputs: Path | None = None) -> Job:
-    return Job.create(
-        idea, title=title, params=resolve_params(None, params), outputs=outputs or ROOT / "outputs"
-    )
+    resolved = resolve_params(None, params)
+    _pin_defaults(resolved, load_profiles())
+    return Job.create(idea, title=title, params=resolved, outputs=outputs or ROOT / "outputs")
 
 
 def run(
@@ -140,6 +181,8 @@ def run(
     allow_stale: bool = False,
     rebuild_request: dict | None = None,
     on_rebuilt=None,
+    coder_backend: str | None = None,
+    coder_auth: str | None = None,
 ) -> Path:
     settings = settings or Settings.load()
     edit_mode = bool(revise_world) or regenerate_asset
@@ -148,7 +191,9 @@ def run(
         raise ValueError("Scoped rebuilds require an existing job and no other edit mode.")
 
     def prepare(stored):
-        effective, resolved = resolve_run(settings, stored, params)
+        effective, resolved = resolve_run(
+            settings, stored, params, coder_backend=coder_backend, coder_auth=coder_auth
+        )
         problems = (
             preflight(effective, mode="world" if revise_world else "image")
             if edit_mode
@@ -167,7 +212,7 @@ def run(
         if edit_mode:
             raise ValueError("--revise-world / --regenerate-asset need an existing job (resume DIR)")
         effective, resolved = prepare(None)
-        job = create(idea, title=title, params=resolved, outputs=outputs)
+        job = Job.create(idea, title=title, params=resolved, outputs=outputs)
         report(f"[pipeline] new job: {job}")
     operation = (
         "generate"
@@ -209,7 +254,12 @@ def run(
                     if moved
                     else f"[pipeline] redoing from {from_stage}; nothing to move"
                 )
-            job.update_params(resolved)
+            # Resume overrides choose services for this execution, not subsequent runs.
+            stored = job.params
+            transient = (*PROFILE_IDS, "video_backend") if resolved["video_id"] else PROFILE_IDS
+            persisted = {k: v for k, v in resolved.items() if k not in transient}
+            persisted.update({k: stored[k] for k in transient if k in stored})
+            job.update_params(persisted)
         runlog.event(
             "settings",
             video_backend=effective.video_backend,
@@ -431,6 +481,10 @@ def _parse_args(argv) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         choices=VIDEO_BACKENDS,
         help="override the video backend. Local requires a GPU and checkpoint.",
     )
+    scope_help = "saved for new jobs; applies only to this run on resume"
+    parser.add_argument("--gateway-id", help=f"gateway profile ID; {scope_help}")
+    parser.add_argument("--agent-id", help=f"coding agent profile ID; {scope_help}")
+    parser.add_argument("--video-id", help=f"video service ID (selects backend); {scope_help}")
     if command != "generate":
         parser.add_argument(
             "--from",
@@ -484,6 +538,9 @@ def main(argv=None) -> None:
         "extra": args.extra,
         "protagonist": args.protagonist,
         "video_backend": args.video_backend,
+        "gateway_id": args.gateway_id,
+        "agent_id": args.agent_id,
+        "video_id": args.video_id,
         "shot_seconds": args.shot_seconds,
         "keywords": [k.strip() for k in args.keywords.replace("，", ",").split(",") if k.strip()]
         if args.keywords
@@ -493,12 +550,14 @@ def main(argv=None) -> None:
     try:
         job = Job.open(args.job) if args.job else None
         settings = Settings.load()
-        if args.coder_backend:
-            settings.coder_backend = args.coder_backend
-        if args.coder_auth:
-            settings.coder_auth = args.coder_auth
         if args.dry_run or args.create_only:
-            settings, resolved = resolve_run(settings, job.params if job else None, given)
+            settings, resolved = resolve_run(
+                settings,
+                job.params if job else None,
+                given,
+                coder_backend=args.coder_backend,
+                coder_auth=args.coder_auth,
+            )
             mode = "world" if args.revise_world else "image" if args.regenerate_asset else "full"
             problems = preflight(settings, mode=mode)
             if args.dry_run:
@@ -537,6 +596,8 @@ def main(argv=None) -> None:
             revise_world=args.revise_world,
             regenerate_asset=args.regenerate_asset,
             allow_stale=args.allow_stale,
+            coder_backend=args.coder_backend,
+            coder_auth=args.coder_auth,
         )
     except ValueError as exc:
         parser.error(runlog.redact(str(exc), settings))

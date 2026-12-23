@@ -1,5 +1,5 @@
 import {planLabel} from './messages';
-import {LanguageSelect, useI18n} from './i18n';
+import {useI18n} from './i18n';
 import {useEffect, useState} from 'react';
 import {Clapperboard, Loader2, RotateCcw, X} from 'lucide-react';
 import {postJson} from './api';
@@ -62,47 +62,46 @@ export function RebuildDialog({job, request, onClose, onStarted}: {
         <header className="dialog-head">
           <span className="dialog-icon"><RotateCcw size={18} /></span>
           <div className="dialog-copy">
-            <h2 id="rebuild-title">{t('重新生成')}</h2>
-            <p>{plan ? planLabel(plan, t, label) : t('正在计算受影响的范围…')}</p>
+            <h2 id="rebuild-title">{t('rebuild.rebuild')}</h2>
+            <p>{plan ? planLabel(plan, t, label) : t('rebuild.calculatingScope')}</p>
           </div>
-          <LanguageSelect />
-          <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label={t('关闭')}><X size={16} /></button>
+          <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label={t('assets.close')}><X size={16} /></button>
         </header>
 
         {error && <p className="form-error" role="alert">{errorText(error)}</p>}
-        {!plan && !error && <p className="hint"><Loader2 size={14} className="spin" /> {t('读取本次修改影响到的阶段…')}</p>}
+        {!plan && !error && <p className="hint"><Loader2 size={14} className="spin" /> {t('rebuild.checkingAffectedStages')}</p>}
         {plan && (
           <>
             <div className="plan-counts">
-              <span><b>{plan.counts.shots_restaged}</b> {t('个镜头重排', {count: plan.counts.shots_restaged})}</span>
-              <span><b>{plan.counts.image_calls}</b> {t('张参考帧', {count: plan.counts.image_calls})}</span>
-              <span><b>{plan.counts.video_clips}</b> {t('段视频', {count: plan.counts.video_clips})}</span>
+              <span><b>{plan.counts.shots_restaged}</b> {t('rebuild.shotsToRestage', {count: plan.counts.shots_restaged})}</span>
+              <span><b>{plan.counts.image_calls}</b> {t('rebuild.referenceFrames', {count: plan.counts.image_calls})}</span>
+              <span><b>{plan.counts.video_clips}</b> {t('rebuild.clips', {count: plan.counts.video_clips})}</span>
             </div>
             <div className="plan-columns">
               <div>
-                <h3>{t('会重做')}</h3>
+                <h3>{t('rebuild.rebuild2')}</h3>
                 <ul className="plan-list">
                   {plan.stages.map((stage, index) => (
                     <li key={`${stage.stage}-${index}`}>
                       {label(STAGE_LABELS[stage.stage] || stage.stage)}
-                      {stage.shots?.length ? ` · ${t('镜头')} ${stage.shots.map((idx) => idx + 1).join(separator)}` : ''}
+                      {stage.shots?.length ? ` · ${t('app.shots')} ${stage.shots.map((idx) => idx + 1).join(separator)}` : ''}
                     </li>
                   ))}
                 </ul>
               </div>
               <div>
-                <h3>{t('会保留')}</h3>
+                <h3>{t('rebuild.keep')}</h3>
                 <ul className="plan-list is-keep">{plan.keep.map((item) => <li key={item}>{label(item)}</li>)}</ul>
               </div>
             </div>
-            <p className="hint"><Clapperboard size={13} /> {t('旧文件会移到项目的 archive/，不会删除。开始后按流水线日志显示进度。')}</p>
+            <p className="hint"><Clapperboard size={13} /> {t('rebuild.previousFilesMoveToTheProject')}</p>
           </>
         )}
 
         <div className="dialog-actions">
-          <button type="button" onClick={onClose} disabled={busy}>{t('取消')}</button>
+          <button type="button" onClick={onClose} disabled={busy}>{t('app.cancel')}</button>
           <button type="button" className="primary" onClick={() => void start()} disabled={busy || !plan}>
-            {busy ? <><Loader2 size={14} className="spin" /> {t('开始中…')}</> : t('开始重建')}
+            {busy ? <><Loader2 size={14} className="spin" /> {t('rebuild.starting')}</> : t('rebuild.startRebuild')}
           </button>
         </div>
       </section>

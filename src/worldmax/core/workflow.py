@@ -14,6 +14,9 @@ DEFAULTS = {
     "keywords": [],
     "protagonist": "",
     "video_backend": None,
+    "gateway_id": None,
+    "agent_id": None,
+    "video_id": None,
     "shot_seconds": DEFAULT_SHOT_SECONDS,
 }
 

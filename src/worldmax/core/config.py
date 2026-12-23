@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -152,17 +152,33 @@ class Settings:
     # checkpoint owns its GPUs.
     video_workers: int = 3
 
+    _profile_keys: tuple[str, ...] = field(default=(), repr=False)
+
     @classmethod
     def load(cls, workspace_root: str | Path | None = None, *, use_env: bool = True) -> "Settings":
-        """Environment variables win, then ``.env``."""
+        """Apply dotenv, selected service profiles, then process overrides."""
         root = Path(workspace_root or ROOT).resolve()
         file_values = dotenv_values(root / ".env", interpolate=False)
         settings = cls()
         for item in fields(cls):
-            key = "WORLDMAX_" + item.name.upper()
-            raw = (os.getenv(key) if use_env else None) or file_values.get(key)
-            if not raw:
+            if item.name.startswith("_"):
                 continue
+            value = file_values.get("WORLDMAX_" + item.name.upper())
+            if value:
+                setattr(settings, item.name, value)
+        if (root / "profiles.json").is_file():
+            from .profiles import apply_profiles
+
+            settings = apply_profiles(settings, root=root)
+        return settings.with_environment(root, use_env=use_env)
+
+    def with_environment(self, root: Path, *, use_env=True) -> "Settings":
+        settings = replace(self)
+        for item in fields(settings):
+            if item.name.startswith("_"):
+                continue
+            key = "WORLDMAX_" + item.name.upper()
+            raw = (os.getenv(key) if use_env else None) or getattr(settings, item.name)
             if type(item.default) is int:
                 try:
                     number = int(raw)

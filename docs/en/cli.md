@@ -23,8 +23,10 @@ Check model access and quota, then remove `--dry-run` to start. Generation can i
 | `--shots` | 16 | Target one to four shots per beat. Higher targets are capped |
 | `--shot-seconds` | `WORLDMAX_SHOT_SECONDS` (10) | Choose 5, 10 or 15 seconds for 121, 242 or 363 frames |
 | `--shots-limit` | All | Work on the first N shots |
-| `--video-backend` | Configured value, initially `api` | Also accepts `local`. The job saves this choice |
+| `--video-backend` | Configured value, initially `api` | Also accepts `h3` and `local`. The job saves this choice |
 | `--coder-backend`, `--coder-auth` | Configured values, initially `codex` and `api` | Override for one invocation. Repeat on resume or configure in `.env` |
+
+Use `--gateway-id`, `--agent-id` and `--video-id` with IDs from [workspace settings](workspace.md). New projects store the selected IDs, including configured defaults. A video service selects its backend. An explicit backend skips an incompatible default service. On resume, overrides apply only to that invocation. Restore a missing profile or pass a replacement ID before retrying.
 
 ## Return to a job
 

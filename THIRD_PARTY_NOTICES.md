@@ -42,5 +42,7 @@ License Agreement. Download and use the weights under those terms.
 
 The release bundle includes a built interface in `web/dist` with code from
 [React, React DOM and Scheduler](LICENSES/React-MIT.txt),
-[Lucide React](LICENSES/Lucide.txt) and [Vite](LICENSES/Vite-MIT.txt).
+[Lucide React](LICENSES/Lucide.txt), [i18next](LICENSES/i18next-MIT.txt),
+[react-i18next](LICENSES/react-i18next-MIT.txt),
+[html-parse-stringify](LICENSES/html-parse-stringify-MIT.txt) and [Vite](LICENSES/Vite-MIT.txt).
 See `web/package-lock.json` for exact versions.

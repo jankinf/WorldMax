@@ -12,7 +12,7 @@ For frontend development, install Node.js 22 and npm. Use `uv run --locked world
 
 ## Server settings
 
-Set these variables in the shell before starting the server. The Python service reads gateway settings from the project's `.env`.
+Set these variables in the shell before starting the server. The Python service reads gateway settings from the project's `.env` and optional `profiles.json`. Keep both local.
 
 | Variable | Purpose |
 |---|---|

@@ -238,3 +238,58 @@ def test_shutdown_reaps_descendant_after_leader_exits(tmp_path, monkeypatch):
                 pass
 
     asyncio.run(check())
+
+
+def test_workspace_save_validates_both_files_and_protects_secrets(tmp_path):
+    from worldmax.core.config import ROOT
+
+    catalog = tmp_path / "web/src/catalog.json"
+    catalog.parent.mkdir(parents=True)
+    catalog.write_bytes((ROOT / "web/src/catalog.json").read_bytes())
+
+    async def check():
+        app = server.application(root=tmp_path, static=False)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            gateway = dict(name="test", base_url="https://test.invalid", api_key="private-fixture")
+            body = dict(profiles={"gateways": [gateway]}, image_workers=2)
+            saved = await client.put("/api/config", json=body)
+            for response in (saved, await client.get("/api/profiles"), await client.get("/api/config")):
+                assert response.is_success
+                assert "private-fixture" not in response.text
+            assert saved.json()["profiles"]["gateways"][0]["has_api_key"]
+            before = {name: (tmp_path / name).read_bytes() for name in [".env", "profiles.json"]}
+            gateway["name"] = "changed"
+            body["image_workers"] = "1.5"
+            invalid = await client.put("/api/config", json=body)
+            assert invalid.status_code == 422
+            for name, content in before.items():
+                assert (tmp_path / name).read_bytes() == content
+
+    asyncio.run(check())
+
+
+def test_event_history_filters_first_shot_and_ignores_broken_entries(tmp_path):
+    job = Job.create("events", outputs=tmp_path)
+    logs = job.root / "logs"
+    logs.mkdir(exist_ok=True)
+    (logs / "a.jsonl").write_text('{"event":"old","shot":0}\n')
+    (logs / "b.jsonl").write_text(
+        'broken\n{"event":"ready","shot":0,"stage":"shots"}\n{"event":"next","shot":1}\n{"event":'
+    )
+    (logs / "c.jsonl").symlink_to(logs / "b.jsonl")
+
+    async def check():
+        app = server.application(outputs=tmp_path, static=False)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            params = dict(id=job.root.name, run="b", shot=0, stage="shots")
+            response = await client.get("/api/job/events", params=params)
+            assert response.is_success
+            data = response.json()
+            assert [r["run_id"] for r in data["runs"]] == ["b", "a"]
+            assert [e["event"] for e in data["events"]] == ["ready"]
+
+    asyncio.run(check())

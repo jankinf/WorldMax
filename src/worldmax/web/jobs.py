@@ -61,6 +61,17 @@ def listing(root, runs):
         if not isinstance(meta, dict):
             continue
         item = {k: meta.get(k, "") for k in ("title", "idea", "created")}
+        item["title"] = meta.get("displayTitle") or item["title"]
+        for key, rel in (
+            ("updated", "job.json"),
+            ("final", "final/final.mp4"),
+            ("first", "shots/shot_000/video.mp4"),
+            ("reference", "shots/shot_000/reference.png"),
+        ):
+            try:
+                item[key] = (folder / rel).stat().st_mtime_ns // 1000000
+            except OSError:
+                pass
         item.update({k: meta.get(k) or {} for k in ("params", "stages", "status", "stale")})
         result.append(dict(item, id=folder.name, intake=meta.get("intake"), **runs.state(Job(folder))))
     return result
