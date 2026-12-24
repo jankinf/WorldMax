@@ -20,8 +20,8 @@ from .config import FFMPEG, FFPROBE, FPS, FRAMES, HEIGHT, WIDTH, check_video, pr
 AUDIO_RATE, AUDIO_CHANNELS = 48000, 2
 
 
-def _run(command: list[str], *, what: str) -> None:
-    proc = subprocess.run(command, capture_output=True)
+def _run(command: list[str], *, what: str, cwd: Path | None = None) -> None:
+    proc = subprocess.run(command, capture_output=True, cwd=cwd)
     if proc.returncode != 0:
         raise RuntimeError(f"{what} failed: {proc.stderr.decode('utf-8', 'replace')[-800:]}")
 
@@ -365,6 +365,17 @@ def concat(
     return output
 
 
+def burn_subtitles(video: Path, subtitles: Path, output: Path) -> None:
+    # Keep user paths out of the filter expression, including quotes and drive letters.
+    shutil.copyfile(subtitles, output.parent / "final.srt")
+    command = [FFMPEG, "-v", "error", "-i", str(video), "-vf", "subtitles=final.srt"]
+    _run(
+        [*command, "-c:v", "libx264", "-c:a", "copy", str(output)],
+        cwd=output.parent,
+        what="subtitle export",
+    )
+
+
 def version() -> str:
     """``ffmpeg -version``'s first line, or '' when it cannot be run."""
     try:
@@ -391,6 +402,7 @@ def major_version() -> int:
 
 __all__ = [
     "available",
+    "burn_subtitles",
     "check_video",
     "concat",
     "contact_sheet",

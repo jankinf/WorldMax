@@ -192,6 +192,8 @@
       "cast2": "Cast",
       "theFinalFilmHasYetTo": "The final film has yet to be assembled.",
       "downloadFinalMp4": "Download final.mp4",
+      "downloadSubtitledMp4": "MP4 with burned-in subtitles",
+      "subtitles": "Dialogue",
       "filmContactSheet": "Film contact sheet",
       "noLogEntriesYet": "No log entries yet."
     },

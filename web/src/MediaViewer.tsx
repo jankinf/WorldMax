@@ -3,7 +3,7 @@ import {ChevronLeft, ChevronRight, Maximize, Minimize, X} from 'lucide-react';
 import {useI18n} from './i18n';
 import './viewer.css';
 
-type Media = {id: string; stage: string; label: string; sub: string; media?: string};
+type Media = {id: string; stage: string; label: string; sub: string; media?: string; subtitles?: string};
 
 export function MediaViewer({id, items, onChange, onClose}: {
   id: string; items: Media[]; onChange: (id: string) => void; onClose: () => void;
@@ -80,7 +80,9 @@ function ViewerContent({item}: {item?: Media}) {
     {item.stage === 'references' ? <img src={item.media} alt={item.label} draggable={false}
       onLoad={e => setSize(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight}`)} onError={() => setError(true)}/> :
       <video ref={video} src={item.media} aria-label={item.label} controls playsInline autoPlay
-        onLoadedMetadata={e => setSize(`${e.currentTarget.videoWidth} × ${e.currentTarget.videoHeight}`)} onError={() => setError(true)}/>}
+        onLoadedMetadata={e => setSize(`${e.currentTarget.videoWidth} × ${e.currentTarget.videoHeight}`)} onError={() => setError(true)}>
+        {item.subtitles && <track kind="subtitles" srcLang="und" label={t('artifact.subtitles')} src={item.subtitles} default />}
+      </video>}
     {size && <small className="viewer-resolution">{size}</small>}
   </div>;
 }

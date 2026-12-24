@@ -23,7 +23,7 @@ type State = 'done' | 'failed' | 'stale' | 'running' | 'idle';
 type Node = {
   id: string; x: number; y: number; w: number; h: number;
   label: string; sub: string; stage: string; shot?: number;
-  state: State; scope: boolean; media?: string; action?: string;
+  state: State; scope: boolean; media?: string; subtitles?: string; action?: string;
 };
 type Edge = {a: string; b: string; kind: 'order' | 'flow' | 'anchor'};
 type Pick = {stage: string; shot?: number};
@@ -96,6 +96,7 @@ export function CanvasView({job, summary, catalog, onRebuild, preview, onPreview
         id: `stage:${step.key}`, x: colOf(step.key), y: HEAD_Y + (i < first ? i * 78 : 0),
         w: NODE_W, h: step.key === 'final' && job.finalVersion ? NODE_H : HEAD_H,
         media: step.key === 'final' && job.finalVersion ? shotUrl(job.id, 'final/final.mp4', String(job.finalVersion)) : undefined,
+        subtitles: step.key === 'final' && job.hasSubtitles ? shotUrl(job.id, 'final/final.vtt', String(job.finalVersion)) : undefined,
         label: label(step.label), stage: step.key, state, scope: false,
         sub: progress?.total ? `${progress.done}/${progress.total}` : t(STATE_LABEL[state]),
       };

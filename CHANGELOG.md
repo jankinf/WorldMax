@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Generate subtitles from storyboard dialogue. Toggle them in the player or download an SRT or a separate subtitled MP4.
+
 - Feature [Midnight Train](docs/demo/final.mp4) with its [Three.js proxy](docs/demo/proxy.mp4) and [synchronized player](docs/demo/index.html). Use its first shot for the optional local GPU test.
 
 - Support rigid subjects in proxy and reference generation. Recheck source and delivery files before resuming an unfinished world.
