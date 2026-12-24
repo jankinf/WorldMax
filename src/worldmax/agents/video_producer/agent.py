@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextvars import copy_context
-from html import escape
 from pathlib import Path
 from typing import Callable
 
@@ -17,7 +16,7 @@ from worldmax.backends import video
 from worldmax.core import ffmpeg, runlog
 from worldmax.core.config import CLIP_SECONDS, DEFAULT_SHOT_SECONDS, FPS, Settings, check_video, shot_timing
 from worldmax.core.fingerprint import fingerprint, shot_inputs
-from worldmax.core.jsonutil import read_json, write_json, write_text
+from worldmax.core.jsonutil import read_json, write_json
 
 from . import schedule
 
@@ -733,46 +732,6 @@ def run(
     return records
 
 
-def _write_subtitles(film: Path, shots: list[dict], duration: float) -> None:
-    """Use the same frame-based shot clock as the assembled film."""
-
-    def stamp(seconds, separator):
-        minutes, ms = divmod(round(seconds * 1000), 60000)
-        return f"{minutes // 60:02}:{minutes % 60:02}:{ms // 1000:02}{separator}{ms % 1000:03}"
-
-    cues = []
-    for index, shot in enumerate(shots):
-        offset = index * duration
-        lines = shot.get("dialogue") or []
-        cursor = 0.0
-        for i, line in enumerate(lines):
-            start, end = line.get("t0"), line.get("t1")
-            if start is None or end is None:
-                # Divide the gap up to the next timed line among untimed lines.
-                stop = next(
-                    (j for j in range(i + 1, len(lines)) if lines[j].get("t0") is not None), len(lines)
-                )
-                limit = lines[stop]["t0"] if stop < len(lines) else duration
-                start, end = cursor, cursor + (limit - cursor) / (stop - i)
-                if limit <= cursor:
-                    start, end = i * duration / len(lines), (i + 1) * duration / len(lines)
-            cursor = min(end, duration)
-            if start < cursor:
-                cues.append((offset + start, offset + cursor, " ".join(line["line"].splitlines())))
-
-    cues.sort(key=lambda cue: cue[0])
-    for suffix, separator in ((".srt", ","), (".vtt", ".")):
-        path = film.with_suffix(suffix)
-        if not cues:
-            path.unlink(missing_ok=True)
-            continue
-        blocks = ["WEBVTT"] if suffix == ".vtt" else []
-        for number, (start, end, text) in enumerate(cues, 1):
-            times = f"{stamp(start, separator)} --> {stamp(end, separator)}"
-            blocks.append(f"{number}\n{times}\n{escape(text, quote=False) if suffix == '.vtt' else text}")
-        write_text(path, "\n\n".join(blocks) + "\n")
-
-
 def assemble(job, shot_list, *, partial: bool = False, report: Callable[[str], None] = print) -> Path:
     """Concatenate the clips in shot order into ``final/final.mp4``.
 
@@ -801,7 +760,6 @@ def assemble(job, shot_list, *, partial: bool = False, report: Callable[[str], N
         expected_frames=len(clips) * timing.frames,
         sheet=job.final_dir / "final.png",
     )
-    _write_subtitles(final, shots[: len(clips)], timing.duration)
     job.mark(
         "final",
         clips=len(clips),

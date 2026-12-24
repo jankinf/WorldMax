@@ -137,7 +137,6 @@ def detail(job, runs):
         world=optional(root / "world/world.json"),
         shots=shots,
         finalVersion=version,
-        hasSubtitles=(job.final_dir / "final.vtt").is_file(),
         shotTiming=timing,
         assets=library_view(library) if library else None,
         assetOverrides=optional(root / "assets/overrides.json") or {},

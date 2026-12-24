@@ -47,10 +47,6 @@ Open **Canvas** to compare each shot’s proxy, reference and video. Drag on emp
 
 Resolve pending edits before resuming. For a limited preview, use **Finish film** to clear the limit. See [logs and recovery](diagnostics.md) if blocked.
 
-## Film subtitles
-
-When shots contain dialogue, assembly writes `final/final.srt` and `final/final.vtt` using storyboard timing. Untimed lines get equal slots in their shot. Speech may differ from the planned timing. In the film view, toggle subtitles in the player, download the SRT, or choose **MP4 with burned-in subtitles**. This export requires FFmpeg with libass and a font for the dialogue language. It leaves `final.mp4` unchanged.
-
 ## Stopping work
 
 Closing a browser tab leaves the server and its tasks running. Stopping the server

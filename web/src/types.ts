@@ -224,7 +224,6 @@ export type JobDetail = {
   world: World | null;
   shots: Shot[] | null;
   finalVersion?: number;
-  hasSubtitles: boolean;
   shotTiming: {frames: number; seconds: number; requested: number; count: number; beats: number} | null;
   assets: Library | null;
   assetOverrides: Record<string, AssetOverride>;
