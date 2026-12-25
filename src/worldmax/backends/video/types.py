@@ -1,4 +1,5 @@
 """Shared clip results and failure categories."""
+
 from dataclasses import dataclass
 from pathlib import Path
 

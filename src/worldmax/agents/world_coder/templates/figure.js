@@ -1,19 +1,12 @@
-// The world's one character builder: a blockout proxy player.
-//
-// A blockout is not the film. A photoreal model repaints every frame afterwards and
-// keeps only where things are, how big they are and when they move — so a cast member
-// is a real-scale cylinder with a head sphere and a nose box, and nothing else.
-// Articulated limbs, hands and feet are erased by the repaint and cost tokens to
-// author, so they are deliberately absent: the named joints exist as empty groups so
-// a shot program can still rotate them, but rotating an empty group moves nothing.
-//
-// The pipeline owns this file. Do not edit it and do not write another character
-// builder: pass height, shoulder width and flat colours to this function.
+// Shared proxy builder. Humans use a simple upright marker. Rigid subjects
+// keep their actual silhouette and ground contact without acquiring human features.
+// Empty joints keep the same shot interface for both forms.
 
 export const DEFAULT_HEIGHT = 1.75;
 
 export function figure(THREE, spec) {
   const H = spec.height || DEFAULT_HEIGHT;      // metres, from world.json
+  if (spec.parts !== undefined) return rigidFigure(THREE, spec, H);
   const R = (spec.shoulderWidth || 0.24 * H) / 2;
   const HR = H / 15;                            // head radius
   const HEAD_Y = H - HR;                        // the top of the head is exactly H
@@ -39,6 +32,10 @@ export function figure(THREE, spec) {
   nose.position.set(0, HEAD_Y - 0.01, HR * 0.88);
   root.add(nose);
 
+  return handles(THREE, root, head);
+}
+
+function handles(THREE, root, head) {
   const empty = () => new THREE.Group();        // joint names kept; the limbs are not built
   return {
     root,
@@ -49,4 +46,38 @@ export function figure(THREE, spec) {
       thighL: empty(), thighR: empty(), shinL: empty(), shinR: empty(),
     },
   };
+}
+
+// Dimensions and centres are in metres. Local +Z faces forward, +Y points up.
+function rigidFigure(THREE, spec, height) {
+  if (!Array.isArray(spec.parts) || !spec.parts.length || spec.parts.length > 12) {
+    throw new Error("A rigid proxy requires 1 to 12 parts");
+  }
+  const root = new THREE.Group();
+  root.name = spec.name || "subject";
+  const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+  for (const {size, center, color, axis} of spec.parts) {
+    if (!vector(size) || !size.every(n => n > 0) || !vector(center)) {
+      throw new Error("Each part needs a positive size and a center in metres");
+    }
+    const material = new THREE.MeshStandardMaterial({color: color ?? spec.cloth ?? 0x888888, roughness: 0.9});
+    let geometry;
+    if (axis === undefined) {
+      geometry = new THREE.BoxGeometry(...size);
+    } else {
+      if (!["x", "y", "z"].includes(axis)) throw new Error("Cylinder axis must be x, y or z");
+      geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
+      if (axis === "x") geometry.rotateZ(Math.PI / 2);
+      if (axis === "z") geometry.rotateX(Math.PI / 2);
+      geometry.scale(...size);
+    }
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.fromArray(center);
+    root.add(mesh);
+  }
+  const bounds = new THREE.Box3().setFromObject(root);
+  if (Math.abs(bounds.min.y) > 0.001 || Math.abs(bounds.max.y - height) > 0.001) {
+    throw new Error("Rigid proxy must span y=0 to its declared height");
+  }
+  return handles(THREE, root, new THREE.Group());
 }

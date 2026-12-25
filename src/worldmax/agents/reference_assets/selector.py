@@ -33,7 +33,7 @@ CLOSE_SIZES = ("medium_close", "close_up", "extreme_close_up")
 # model — it is a block of vision tokens in the same packed sequence the clip is
 # denoised in, so packing four subjects per sheet keeps that sequence short.
 SHEET_CELLS = 4
-SHEET_CELL = 768          # one cell; a 2x2 sheet is therefore 1536x1536
+SHEET_CELL = 768  # one cell; a 2x2 sheet is therefore 1536x1536
 
 
 def _sheet(paths: list[str], output: Path, columns: int) -> Path:
@@ -50,8 +50,9 @@ def _sheet(paths: list[str], output: Path, columns: int) -> Path:
             tile = source.convert("RGB")
         # contain, not cover: a full body must not be cropped to fit the cell
         scale = min(SHEET_CELL / tile.width, SHEET_CELL / tile.height)
-        tile = tile.resize((max(1, round(tile.width * scale)), max(1, round(tile.height * scale))),
-                           Image.Resampling.LANCZOS)
+        tile = tile.resize(
+            (max(1, round(tile.width * scale)), max(1, round(tile.height * scale))), Image.Resampling.LANCZOS
+        )
         x = (index % columns) * SHEET_CELL + (SHEET_CELL - tile.width) // 2
         y = (index // columns) * SHEET_CELL + (SHEET_CELL - tile.height) // 2
         sheet.paste(tile, (x, y))
@@ -60,8 +61,9 @@ def _sheet(paths: list[str], output: Path, columns: int) -> Path:
     return output
 
 
-def identity_groups(shot: dict, lib: dict, entries: list[tuple[str, str]],
-                    out_dir: Path | None = None) -> list[dict]:
+def identity_groups(
+    shot: dict, lib: dict, entries: list[tuple[str, str]], out_dir: Path | None = None
+) -> list[dict]:
     """Group this shot's library images into the appearance images the video model gets.
 
     Only what this shot shows is packed, and nothing is packed when there is nothing
@@ -85,13 +87,13 @@ def identity_groups(shot: dict, lib: dict, entries: list[tuple[str, str]],
         head = label.split(" — ")[0]
         if head.startswith("the place "):
             kind = "location"
-            subject = head[len("the place "):].split(" as it looks")[0].strip()
+            subject = head[len("the place ") :].split(" as it looks")[0].strip()
         elif head.startswith("the object "):
-            kind, subject = "prop", head[len("the object "):].strip()
+            kind, subject = "prop", head[len("the object ") :].strip()
         else:
             kind, subject = "character", head.strip()
         key = (kind, subject)
-        if key in by_subject:                     # another view of the same subject
+        if key in by_subject:  # another view of the same subject
             by_subject[key]["paths"].append(path)
             by_subject[key]["labels"].append(label)
             continue
@@ -108,20 +110,28 @@ def identity_groups(shot: dict, lib: dict, entries: list[tuple[str, str]],
             continue
         if kind == "location":
             group = of_kind[0]
-            sheet = {"kind": kind, "subjects": [group["subject"]],
-                     "paths": group["paths"][:1], "labels": group["labels"][:1]}
+            sheet = {
+                "kind": kind,
+                "subjects": [group["subject"]],
+                "paths": group["paths"][:1],
+                "labels": group["labels"][:1],
+            }
             if out_dir is not None:
-                sheet["sheet"] = str(_sheet(sheet["paths"], out_dir / "sheet_location_1.png",
-                                            columns=1)) if len(sheet["paths"]) > 1 else \
-                                 sheet["paths"][0]
+                sheet["sheet"] = (
+                    str(_sheet(sheet["paths"], out_dir / "sheet_location_1.png", columns=1))
+                    if len(sheet["paths"]) > 1
+                    else sheet["paths"][0]
+                )
             sheets.append(sheet)
             continue
         for start in range(0, len(of_kind), SHEET_CELLS):
-            chunk = of_kind[start:start + SHEET_CELLS]
-            sheet = {"kind": kind,
-                     "subjects": [g["subject"] for g in chunk],
-                     "paths": [p for g in chunk for p in g["paths"]],
-                     "labels": [label for g in chunk for label in g["labels"]]}
+            chunk = of_kind[start : start + SHEET_CELLS]
+            sheet = {
+                "kind": kind,
+                "subjects": [g["subject"] for g in chunk],
+                "paths": [p for g in chunk for p in g["paths"]],
+                "labels": [label for g in chunk for label in g["labels"]],
+            }
             if out_dir is not None:
                 # One subject is passed through untouched: there is nothing to pack.
                 if len(sheet["paths"]) == 1:
@@ -169,8 +179,9 @@ def resolve_state_ids(shot: dict, world: dict) -> list[str]:
     return warnings
 
 
-def entries_for(shot: dict, lib: dict, world: dict | None = None,
-                report: Callable[[str], None] | None = None) -> tuple[list[tuple[str, str]], list[str]]:
+def entries_for(
+    shot: dict, lib: dict, world: dict | None = None, report: Callable[[str], None] | None = None
+) -> tuple[list[tuple[str, str]], list[str]]:
     """``([(label, path)], dropped)`` — the library images for this shot, most important first."""
     say = report or (lambda _line: None)
     if world:
@@ -187,11 +198,18 @@ def entries_for(shot: dict, lib: dict, world: dict | None = None,
             # Painting from the base still works, but the frame will not match the
             # beat; say so instead of letting it pass as correct.
             available = ", ".join(sorted(place["variants"].keys())) or "none"
-            say(f"[shot {shot['idx']:03d}] no scene variant for {key!r} "
-                f"(have: {available}); using the base image")
+            say(
+                f"[shot {shot['idx']:03d}] no scene variant for {key!r} "
+                f"(have: {available}); using the base image"
+            )
         path = variant["path"] if variant else place["base"]
-        entries.append((f"the place {shot['location']} as it looks in this shot — copy its materials, "
-                        "colours and set dressing", path))
+        entries.append(
+            (
+                f"the place {shot['location']} as it looks in this shot — copy its materials, "
+                "colours and set dressing",
+                path,
+            )
+        )
     view = "closeup" if shot.get("shotSize") in CLOSE_SIZES else "front"
     for name in shot.get("cast", []):
         portrait = lib["characters"].get(name)
@@ -203,16 +221,23 @@ def entries_for(shot: dict, lib: dict, world: dict | None = None,
             sid = (shot.get("propStateIds") or {}).get(name)
             path = prop["states"][sid]["path"] if sid and sid in prop["states"] else prop["base"]
             entries.append((f"the object {name} — copy its look", path))
-    keep = entries[:MAX_REFERENCES - 1]
-    dropped = [label.split(" — ")[0] for label, _ in entries[MAX_REFERENCES - 1:]]
+    keep = entries[: MAX_REFERENCES - 1]
+    dropped = [label.split(" — ")[0] for label, _ in entries[MAX_REFERENCES - 1 :]]
     missing = [path for _, path in keep if not Path(path).is_file()]
     if missing:
         raise AssetError(f"shot {shot['idx']}: library images missing {missing}; run the assets stage")
     return keep, dropped
 
 
-def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
-                 report: Callable[[str], None] = print, world: dict | None = None) -> dict:
+def prepare_shot(
+    settings: Settings,
+    job,
+    chain,
+    shot: dict,
+    lib: dict,
+    report: Callable[[str], None] = print,
+    world: dict | None = None,
+) -> dict:
     idx = shot["idx"]
     out = job.shot_dir(idx)
     reference = out / "reference.png"
@@ -227,17 +252,20 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
         raise AssetError(f"Inputs changed for shot {idx + 1}. Rebuild its reference frames before resuming.")
     tail = out / "reference_last.png"
     keyframes = settings.video_backend == "api" and settings.video_reference == "keyframes"
-    for frame in ([reference, tail] if keyframes else [reference]):
+    for frame in [reference, tail] if keyframes else [reference]:
         if frame.is_file():
             try:
                 with Image.open(frame) as cached:
                     cached.load()
             except OSError as exc:
-                raise AssetError(f"Invalid cached frame {frame}. Rebuild the reference frames explicitly.") from exc
+                raise AssetError(
+                    f"Invalid cached frame {frame}. Rebuild the reference frames explicitly."
+                ) from exc
     if reference.is_file() and record_path.is_file() and (not keyframes or tail.is_file()):
         # Reconstruct missing appearance sheets without repainting the reference.
         if record.get("identity") is None or any(
-                not Path(item.get("sheet", "")).is_file() for item in record["identity"]):
+            not Path(item.get("sheet", "")).is_file() for item in record["identity"]
+        ):
             record["identity"] = identity_groups(shot, lib, entries, out)
             record["dropped"] = dropped
             write_json(record_path, record)
@@ -253,17 +281,27 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
     # decision, made once, so the painted frame and the clip cannot disagree about
     # what the film is supposed to look like.
     identity = identity_groups(shot, lib, entries, out)
-    evidence = [sheet["sheet"] for sheet in identity
-                if Path(sheet["sheet"]).is_file() and Path(sheet["sheet"]) not in
-                {str(Path(first))}]
+    evidence = [
+        sheet["sheet"]
+        for sheet in identity
+        if Path(sheet["sheet"]).is_file() and Path(sheet["sheet"]) not in {str(Path(first))}
+    ]
     prompt = prompts.shot_frame(shot, chain, identity)
     write_text(out / "reference_prompt.txt", prompt)
     if not reference.is_file():
-        image.generate(settings, prompt, reference, references=[first] + [Path(p) for p in evidence],
-                       size=REFERENCE_SIZE)
-    record = {"inputVersion": version, "idx": idx, "reference": str(reference), "proxyFrame": str(first),
-              "library": [{"label": label, "path": path} for label, path in entries],
-              "dropped": dropped, "model": settings.image_model, "identity": identity}
+        image.generate(
+            settings, prompt, reference, references=[first] + [Path(p) for p in evidence], size=REFERENCE_SIZE
+        )
+    record = {
+        "inputVersion": version,
+        "idx": idx,
+        "reference": str(reference),
+        "proxyFrame": str(first),
+        "library": [{"label": label, "path": path} for label, path in entries],
+        "dropped": dropped,
+        "model": settings.image_model,
+        "identity": identity,
+    }
 
     # Persist first-frame provenance even if the following paid call fails.
     write_json(record_path, record)
@@ -272,20 +310,34 @@ def prepare_shot(settings: Settings, job, chain, shot: dict, lib: dict,
     # constraint. Every other path carries motion with the proxy clip and needs no
     # tail, so it is not drawn and not paid for.
     if keyframes:
-        tail_prompt = ("This is the LAST frame of the same shot: same scene, same people, "
-                       "same place; only pose and position are as in Image 0.\n\n" + prompt)
+        tail_prompt = (
+            "This is the LAST frame of the same shot: same scene, same people, "
+            "same place; only pose and position are as in Image 0.\n\n" + prompt
+        )
         if not tail.is_file():
-            image.generate(settings, tail_prompt, tail,
-                           references=[ffmpeg.last_frame(proxy, out / "proxy_last.png")]
-                           + [Path(p) for _, p in entries], size=REFERENCE_SIZE)
+            image.generate(
+                settings,
+                tail_prompt,
+                tail,
+                references=[ffmpeg.last_frame(proxy, out / "proxy_last.png")] + [Path(p) for _, p in entries],
+                size=REFERENCE_SIZE,
+            )
         write_text(out / "reference_last_prompt.txt", tail_prompt)
         record["reference_last"] = str(tail)
     write_json(record_path, record)
     return record
 
 
-def run(settings: Settings, job, chain, shot_list, lib: dict, *,
-        report: Callable[[str], None] = print, world: dict | None = None) -> list[dict]:
+def run(
+    settings: Settings,
+    job,
+    chain,
+    shot_list,
+    lib: dict,
+    *,
+    report: Callable[[str], None] = print,
+    world: dict | None = None,
+) -> list[dict]:
     """Paint every shot's first frame, in parallel.
 
     ``world`` lets each shot resolve its own state ids, so a caller that hands over the
@@ -302,8 +354,7 @@ def run(settings: Settings, job, chain, shot_list, lib: dict, *,
             return prepare_shot(settings, job, chain, shot, lib, report, world)
 
     with ThreadPoolExecutor(max_workers=max(1, settings.image_workers)) as pool:
-        futures = {pool.submit(copy_context().run, prepare, shot): shot["idx"]
-                   for shot in ready}
+        futures = {pool.submit(copy_context().run, prepare, shot): shot["idx"] for shot in ready}
         for future in as_completed(futures):
             idx = futures[future]
             try:
@@ -314,7 +365,9 @@ def run(settings: Settings, job, chain, shot_list, lib: dict, *,
             except Exception as exc:
                 errors.append(f"shot {idx}: {type(exc).__name__}: {exc}")
     if errors:
-        raise AssetError("some shot references failed (re-run to retry only these):\n  " + "\n  ".join(errors))
+        raise AssetError(
+            "some shot references failed (re-run to retry only these):\n  " + "\n  ".join(errors)
+        )
     job.mark(STAGE, done=len(records), total=len(shot_list.shots))
     return [records[idx] for idx in sorted(records)]
 

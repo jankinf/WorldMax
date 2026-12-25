@@ -1,4 +1,5 @@
 """Content identifiers for local artifacts and in-flight gateway requests."""
+
 from __future__ import annotations
 
 import hashlib
@@ -7,15 +8,26 @@ from pathlib import Path
 from typing import Iterable
 
 SHOT_FIELDS = (
-    "plotId", "location", "shotSize", "cameraMove", "lens", "cameraNote", "ffDesc", "beats",
-    "cast", "props", "dialogue", "audioDesc",
+    "plotId",
+    "location",
+    "shotSize",
+    "cameraMove",
+    "lens",
+    "cameraNote",
+    "ffDesc",
+    "beats",
+    "cast",
+    "props",
+    "dialogue",
+    "audioDesc",
 )
 
 
 def shot_inputs(shot: dict) -> dict:
     """Exclude derived state IDs, paths and UI fields from edit comparisons."""
-    return {name: shot.get(name, [] if name in ("cast", "props", "dialogue") else None)
-            for name in SHOT_FIELDS}
+    return {
+        name: shot.get(name, [] if name in ("cast", "props", "dialogue") else None) for name in SHOT_FIELDS
+    }
 
 
 def fingerprint(data: object, files: Iterable[Path] = ()) -> str:

@@ -53,8 +53,9 @@ CONTRACT = """
 scenes 必须与要求的情节一一对应、同序；说话人必须是该情节的 involvedCharacters。"""
 
 
-def messages(chain, plot_ids: list[int], *, previous_scene: str = "",
-             voice_memory: dict[str, list[str]] | None = None) -> list[dict]:
+def messages(
+    chain, plot_ids: list[int], *, previous_scene: str = "", voice_memory: dict[str, list[str]] | None = None
+) -> list[dict]:
     outline = "\n".join(
         f"[{plot['plotId']}] {plot['title']}｜{plot['location']}｜{plot.get('timeOfDay', '')}｜"
         f"出场：{'、'.join(plot['involvedCharacters'])}｜{plot['actionPrompt']}"
@@ -68,9 +69,13 @@ def messages(chain, plot_ids: list[int], *, previous_scene: str = "",
     targets = []
     for plot_id in plot_ids:
         plot = chain.plots[plot_id - 1]
-        props = "、".join(
-            f"{name}（{plot.get('propStates', {}).get(name, '常态')}）" for name in plot.get("keyProps", [])
-        ) or "无"
+        props = (
+            "、".join(
+                f"{name}（{plot.get('propStates', {}).get(name, '常态')}）"
+                for name in plot.get("keyProps", [])
+            )
+            or "无"
+        )
         targets.append(
             f"[情节 {plot_id}] {plot['title']}\n"
             f"场景：{plot['location']}｜{plot.get('timeOfDay', '')}｜场景变化：{plot.get('locationState') or '无'}\n"

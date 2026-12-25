@@ -14,14 +14,26 @@ from typing import Callable
 
 from worldmax.backends import video
 from worldmax.core import ffmpeg, runlog
-from worldmax.core.config import (CLIP_SECONDS, DEFAULT_SHOT_SECONDS, FPS, Settings, check_video,
-                         shot_timing)
+from worldmax.core.config import CLIP_SECONDS, DEFAULT_SHOT_SECONDS, FPS, Settings, check_video, shot_timing
 from worldmax.core.fingerprint import fingerprint, shot_inputs
 from worldmax.core.jsonutil import read_json, write_json
 
 from . import schedule
 
 STAGE = "video"
+
+
+def _backend_identity(settings: Settings):
+    if settings.video_backend == "h3":
+        return (
+            "h3",
+            settings.h3_endpoint,
+            settings.h3_model,
+            settings.h3_media,
+            settings.h3_steps,
+            settings.seed,
+        )
+    return (settings.video_backend, settings.video_reference)
 
 
 class InvalidClipError(ValueError):
@@ -39,13 +51,18 @@ class VideoWorker:
     def __enter__(self) -> "VideoWorker":
         if self.settings.video_backend == "local":
             from worldmax.backends.video.backbone import H3
-            self.report(f"[video] loading the backbone from {self.settings.model_root} "
-                        f"(text on {self.settings.text_device}, generation on "
-                        f"{self.settings.generation_device})")
+
+            self.report(
+                f"[video] loading the backbone from {self.settings.model_root} "
+                f"(text on {self.settings.text_device}, generation on "
+                f"{self.settings.generation_device})"
+            )
             self.runner = H3(self.settings.text_device, self.settings.generation_device)
             self.runner.load(self.settings.model_root)
-            self.report(f"[video] backbone ready: transformer on {self.runner.transformer_device}, "
-                        f"text encoder on {self.runner.text_encoder_device}")
+            self.report(
+                f"[video] backbone ready: transformer on {self.runner.transformer_device}, "
+                f"text encoder on {self.runner.text_encoder_device}"
+            )
         return self
 
     def __exit__(self, *exc) -> None:
@@ -53,9 +70,15 @@ class VideoWorker:
             self.runner.close()
             self.runner = None
 
-    def render(self, job, shot: dict, style: str = "", film_prompt: str = "",
-               anchor: Path | None = None,
-               anchor_role: str = schedule.ANCHOR_REFERENCE) -> dict:
+    def render(
+        self,
+        job,
+        shot: dict,
+        style: str = "",
+        film_prompt: str = "",
+        anchor: Path | None = None,
+        anchor_role: str = schedule.ANCHOR_REFERENCE,
+    ) -> dict:
         """Render one shot's clip from its proxy and reference.
 
         ``anchor`` is the previous shot's generated last frame, passed when the
@@ -69,7 +92,8 @@ class VideoWorker:
         proxy = out / "proxy.mp4"
         reference = out / "reference.png"
         clip = out / "video.mp4"
-        def input_version(keyframes: bool) -> str:
+
+        def input_version(keyframes: bool, *, legacy=False) -> str:
             files = [proxy, reference]
             if keyframes:
                 files.append(out / "reference_last.png")
@@ -78,13 +102,33 @@ class VideoWorker:
                 if anchor:
                     files.append(anchor)
             role = anchor_role if anchor and not keyframes else None
-            return fingerprint([shot_inputs(shot), style, film_prompt, role], files)
+            inputs = [shot_inputs(shot), style, film_prompt, role]
+            if legacy:
+                return fingerprint(inputs, files)
+            return "v2:" + fingerprint([*inputs, _backend_identity(self.settings)], files).split(":", 1)[1]
+
+        if self.settings.video_backend != "api" and (out / "video.task.json").exists():
+            raise video.SubmissionError("Resume the existing API task before switching video backends.")
+        if self.settings.video_backend != "h3" and any((out / "video.h3windows").glob("clip_*.task.json")):
+            raise video.SubmissionError("Resume the existing H3 task before switching video backends.")
 
         if clip.is_file():
             cached = read_json(out / "video.json") if (out / "video.json").is_file() else {"idx": idx}
             try:
-                if "inputVersion" in cached and cached["inputVersion"] != input_version(cached["keyframes"]):
-                    raise ValueError("Video inputs changed")
+                version = cached.get("inputVersion")
+                if cached.get("backend", self.settings.video_backend) != self.settings.video_backend:
+                    raise ValueError("Video backend changed")
+                if version is not None:
+                    legacy = version.startswith("v1:") if isinstance(version, str) else False
+                    if legacy:
+                        expected = (
+                            self.settings.video_backend == "api"
+                            and self.settings.video_reference == "keyframes"
+                        )
+                        if cached.get("backend") not in ("api", "local") or expected != cached["keyframes"]:
+                            raise ValueError("Video backend or reference mode changed")
+                    if version != input_version(cached["keyframes"], legacy=legacy):
+                        raise ValueError("Video inputs changed")
                 check_video(clip, frames=shot_timing(self.settings.shot_seconds).frames)
             except (ValueError, KeyError, TypeError, ZeroDivisionError, OSError) as exc:
                 raise InvalidClipError(
@@ -92,13 +136,15 @@ class VideoWorker:
                     "or explicitly rebuild this shot in the workspace. No automatic resubmission."
                 ) from exc
             last = out / "last_frame.png"
-            if not last.is_file() or not last.stat().st_size or last.stat().st_mtime_ns < clip.stat().st_mtime_ns:
+            if (
+                not last.is_file()
+                or not last.stat().st_size
+                or last.stat().st_mtime_ns < clip.stat().st_mtime_ns
+            ):
                 ffmpeg.last_frame(clip, last)
             runlog.event("clip.reused")
             self.report(f"[video] shot {idx:03d} kept")
             return cached
-        if self.settings.video_backend == "local" and (out / "video.task.json").exists():
-            raise video.SubmissionError("Resume the existing API task before switching to local video.")
         if not proxy.is_file():
             raise FileNotFoundError(f"shot {idx} has no proxy.mp4; run the shots stage first")
         if not reference.is_file():
@@ -110,7 +156,8 @@ class VideoWorker:
             # Every window requires the appearance sheets from the reference stage.
             raise RuntimeError(
                 f"shot {idx:03d}: reference_record.json carries no appearance sheets; "
-                "re-run the references stage so the video model receives the library images")
+                "re-run the references stage so the video model receives the library images"
+            )
         # The prompt names the images, so it has to be built after they are known: the
         # API backend sends one call for the whole shot with every sheet attached, and a
         # legend that does not name them leaves the model guessing which picture is
@@ -124,40 +171,66 @@ class VideoWorker:
         if keyframes:
             prompt_anchor = None
         version = input_version(keyframes)
-        prompt = prompt_for(shot, style, film_prompt, identity=identity_groups,
-                            anchor=prompt_anchor, anchor_role=anchor_role)
+        prompt = prompt_for(
+            shot, style, film_prompt, identity=identity_groups, anchor=prompt_anchor, anchor_role=anchor_role
+        )
         # A shot longer than one model pass is rendered window by window; each pass
         # must read only its own beats, or the second pass replays the opening.
         timing = shot_timing(self.settings.shot_seconds)
         window_prompts = None
-        if self.settings.video_backend == "local" and timing.windows > 1:
+        if self.settings.video_backend in ("local", "h3") and timing.windows > 1:
             window_prompts = [
-                prompt_for(shot, style, film_prompt, window=index,
-                           window_start=index * CLIP_SECONDS, window_seconds=CLIP_SECONDS,
-                           window_count=timing.windows, identity=identity_groups,
-                           anchor=prompt_anchor, anchor_role=anchor_role)
+                prompt_for(
+                    shot,
+                    style,
+                    film_prompt,
+                    window=index,
+                    window_start=index * CLIP_SECONDS,
+                    window_seconds=CLIP_SECONDS,
+                    window_count=timing.windows,
+                    identity=identity_groups,
+                    anchor=prompt_anchor,
+                    anchor_role=anchor_role,
+                )
                 for index in range(timing.windows)
             ]
         attempts = self.settings.clip_retries + 1
         last: Exception | None = None
         for attempt in range(1, attempts + 1):
             runlog.event("clip.attempt", attempt=attempt)
-            seed = self.settings.seed + attempt - 1  # a retry must not replay the same failure
-            self.report(f"[video] shot {idx:03d}: rendering ({attempt}/{attempts}) via "
-                        f"{self.settings.video_backend}, seed {seed}")
+            # Each H3 window owns its seed across polling, download and process restarts.
+            seed = (
+                self.settings.seed
+                if self.settings.video_backend == "h3"
+                else self.settings.seed + attempt - 1
+            )
+            self.report(
+                f"[video] shot {idx:03d}: rendering ({attempt}/{attempts}) via "
+                f"{self.settings.video_backend}, seed {seed}"
+            )
             try:
-                result = video.generate(self.settings, proxy=proxy, reference=reference,
-                                        prompt=prompt, output=clip, seed=seed, runner=self.runner,
-                                        window_prompts=window_prompts, identity=identity,
-                                        anchor=anchor)
+                result = video.generate(
+                    self.settings,
+                    proxy=proxy,
+                    reference=reference,
+                    prompt=prompt,
+                    output=clip,
+                    seed=seed,
+                    runner=self.runner,
+                    window_prompts=window_prompts,
+                    identity=identity,
+                    anchor=anchor,
+                )
             except video.SubmissionError:
                 raise
             except video.RetryableError as exc:
                 # A billed task is in flight or unrecoverable-but-alive: resuming it
                 # costs nothing, so wait instead of paying for a new render.
                 last = exc
-                self.report(f"[video] shot {idx:03d}: {type(exc).__name__}: {exc}; resuming the "
-                            f"same task (no new render)")
+                self.report(
+                    f"[video] shot {idx:03d}: {type(exc).__name__}: {exc}; resuming the "
+                    f"same task (no new render)"
+                )
                 continue
             except video.TaskFailedError as exc:
                 # The provider itself reported the render failed; only here is a new
@@ -172,13 +245,24 @@ class VideoWorker:
                 self.report(f"[video] shot {idx:03d}: {type(exc).__name__}: {exc}")
                 clip.unlink(missing_ok=True)
                 continue
-            check_video(clip, frames=shot_timing(self.settings.shot_seconds).frames)  # length drift breaks the join
-            record = {"inputVersion": version, "keyframes": keyframes,
-                      "idx": idx, "clip": str(clip), "backend": result.backend,
-                      "degraded": result.degraded, "detail": result.detail,
-                      "frames": shot_timing(self.settings.shot_seconds).frames, "fps": FPS,
-                      "seconds": shot_timing(self.settings.shot_seconds).duration,
-                      "prompt": prompt, "seed": seed, "attempts": attempt}
+            check_video(
+                clip, frames=shot_timing(self.settings.shot_seconds).frames
+            )  # length drift breaks the join
+            record = {
+                "inputVersion": version,
+                "keyframes": keyframes,
+                "idx": idx,
+                "clip": str(clip),
+                "backend": result.backend,
+                "degraded": result.degraded,
+                "detail": result.detail,
+                "frames": shot_timing(self.settings.shot_seconds).frames,
+                "fps": FPS,
+                "seconds": shot_timing(self.settings.shot_seconds).duration,
+                "prompt": prompt,
+                "seed": seed,
+                "attempts": attempt,
+            }
             if anchor is not None:
                 record["anchor"] = str(anchor)
                 record["anchorRole"] = anchor_role
@@ -193,24 +277,35 @@ class VideoWorker:
             record["lastFrame"] = str(out / "last_frame.png")
             write_json(out / "video.json", record)
             ffmpeg.contact_sheet(clip, out / "video_preview.png")
-            self.report(f"[video] shot {idx:03d}: done ({result.backend}"
-                        + (", degraded" if result.degraded else "") + ")")
+            self.report(
+                f"[video] shot {idx:03d}: done ({result.backend}"
+                + (", degraded" if result.degraded else "")
+                + ")"
+            )
             return record
         raise RuntimeError(f"shot {idx:03d} failed after {attempts} attempts: {last}")
 
 
-SHOT_SIZE_NAMES = {"extreme_wide": "extreme wide", "wide": "wide", "full": "full",
-                   "medium": "medium", "medium_close": "medium close", "close_up": "close-up",
-                   "extreme_close_up": "extreme close-up", "over_the_shoulder": "over-the-shoulder"}
+SHOT_SIZE_NAMES = {
+    "extreme_wide": "extreme wide",
+    "wide": "wide",
+    "full": "full",
+    "medium": "medium",
+    "medium_close": "medium close",
+    "close_up": "close-up",
+    "extreme_close_up": "extreme close-up",
+    "over_the_shoulder": "over-the-shoulder",
+}
 
 
 WINDOW_HEADER = (
     "这是一条 {count} 段连续长镜头中的第 {index} 段，本段 {seconds:.2f} 秒。"
     "它从上一段的最后一帧接续开始：从那一帧往下演，不要重新开场、重新入画，"
-    "也不要重演已经发生过的动作。")
+    "也不要重演已经发生过的动作。"
+)
 FIRST_WINDOW_HEADER = (
-    "这是一条连续长镜头的第 1 段，共 {seconds:.2f} 秒。只呈现本段内发生的事；"
-    "后面的情节此时还没有发生。")
+    "这是一条连续长镜头的第 1 段，共 {seconds:.2f} 秒。只呈现本段内发生的事；后面的情节此时还没有发生。"
+)
 
 
 def _window_beats(beats: list[dict], start: float, seconds: float) -> list[dict]:
@@ -259,8 +354,11 @@ def _identity_images(record_path: Path) -> list[Path]:
     that decision. Without a record the list is empty and a window falls back to its
     boundary frame alone.
     """
-    return [Path(sheet["sheet"]) for sheet in _identity_sheets(record_path)
-            if sheet.get("sheet") and Path(sheet["sheet"]).is_file()]
+    return [
+        Path(sheet["sheet"])
+        for sheet in _identity_sheets(record_path)
+        if sheet.get("sheet") and Path(sheet["sheet"]).is_file()
+    ]
 
 
 def _identity_sheets(record_path: Path) -> list[dict]:
@@ -269,9 +367,11 @@ def _identity_sheets(record_path: Path) -> list[dict]:
         record = read_json(record_path)
     except (OSError, ValueError):
         return []
-    return [sheet for sheet in (record.get("identity") or [])
-            if sheet.get("sheet") and Path(sheet["sheet"]).is_file()]
-
+    return [
+        sheet
+        for sheet in (record.get("identity") or [])
+        if sheet.get("sheet") and Path(sheet["sheet"]).is_file()
+    ]
 
 
 # --------------------------------------------------------------------------- prompt template
@@ -299,15 +399,25 @@ SECTION = {
     "sound": "【配音与音效】",
     "sources": "【素材使用规则】",
 }
-EVENTS_NOTE = ("（以下只说明剧情要点：谁做了什么、什么变了。走位、姿态、幅度与动作"
-               "发生的时刻一律不由文字规定，以运动参考视频为准。）")
+EVENTS_NOTE = (
+    "（以下只说明剧情要点：谁做了什么、什么变了。走位、姿态、幅度与动作"
+    "发生的时刻一律不由文字规定，以运动参考视频为准。）"
+)
 
 
-def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: int | None = None,
-               window_start: float = 0.0, window_seconds: float | None = None,
-               window_count: int = 1, identity: list[dict] | None = None,
-               anchor: Path | None = None,
-               anchor_role: str = schedule.ANCHOR_REFERENCE) -> str:
+def prompt_for(
+    shot: dict,
+    style: str = "",
+    film_prompt: str = "",
+    *,
+    window: int | None = None,
+    window_start: float = 0.0,
+    window_seconds: float | None = None,
+    window_count: int = 1,
+    identity: list[dict] | None = None,
+    anchor: Path | None = None,
+    anchor_role: str = schedule.ANCHOR_REFERENCE,
+) -> str:
     """The one brief the video model reads for this clip.
 
     Everything the model needs is integrated here, in the order a director would
@@ -339,8 +449,9 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
     if style:
         style_lines.append(f"视觉风格：{style}")
     if shot.get("timeOfDay") or shot.get("locationState"):
-        style_lines.append("场景状态：" + "；".join(
-            p for p in (shot.get("timeOfDay"), shot.get("locationState")) if p))
+        style_lines.append(
+            "场景状态：" + "；".join(p for p in (shot.get("timeOfDay"), shot.get("locationState")) if p)
+        )
     if style_lines:
         blocks.append(SECTION["look"] + "\n" + "\n".join(style_lines))
 
@@ -361,7 +472,8 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
 
     if window is not None and window_seconds:
         header = (FIRST_WINDOW_HEADER if window == 0 else WINDOW_HEADER).format(
-            index=window + 1, count=window_count, seconds=window_seconds)
+            index=window + 1, count=window_count, seconds=window_seconds
+        )
         blocks.append("【本段位置】\n" + header)
 
     # 3. What happens, in order — no timestamps and no camera directions. The proxy
@@ -369,8 +481,13 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
     #    never pull the motion away from the reference.
     beats_text = [beat["action"].strip() for beat in beats if beat.get("action")]
     if beats_text:
-        blocks.append(SECTION["events"] + "\n" + EVENTS_NOTE + "\n" + "\n".join(
-            f"{index}. {text}" for index, text in enumerate(beats_text, start=1)))
+        blocks.append(
+            SECTION["events"]
+            + "\n"
+            + EVENTS_NOTE
+            + "\n"
+            + "\n".join(f"{index}. {text}" for index, text in enumerate(beats_text, start=1))
+        )
     elif shot.get("motionDesc"):
         blocks.append(SECTION["events"] + "\n" + EVENTS_NOTE + "\n" + shot["motionDesc"].strip())
 
@@ -387,8 +504,9 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
         spoken = []
         for line in lines:
             if line.get("t0") is not None and line.get("t1") is not None:
-                spoken.append(f"{float(line['t0']):.2f}-{float(line['t1']):.2f}s｜"
-                              f"{line['character']}：“{line['line']}”")
+                spoken.append(
+                    f"{float(line['t0']):.2f}-{float(line['t1']):.2f}s｜{line['character']}：“{line['line']}”"
+                )
             else:
                 spoken.append(f"{line['character']}：“{line['line']}”")
         sound.append("对白：" + "；".join(spoken))
@@ -403,8 +521,7 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
     rules = [
         "· 运动参考（随提示词附带的视频）是相机与人物运动的唯一依据：机位、推拉摇移的"
         "幅度与时刻、人物走位、转身与动作起止，全部逐帧跟随它。",
-        "· 文字只说明这一段发生了什么，不规定怎么移动、走多远、第几秒开始；"
-        "文字与视频冲突时，以视频为准。",
+        "· 文字只说明这一段发生了什么，不规定怎么移动、走多远、第几秒开始；文字与视频冲突时，以视频为准。",
     ]
     if identity:
         # The attachment order is the legend order: [anchor], this shot's own first
@@ -414,48 +531,69 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
         continued = window is not None and window > 0
         aligned = anchor is not None and anchor_role == schedule.ANCHOR_ALIGN
         if continued:
-            rules.append(f"· Picture {index}（上一段的最后一帧）：本段从这一帧接续开始，"
-                         "不要重新开场或重演已经发生过的动作。")
+            rules.append(
+                f"· Picture {index}（上一段的最后一帧）：本段从这一帧接续开始，"
+                "不要重新开场或重演已经发生过的动作。"
+            )
             index += 1
             if anchor is not None:
-                rules.append(f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、"
-                             "道具与陈设的细节，不决定本段的构图与机位。")
+                rules.append(
+                    f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、"
+                    "道具与陈设的细节，不决定本段的构图与机位。"
+                )
                 index += 1
         elif anchor is not None:
             if aligned:
-                rules.append(f"· Picture {index}（上一镜的真实末帧）：本镜的第一个画面必须与"
-                             "这一帧对齐、从它接续；人物、服装、道具、光线与构图都与它一致。")
+                rules.append(
+                    f"· Picture {index}（上一镜的真实末帧）：本镜的第一个画面必须与"
+                    "这一帧对齐、从它接续；人物、服装、道具、光线与构图都与它一致。"
+                )
             else:
-                rules.append(f"· Picture {index}（上一镜的真实末帧，仅作外观参考）：两个镜头拍的"
-                             "是同一批人和物，本镜里出现的人物、服装、道具与光线必须与它一致；"
-                             "构图与机位仍以本镜首帧参考与运动参考为准，不要照搬它的画面。")
+                rules.append(
+                    f"· Picture {index}（上一镜的真实末帧，仅作外观参考）：两个镜头拍的"
+                    "是同一批人和物，本镜里出现的人物、服装、道具与光线必须与它一致；"
+                    "构图与机位仍以本镜首帧参考与运动参考为准，不要照搬它的画面。"
+                )
             index += 1
             if aligned:
-                rules.append(f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、"
-                             "道具与陈设的细节，不得改变第一个画面与 Picture 1 的对齐关系；"
-                             "后续空间关系以运动参考为准。")
+                rules.append(
+                    f"· Picture {index}（本镜首帧参考，仅作外观）：只补充人物、服装、"
+                    "道具与陈设的细节，不得改变第一个画面与 Picture 1 的对齐关系；"
+                    "后续空间关系以运动参考为准。"
+                )
             else:
-                rules.append(f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与"
-                             "光线，后续帧的空间关系以运动参考为准。")
+                rules.append(
+                    f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与"
+                    "光线，后续帧的空间关系以运动参考为准。"
+                )
             index += 1
         else:
-            rules.append(f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与光线，"
-                         "后续帧的空间关系以运动参考为准。")
+            rules.append(
+                f"· Picture {index}（本镜首帧参考）：只决定第一个画面的构图、机位与光线，"
+                "后续帧的空间关系以运动参考为准。"
+            )
             index += 1
         for sheet in identity:
             kind = {"location": "场景", "character": "人物", "prop": "道具"}.get(sheet.get("kind"), "参考")
             subjects = "、".join(sheet.get("subjects") or [])
             layout = {"location": "单张", "character": "每格一个人物", "prop": "每格一件道具"}.get(
-                sheet.get("kind"), "每格一个主体")
-            rules.append(f"· Picture {index}（{kind}参考，{layout}）：{subjects}。"
-                         "各格只提供该主体的外观，不表示它们同框，也不提供机位。")
+                sheet.get("kind"), "每格一个主体"
+            )
+            rules.append(
+                f"· Picture {index}（{kind}参考，{layout}）：{subjects}。"
+                "各格只提供该主体的外观，不表示它们同框，也不提供机位。"
+            )
             index += 1
         if continued:
-            rules.append("· 以上参考图只提供外观，不提供构图与左右布局；本段开头从 Picture 1 接续，"
-                         "其后构图以运动参考为准。")
+            rules.append(
+                "· 以上参考图只提供外观，不提供构图与左右布局；本段开头从 Picture 1 接续，"
+                "其后构图以运动参考为准。"
+            )
         elif aligned:
-            rules.append("· 以上参考图只提供外观，不提供构图与左右布局；第一个画面以 Picture 1 "
-                         "为准并对齐它，其后构图以运动参考为准。")
+            rules.append(
+                "· 以上参考图只提供外观，不提供构图与左右布局；第一个画面以 Picture 1 "
+                "为准并对齐它，其后构图以运动参考为准。"
+            )
         else:
             rules.append("· 以上参考图只提供外观，不提供构图与左右布局；构图一律以本镜首帧参考为准。")
     else:
@@ -465,8 +603,9 @@ def prompt_for(shot: dict, style: str = "", film_prompt: str = "", *, window: in
     return "\n\n".join(block.rstrip() for block in blocks)
 
 
-def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
-        report: Callable[[str], None] = print) -> list[dict]:
+def run(
+    settings: Settings, job, chain, shot_list, *, partial: bool = False, report: Callable[[str], None] = print
+) -> list[dict]:
     """Render every shot that has a proxy and a reference; fail if any is left without a clip.
 
     Clips already on disk are kept, so resuming after a failure renders only the
@@ -500,8 +639,10 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
     for boundary in sched["boundaries"]:
         if boundary["mode"] in schedule.SERIAL_MODES:
             anchors[boundary["after"]] = boundary
-    report("[video] levels: " + " | ".join(
-        "[" + ", ".join(f"{idx:03d}" for idx in level) + "]" for level in sched["levels"]))
+    report(
+        "[video] levels: "
+        + " | ".join("[" + ", ".join(f"{idx:03d}" for idx in level) + "]" for level in sched["levels"])
+    )
 
     with VideoWorker(settings, report) as worker:
         done = 0
@@ -521,13 +662,20 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                     if previous.is_file():
                         anchor = previous
                     else:
-                        report(f"[video] shot {shot['idx']:03d}: previous shot has no last frame; "
-                               "rendering without the anchor")
+                        report(
+                            f"[video] shot {shot['idx']:03d}: previous shot has no last frame; "
+                            "rendering without the anchor"
+                        )
                 try:
                     with runlog.span("clip", shot=shot["idx"]):
-                        return worker.render(job, shot, style,
-                                             getattr(shot_list, "film_prompt", ""), anchor=anchor,
-                                             anchor_role=role)
+                        return worker.render(
+                            job,
+                            shot,
+                            style,
+                            getattr(shot_list, "film_prompt", ""),
+                            anchor=anchor,
+                            anchor_role=role,
+                        )
                 except (video.SubmissionError, InvalidClipError):
                     # Preserve the actionable error in job.json and the web workspace.
                     raise
@@ -542,7 +690,9 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
                 # called job.progress() would race the others, and every writer rewrites
                 # the same job.json.
                 with ThreadPoolExecutor(max_workers=min(len(shots), settings.video_workers)) as pool:
-                    futures = {pool.submit(copy_context().run, render_one, shot): shot["idx"] for shot in shots}
+                    futures = {
+                        pool.submit(copy_context().run, render_one, shot): shot["idx"] for shot in shots
+                    }
                     for future in as_completed(futures):
                         idx = futures[future]
                         result = future.result()
@@ -564,15 +714,21 @@ def run(settings: Settings, job, chain, shot_list, *, partial: bool = False,
     job.progress(STAGE, total, total)
     schedule_record = {
         "levels": sched["levels"],
-        "boundaries": [{k: b[k] for k in ("before", "after", "mode", "role", "score", "shared", "reason")}
-                       for b in sched["boundaries"]],
+        "boundaries": [
+            {k: b[k] for k in ("before", "after", "mode", "role", "score", "shared", "reason")}
+            for b in sched["boundaries"]
+        ],
     }
     if failed:
-        raise RuntimeError(f"{len(failed)} shot(s) have no clip: {failed}; "
-                           f"resume to render only these")
-    job.mark(STAGE, done=len(records), total=total, backend=settings.video_backend,
-             schedule=schedule_record,
-             degraded=sum(bool(r.get("degraded")) for r in records))
+        raise RuntimeError(f"{len(failed)} shot(s) have no clip: {failed}; resume to render only these")
+    job.mark(
+        STAGE,
+        done=len(records),
+        total=total,
+        backend=settings.video_backend,
+        schedule=schedule_record,
+        degraded=sum(bool(r.get("degraded")) for r in records),
+    )
     return records
 
 
@@ -594,14 +750,24 @@ def assemble(job, shot_list, *, partial: bool = False, report: Callable[[str], N
             continue
         clips.append(clip)
     if missing:
-        raise FileNotFoundError(
-            f"no clip for shot(s) {missing}; render them first (resume the job)")
+        raise FileNotFoundError(f"no clip for shot(s) {missing}; render them first (resume the job)")
     report(f"[final] joining {len(clips)} of {len(shots)} clips")
     timing = shot_timing(int(job.params.get("shot_seconds") or DEFAULT_SHOT_SECONDS))
-    final = ffmpeg.concat(clips, job.final_video_path, report=report,
-                          expected_frames=len(clips) * timing.frames, sheet=job.final_dir / "final.png")
-    job.mark("final", clips=len(clips), total=len(shots), frames=len(clips) * timing.frames,
-             seconds=round(len(clips) * timing.duration, 3), path=str(final))
+    final = ffmpeg.concat(
+        clips,
+        job.final_video_path,
+        report=report,
+        expected_frames=len(clips) * timing.frames,
+        sheet=job.final_dir / "final.png",
+    )
+    job.mark(
+        "final",
+        clips=len(clips),
+        total=len(shots),
+        frames=len(clips) * timing.frames,
+        seconds=round(len(clips) * timing.duration, 3),
+        path=str(final),
+    )
     return final
 
 

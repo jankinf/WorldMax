@@ -6,7 +6,7 @@ export function loadDraft(videoBackend: Params['video_backend'], catalog: Catalo
   const defaults = {...catalog.workflow.defaults, video_backend: videoBackend};
   try {
     const raw = window.localStorage.getItem(STORAGE);
-    if (raw) return {...defaults, ...JSON.parse(raw), video_backend: videoBackend};
+    if (raw) return {...defaults, ...JSON.parse(raw), shot_seconds: defaults.shot_seconds, video_backend: videoBackend};
   } catch {
     // ignore
   }

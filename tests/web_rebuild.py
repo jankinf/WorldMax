@@ -1,4 +1,4 @@
-"""Exercise the real Node → Python rebuild bridge with no credentials or remote calls."""
+"""Exercise the workspace rebuild process with no credentials or remote calls."""
 import os
 import shutil
 import subprocess
@@ -18,8 +18,15 @@ def check(browser, base, job):
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(base)
+    page.locator('.job-card-open').first.click()
+    expect(page.locator('.canvas-viewport')).to_be_visible()
+    page.locator('.hub-title h1').dblclick()
+    page.locator('.hub-title input').fill('重命名验证')
+    page.locator('.hub-title input').press('Enter')
+    expect(page.locator('.hub-title h1')).to_have_text('重命名验证')
     with job.exclusive():
         page.reload()
+        expect(page.locator('.hub-title h1')).to_have_text('重命名验证')
         expect(page.get_by_text("外部任务，请在启动它的终端停止。")).to_be_visible()
         expect(page.get_by_role("button", name="停止", exact=True)).to_have_count(0)
         assert page.request.post(base + "/api/stop", data={"job": job.root.name}).status == 409
@@ -45,16 +52,16 @@ def check(browser, base, job):
 def main():
     with TemporaryDirectory() as tmp, sync_playwright() as playwright:
         root = Path(tmp)
-        for folder in ("src", "web/dist", "web/server"):
+        for folder in ("src", "web/dist"):
             shutil.copytree(ROOT / folder, root / folder, ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("web/server.mjs", "web/src/catalog.json"):
+        for name in ("web/src/catalog.json",):
             (root / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, root / name)
         job = make_job(root / "outputs")
         env = {k: v for k, v in os.environ.items() if not k.startswith("WORLDMAX_") and k != "PYTHONPATH"}
         env.update(PYTHONPATH=str(root / "src"), WORLDMAX_WEB_PORT="0", WORLDMAX_PYTHON=sys.executable, WORLDMAX_CHROMIUM="/missing")
         browser = playwright.chromium.launch(executable_path=os.getenv("WORLDMAX_CHROMIUM") or None)
-        with subprocess.Popen(["node", "web/server.mjs"], cwd=root, env=env,
+        with subprocess.Popen([sys.executable, "-m", "worldmax", "web"], cwd=root, env=env,
                               stdout=subprocess.PIPE, text=True) as server:
             try:
                 check(browser, server.stdout.readline().split()[2], job)

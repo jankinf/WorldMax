@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_documentation_links():
-    pages = [*ROOT.glob("README*.md"), ROOT / "web/README.md", *ROOT.glob("docs/**/*.md")]
+    pages = [ROOT / "AGENTS.md", ROOT / ".github/CONTRIBUTING.md", *ROOT.glob("README*.md"), ROOT / "web/README.md", *ROOT.glob("docs/**/*.md")]
     for page in pages:
         for link in re.findall(r"\]\(([^\s)]+)\)", page.read_text()):
             url = urlsplit(link)
@@ -36,3 +36,11 @@ def test_guides_use_the_same_workflow_and_supported_flags():
         assert len(commands) >= 5
         for command in commands:
             _parse_args(shlex.split(command))
+
+
+def test_example_arguments():
+    for page in (ROOT / "docs/examples").glob("*.md"):
+        flags = re.findall(r"`(--plots [^`]+)`", page.read_text())
+        assert len(flags) == 2
+        for line in flags:
+            _parse_args(["generate", "idea", *shlex.split(line)])

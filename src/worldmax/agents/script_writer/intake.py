@@ -44,10 +44,10 @@ def _update_params(job, count: int) -> None:
 def _set_meta(job, chain, mode: str, status: str) -> None:
     def mutate(meta):
         meta["scriptMode"] = "imported"
-        meta["intake"] = {"mode": mode, "status": status,
-                          "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        meta["intake"] = {"mode": mode, "status": status, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
         if not str(meta.get("title") or "").strip():
             meta["title"] = chain.title
+
     job.update_meta(mutate)
 
 
@@ -60,8 +60,8 @@ def save_text(job, text: str) -> None:
     write_text(_intake_dir(job) / "input.txt", text)
 
     def mutate(meta):
-        meta["intake"] = {"mode": "text", "status": "pending",
-                          "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        meta["intake"] = {"mode": "text", "status": "pending", "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
+
     job.update_meta(mutate)
 
 
@@ -86,10 +86,17 @@ def _validate(bundle: dict) -> tuple[PlotChain, Screenplay, list[str]]:
 
 def validate_bundle(bundle: dict) -> dict:
     chain, screenplay, warnings = _validate(bundle)
-    return {"ok": True, "warnings": warnings,
-            "stats": {"beats": len(chain.plots), "characters": len(chain.characters),
-                      "locations": len(chain.locations), "props": len(chain.props),
-                      "scenes": len(screenplay.scenes)}}
+    return {
+        "ok": True,
+        "warnings": warnings,
+        "stats": {
+            "beats": len(chain.plots),
+            "characters": len(chain.characters),
+            "locations": len(chain.locations),
+            "props": len(chain.props),
+            "scenes": len(screenplay.scenes),
+        },
+    }
 
 
 def import_bundle(job, bundle: dict, *, source: str = "web") -> dict:
@@ -100,17 +107,30 @@ def import_bundle(job, bundle: dict, *, source: str = "web") -> dict:
     write_json(_intake_dir(job) / "input.json", bundle)
     _set_meta(job, chain, "json", "done")
     _update_params(job, len(chain.plots))
-    job.mark("script", intake="json", beats=len(chain.plots), characters=len(chain.characters),
-             locations=len(chain.locations), props=len(chain.props))
-    return {"warnings": warnings, "source": source,
-            "stats": {"beats": len(chain.plots), "characters": len(chain.characters),
-                      "locations": len(chain.locations), "props": len(chain.props),
-                      "scenes": len(screenplay.scenes)}}
+    job.mark(
+        "script",
+        intake="json",
+        beats=len(chain.plots),
+        characters=len(chain.characters),
+        locations=len(chain.locations),
+        props=len(chain.props),
+    )
+    return {
+        "warnings": warnings,
+        "source": source,
+        "stats": {
+            "beats": len(chain.plots),
+            "characters": len(chain.characters),
+            "locations": len(chain.locations),
+            "props": len(chain.props),
+            "scenes": len(screenplay.scenes),
+        },
+    }
 
 
 def _batches(count: int) -> list[list[int]]:
     ids = list(range(1, count + 1))
-    groups = [ids[index:index + BATCH_SIZE] for index in range(0, count, BATCH_SIZE)]
+    groups = [ids[index : index + BATCH_SIZE] for index in range(0, count, BATCH_SIZE)]
     if len(groups) > 1 and len(groups[-1]) * 2 < BATCH_SIZE:
         groups[-2].extend(groups.pop())
     return groups
@@ -123,7 +143,8 @@ def _extract_chain(settings: Settings, job, text: str, report: Callable[[str], N
     genre = str(params.get("genre") or "modern_urban")
     extra = str(params.get("extra") or "")
     messages = intake_prompts.chain_messages(
-        text, title=title, genre=genre, visual_style=visual_style, extra=extra)
+        text, title=title, genre=genre, visual_style=visual_style, extra=extra
+    )
 
     def accept(payload: dict) -> PlotChain:
         script = payload.get("script")
@@ -145,39 +166,52 @@ def _extract_chain(settings: Settings, job, text: str, report: Callable[[str], N
         return PlotChain.from_dict(payload, mode="imported")
 
     report(f"[script] extracting the plot chain from {len(text)} characters of supplied script")
-    chain = chat_json(settings, messages, accept, attempts=2,
-                      repair=intake_prompts.chain_repair,
-                      on_attempt=lambda attempt, note: report(f"[script] plot extraction {note}"),
-                      temperature=0.2)
+    chain = chat_json(
+        settings,
+        messages,
+        accept,
+        attempts=2,
+        repair=intake_prompts.chain_repair,
+        on_attempt=lambda attempt, note: report(f"[script] plot extraction {note}"),
+        temperature=0.2,
+    )
     for warning in chain.validation:
         report(f"[script] note: {warning}")
     return chain
 
 
-def _align_screenplay(settings: Settings, chain, text: str,
-                      report: Callable[[str], None]) -> Screenplay:
+def _align_screenplay(settings: Settings, chain, text: str, report: Callable[[str], None]) -> Screenplay:
     scenes: list[dict] = []
     groups = _batches(len(chain.plots))
     for index, plot_ids in enumerate(groups, start=1):
         messages = intake_prompts.scene_messages(chain, text, plot_ids)
         batch = chat_json(
-            settings, messages,
+            settings,
+            messages,
             lambda payload, ids=plot_ids: validate_scenes(payload.get("scenes"), chain, ids),
             attempts=2,
             repair=lambda error, ids=plot_ids: intake_prompts.scene_repair(error, ids),
             on_attempt=lambda attempt, note, span=f"{plot_ids[0]}-{plot_ids[-1]}": report(
-                f"[script] screenplay alignment {index}/{len(groups)} (beats {span}) {note}"),
-            temperature=0.2)
+                f"[script] screenplay alignment {index}/{len(groups)} (beats {span}) {note}"
+            ),
+            temperature=0.2,
+        )
         scenes.extend(batch)
-    screenplay = Screenplay(title=chain.title, logline=chain.script["logline"],
-                            genreNote=chain.script.get("toneAndTheme", ""),
-                            characters=chain.characters, scenes=scenes)
+    screenplay = Screenplay(
+        title=chain.title,
+        logline=chain.script["logline"],
+        genreNote=chain.script.get("toneAndTheme", ""),
+        characters=chain.characters,
+        scenes=scenes,
+    )
     for finding in screenplay.lint():
         report(f"[script] note: {finding}")
     return screenplay
 
 
-def import_text(job, settings: Settings, report: Callable[[str], None] = print) -> tuple[PlotChain, Screenplay]:
+def import_text(
+    job, settings: Settings, report: Callable[[str], None] = print
+) -> tuple[PlotChain, Screenplay]:
     path = _intake_dir(job) / "input.txt"
     if not path.is_file():
         raise IntakeError(f"{path} is missing; the script text was not staged")
@@ -204,9 +238,16 @@ def import_text(job, settings: Settings, report: Callable[[str], None] = print) 
 
     _set_meta(job, chain, "text", "done")
     _update_params(job, len(chain.plots))
-    job.mark("script", intake="text", model=settings.text_model, title=chain.title,
-             beats=len(chain.plots), characters=len(chain.characters),
-             locations=len(chain.locations), props=len(chain.props))
+    job.mark(
+        "script",
+        intake="text",
+        model=settings.text_model,
+        title=chain.title,
+        beats=len(chain.plots),
+        characters=len(chain.characters),
+        locations=len(chain.locations),
+        props=len(chain.props),
+    )
     report(f"[script] imported: {len(chain.plots)} beats, {len(screenplay.scenes)} scenes")
     return chain, screenplay
 
@@ -237,5 +278,4 @@ def run(job, settings: Settings, report: Callable[[str], None] = print):
     raise IntakeError(f"unknown intake mode {mode!r}")
 
 
-__all__ = ["BATCH_SIZE", "IntakeError", "import_bundle", "import_text", "run",
-           "save_text", "validate_bundle"]
+__all__ = ["BATCH_SIZE", "IntakeError", "import_bundle", "import_text", "run", "save_text", "validate_bundle"]

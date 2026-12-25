@@ -6,10 +6,12 @@
 
 | 你要做什么 | 从这里开始 |
 |---|---|
+| 复现实例 | [查看示例的完整提示词、模型与参数](../examples/zh-CN.md) |
 | 连接网关、让 Codex 使用订阅 | [配置示例](../gateway.md#configuration-examples) · [编程后端](../gateway.md#coding-agents) |
 | 先试一镜、补全或重新拼接 | [命令行生成与续跑](cli.md) |
 | 导入剧本、改镜头、替换图片 | [工作台与重建范围](workspace.md) |
 | 查失败原因、判断能否重试 | [运行日志与恢复](diagnostics.md) |
+| 用 H3 ref2va 服务生成视频 | [服务化 H3 ref2va](../h3-ref2va.md#配置) |
 | 用自己的显卡生成视频 | [本地 MiniMax-H3](../local-video.md#本地推理) |
 | 了解文件流向、修改代码 | [架构与开发](architecture.md) · [提交检查](../../.github/CONTRIBUTING.md#local-checks) |
 

@@ -1,7 +1,7 @@
 import {useI18n} from './i18n';
 import type {ShotSchedule} from './types';
 
-const labels = {parallel: '并行', anchor: '锚定', serial: '串行'} as const;
+const labels = {parallel: 'schedule.parallel', anchor: 'schedule.anchored', serial: 'schedule.sequential'} as const;
 
 export function ScheduleView({schedule, current, select}: {
   schedule: ShotSchedule;
@@ -12,16 +12,16 @@ export function ScheduleView({schedule, current, select}: {
   const cut = schedule.boundaries.find((row) => row.after === current);
   if (!schedule.levels.some((level) => level.includes(current))) return null;
   return (
-    <section className="shot-schedule" aria-label={t('视频调度')}>
+    <section className="shot-schedule" aria-label={t('schedule.videoSchedule')}>
       <div className="schedule-row">
-        <strong>{t('生成顺序')}</strong>
+        <strong>{t('schedule.generationOrder')}</strong>
         <div className="schedule-levels">
           {schedule.levels.map((level, index) => (
             <div className="schedule-level" key={index}>
-              <span>{t('第 {index} 组', {index: index + 1})}</span>
+              <span>{t('workspace.group', {index: index + 1})}</span>
               {level.map((idx) => (
                 <button key={idx} type="button" aria-pressed={idx === current}
-                  onClick={() => select(idx)}>{t('镜头 {index}', {index: idx + 1})}</button>
+                  onClick={() => select(idx)}>{t('workspace.shot', {index: idx + 1})}</button>
               ))}
             </div>
           ))}
@@ -32,16 +32,16 @@ export function ScheduleView({schedule, current, select}: {
           <strong>{cut.before + 1} → {cut.after + 1}</strong>
           <span className="tag">{t(labels[cut.mode])}</span>
           {cut.reason || (cut.mode === 'serial' && cut.role === 'reference') ? (
-            <span>{t('实体采样不可用，按顺序生成，仅参考外观。')}</span>
+            <span>{t('schedule.entitySamplingUnavailableShotsRunIn')}</span>
           ) : (
             <>
-              <meter min="0" max="1" value={cut.score} aria-label={t('实体重叠率')} />
-              <span>{t('重叠')} {(cut.score * 100).toFixed(1)}%</span>
-              <span>{t('共享实体 ·')} {cut.shared.join(separator) || t('无')}</span>
+              <meter min="0" max="1" value={cut.score} aria-label={t('schedule.entityOverlap')} />
+              <span>{t('schedule.overlap')} {(cut.score * 100).toFixed(1)}%</span>
+              <span>{t('schedule.sharedEntities')} {cut.shared.join(separator) || t('artifact.none')}</span>
             </>
           )}
         </div>
-      ) : <span>{t('起始镜头 · 同组镜头可在 API 后端并发生成。')}</span>}
+      ) : <span>{t('schedule.firstShotTheApiBackendCan')}</span>}
     </section>
   );
 }

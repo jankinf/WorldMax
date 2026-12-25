@@ -4,8 +4,14 @@ from __future__ import annotations
 
 from .genre_notes import genre_note
 from .plot_models import (
-    ASPECT_RATIOS, ATMOSPHERES, GENRES, STAGES, STAGE_ORDER,
-    VISUAL_STYLES, PlotRequest, required_setup_pairs,
+    ASPECT_RATIOS,
+    ATMOSPHERES,
+    GENRES,
+    STAGES,
+    STAGE_ORDER,
+    VISUAL_STYLES,
+    PlotRequest,
+    required_setup_pairs,
 )
 
 SYSTEM_PROMPT = """你是一位专业的长视频编剧，负责把一句话创意扩写成可供分镜使用的「情节链」。
@@ -123,21 +129,27 @@ def _options(table: dict[str, str]) -> str:
 
 
 def build_system_prompt(count: int | None = None) -> str:
-    vocabulary = "\n\n".join([
-        "【可用枚举值】\nvisualStyle:\n" + _options(VISUAL_STYLES),
-        "genre:\n" + _options(GENRES),
-        "aspectRatio:\n" + _options(ASPECT_RATIOS),
-        "plotStage:\n" + _options(STAGES),
-        "atmosphere:\n" + _options(ATMOSPHERES),
-    ])
-    return "\n\n".join([
-        SYSTEM_PROMPT,
-        vocabulary,
-        OUTPUT_CONTRACT,
-        f"至少 {required_setup_pairs(count)} 组 setup_payoff。" if count else "提取剧本时保留原作已有的伏笔。",
-        "【边数约束】情节数 n 时，前向边共 n(n-1)/2 条；相邻因果边占用 n-1 条，"
-        "每条边只能有一个类型。请据此安排 causes / reversal / setup_payoff，不要重复使用同一对节点。",
-    ])
+    vocabulary = "\n\n".join(
+        [
+            "【可用枚举值】\nvisualStyle:\n" + _options(VISUAL_STYLES),
+            "genre:\n" + _options(GENRES),
+            "aspectRatio:\n" + _options(ASPECT_RATIOS),
+            "plotStage:\n" + _options(STAGES),
+            "atmosphere:\n" + _options(ATMOSPHERES),
+        ]
+    )
+    return "\n\n".join(
+        [
+            SYSTEM_PROMPT,
+            vocabulary,
+            OUTPUT_CONTRACT,
+            f"至少 {required_setup_pairs(count)} 组 setup_payoff。"
+            if count
+            else "提取剧本时保留原作已有的伏笔。",
+            "【边数约束】情节数 n 时，前向边共 n(n-1)/2 条；相邻因果边占用 n-1 条，"
+            "每条边只能有一个类型。请据此安排 causes / reversal / setup_payoff，不要重复使用同一对节点。",
+        ]
+    )
 
 
 def build_user_prompt(request: PlotRequest) -> str:
@@ -159,22 +171,33 @@ def build_user_prompt(request: PlotRequest) -> str:
     note = genre_note(request.genre, "plot")
     if note:
         lines.append(f"【题材要点】{note}")
-    lines.append("【阶段分配建议】" + "、".join(
-        f"{STAGES[stage]}({count}个)" for stage, count in _stage_floor(request.target_plot_count).items()))
+    lines.append(
+        "【阶段分配建议】"
+        + "、".join(
+            f"{STAGES[stage]}({count}个)" for stage, count in _stage_floor(request.target_plot_count).items()
+        )
+    )
     lines.append(
         "请确保数量精确、叙事阶段不回退、相邻节点之间都有 causes 或 reversal 边、"
         f"至少 {required_setup_pairs(request.target_plot_count)} 组伏笔回收"
         f"（{request.target_plot_count} 个情节时前向边有限，不要复用同一对节点）、"
         "四个戏剧字段均已填写，"
-        "场景和道具有序登记、节点的引用与状态都合法。")
+        "场景和道具有序登记、节点的引用与状态都合法。"
+    )
     return "\n".join(lines)
 
 
 def _stage_floor(count: int) -> dict[str, int]:
     """Split N beats over the five stages, giving escalation the middle."""
     if count < len(STAGE_ORDER):
-        return {key: 1 for key in (["setup", "midpoint", "resolution"] if count == 3 else
-                                    ["setup", "rising", "climax", "resolution"])}
+        return {
+            key: 1
+            for key in (
+                ["setup", "midpoint", "resolution"]
+                if count == 3
+                else ["setup", "rising", "climax", "resolution"]
+            )
+        }
     counts = {stage: 0 for stage in STAGE_ORDER}
     counts["setup"] = 1
     counts["resolution"] = 1

@@ -16,6 +16,12 @@ def records(root):
             for file in sorted((root / "logs").glob("*.jsonl"))]
 
 
+def test_recording_without_console_callback(tmp_path):
+    with runlog.recording(tmp_path, "run") as progress:
+        progress("saved progress")
+    assert "saved progress" in (tmp_path / "run.log").read_text()
+
+
 def test_failure_resume_and_preflight(tmp_path):
     settings = Settings(api_key="private-key", video_api_key="video-secret", coder_api_key="coder-secret")
     job = pipeline.create("private-idea", outputs=tmp_path, params={"extra": "private-input"})
@@ -78,3 +84,31 @@ def test_asset_failures_can_be_located_without_logging_labels(tmp_path):
     assert failure["item"] == 0 and failure["error"] == "ValueError"
     assert "private-" not in str(events)
     assert any(f["file"] == "agents/reference_assets/library.py" for f in failure["frames"])
+
+
+def test_diagnostics_read_previous_runs_and_incomplete_logs(tmp_path, capsys):
+    from worldmax.cli import main
+
+    with runlog.recording(tmp_path, "edit"):
+        runlog.event("asset.reused")
+    with pytest.raises(ValueError), runlog.recording(tmp_path, "resume"):
+        with runlog.span("stage", stage="video", shot=2):
+            runlog.event("task.poll_retry")
+            raise ValueError("private")
+    latest = sorted((tmp_path / "logs").glob("*.jsonl"))[-1]
+    with latest.open("ab") as stream:
+        stream.write(b'{"unfinished":')
+    assert main(["inspect", str(tmp_path)]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["first_error"]["shot"] == 2
+    assert summary["counts"]["task.poll_retry"] == 1
+    assert summary["stage_ms"]["video"] >= 0
+    assert "private" not in str(summary)
+    main(["logs", str(tmp_path), "--level", "error"])
+    output = capsys.readouterr().out
+    assert "stage.failed" in output and "retry" not in output and "private" not in output
+    main(["inspect", str(tmp_path), "--all"])
+    history = json.loads(capsys.readouterr().out)
+    assert [item["status"] for item in history] == ["done", "failed"]
+    main(["logs", str(tmp_path), "--all"])
+    assert "asset.reused" in capsys.readouterr().out

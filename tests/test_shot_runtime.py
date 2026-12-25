@@ -81,3 +81,37 @@ class ShotRuntimeTests(TestCase):
             with open_world(world) as stage:
                 self.assertTrue(stage.capture(0))
                 self.assertEqual(stage.page.evaluate("fetch('/other.js').then(r => r.status)"), 404)
+
+
+@skipUnless(CHROMIUM, "Set WORLDMAX_CHROMIUM to run the browser probe")
+def test_rigid_proxy_dimensions_contact_and_human_compatibility(tmp_path):
+    _prepare(tmp_path, 0, 5)
+    write_text(tmp_path / "case/main.js", """
+        import * as T from "../vendor/three.module.js";
+        import {figure} from "./world/figure.js";
+        document.body.appendChild(document.createElement("canvas"));
+        window.reconstruction = {pause(){}, seek(){}};
+        window.measure = spec => {
+            const {root, rig} = figure(T, spec);
+            const box = new T.Box3().setFromObject(root);
+            return {min:box.min.toArray(), max:box.max.toArray(),
+                head:!!rig.head.isMesh, shapes:root.children.map(o => o.geometry.type)};
+        };
+    """)
+    import pytest
+    from playwright.sync_api import Error
+
+    with open_world(tmp_path) as stage:
+        parts = [
+            dict(size=[1.2, 1.4, 3], center=[0, 0.9, 0]),
+            dict(size=[1.1, 0.4, 0.4], center=[0, 0.2, 1], axis="x"),
+        ]
+        spec = dict(height=1.6, parts=parts)
+        obj = stage.page.evaluate("spec => measure(spec)", spec)
+        assert obj["min"] == pytest.approx([-0.6, 0, -1.5], abs=1e-6)
+        assert obj["max"] == pytest.approx([0.6, 1.6, 1.5], abs=1e-6)
+        assert not obj["head"] and obj["shapes"] == ["BoxGeometry", "CylinderGeometry"]
+        human = stage.page.evaluate("measure({height:1.75})")
+        assert human["head"] and human["max"][1] == pytest.approx(1.75)
+        with pytest.raises(Error, match="declared height"):
+            stage.page.evaluate("parts => measure({height:3, parts})", parts)

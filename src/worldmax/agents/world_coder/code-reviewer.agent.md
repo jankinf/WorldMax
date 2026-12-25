@@ -20,8 +20,9 @@ the file, the rule and the offending code.
 
 Look for:
 
-- **Articulated characters.** A cast member must be built by `figure.js`: one cylinder,
-  a head sphere and a nose, with the limb joints as *empty* groups. Flag any mesh,
+- **Articulated characters.** Use `figure.js` for every cast member. People use
+  a cylinder, head and nose. Rigid nonhuman subjects use the parts option for
+  their silhouette and contact surfaces, without human features. Flag any mesh,
   geometry or skeleton built for shoulders, elbows, hands, hips, knees or feet, in a
   character module or in any shared helper it imports.
 - **Modelling detail the repaint erases.** Textures, image loads, procedural materials,

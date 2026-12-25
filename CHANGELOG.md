@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Feature [Midnight Train](docs/demo/final.mp4) with its [Three.js proxy](docs/demo/proxy.mp4) and [synchronized player](docs/demo/index.html). Use its first shot for the optional local GPU test.
+
+- Support rigid subjects in proxy and reference generation. Recheck source and delivery files before resuming an unfinished world.
+
+- Browse projects, compare shots on a canvas and filter structured events in the bilingual workspace.
+- Pin gateway, agent and video profiles per job. Validate settings together and redact keys from every configured account.
+
+- Add served MiniMax-H3 video generation, per-window recovery, and compatibility with saved API clips.
+
+- Track UI source and lockfile content even in extracted checkouts. Stop remaining workspace processes when their parent exits during shutdown.
+
+- FastAPI serves the workspace. Source checkouts build the UI on demand with Node.js and npm. Release bundles include the compiled UI.
+- Stop workspace-owned workers on server shutdown. Closing a browser tab leaves the job running. Publish imported jobs only after intake succeeds.
+- Show the latest operation, stage timings and first failure in the workspace log. Support logging without a console callback.
+- Share shot duration defaults and numeric bounds between the CLI and workspace. Resume saved jobs with their original parameters unless overridden.
+- Normalize numeric video task IDs so interrupted gateway requests can resume.
+- Use `./worldmax setup` to initialize configuration and install Chromium. The launcher selects the project virtual environment and preserves an explicit Python override.
+- Inspect run summaries with `./worldmax inspect DIR` and filter events with `./worldmax logs DIR --level error`.
+- Validate saved settings independently of environment overrides. Redact credentials from live worker logs.
+- Share local and CI checks, including an isolated installation of the release bundle.
+
 - Verified a one-shot preview and continuation to three shots with a local Codex login and API media generation. The first clip was reused unchanged. All 363 frames matched the source clips, and the workspace download matched the assembled file.
 
 - Verified one local MiniMax-H3 Ref2VA window with the GPU extra and shared uv lock on two 80 GB A800 cards. The decoded clip contains 121 frames and stereo audio.
@@ -13,7 +34,7 @@
 - Preserve edited imports and rebuild the exact stages and shots shown in the preview, including dependent cuts. The previous film stays available during regeneration.
 - Resume short imported scripts and incomplete keyframe pairs. Check input fingerprints before reusing new cached media or gateway tasks.
 - Fixed missing dialogue, repeated rebuild dialogs, keyword entry, upload previews, shot numbering and trial length estimates. External runs now show where to stop them.
-- Run the offline Python suite with `uv run --locked pytest -q`. The workspace rebuilds outdated frontend assets on launch.
+- Run the offline Python suite with `uv run --locked pytest -q`.
 
 - Fixed a 404 on the workspace home page in development mode. The server falls back to polling when native file watchers are unavailable.
 - Use `./worldmax generate "IDEA"` to start a film and `./worldmax resume DIR` to continue it. Add `--all-shots` to finish a trial. The original CLI forms still work.
@@ -24,7 +45,7 @@
 
 ### Added
 
-- [Sunflower](docs/demo/final.mp4), a three-shot demo with a [proxy](docs/demo/proxy.mp4) and an [offline comparison player](docs/demo/index.html).
+- [Sunflower](https://github.com/jankinf/WorldMax/tree/v0.1.0-alpha.1/docs/demo), a three-shot demo with a proxy and an offline comparison player.
 - `./worldmax doctor` for per-service local checks, including optional H3 imports, checkpoint shards and visible CUDA devices.
 - Optional local CLI login for Codex, Copilot and Claude Code. Select it in the workspace, set `WORLDMAX_CODER_AUTH=subscription` or pass `--coder-auth subscription` once. Existing setups keep using the gateway API. See [login checks](docs/gateway.md#coding-agents).
 - Codex CLI and Claude Code for writing and repairing scenes, reviewing code and inspecting frames. Codex CLI is now the default. To keep using Copilot, set `WORLDMAX_CODER_BACKEND=copilot` in `.env`. Both new adapters have been tested with local simulated gateways.

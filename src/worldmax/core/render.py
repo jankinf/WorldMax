@@ -55,7 +55,12 @@ def time_offset(root: Path) -> float:
     if not path.is_file():
         return 0.0
     value = json.loads(path.read_text(encoding="utf-8")).get("timeOffset", 0)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < 0
+    ):
         raise ValueError(f"settings.json timeOffset must be a non-negative number, got {value!r}")
     return float(value)
 
@@ -109,9 +114,14 @@ class Stage:
         state = self.page.evaluate("window.reconstruction.getCameraState()")
         for key, length in (("position", 3), ("quaternion", 4)):
             values = state.get(key) if isinstance(state, dict) else None
-            if (not isinstance(values, list) or len(values) != length
-                    or any(isinstance(v, bool) or not isinstance(v, (int, float))
-                           or not math.isfinite(v) for v in values)):
+            if (
+                not isinstance(values, list)
+                or len(values) != length
+                or any(
+                    isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                    for v in values
+                )
+            ):
                 raise ValueError(f"invalid camera {key} at frame {frame}")
         fov = state.get("fov")
         if isinstance(fov, bool) or not isinstance(fov, (int, float)) or not 0 < fov < 180:
@@ -127,8 +137,9 @@ class Stage:
         things — the one quantity a text-only pipeline cannot compute.
         """
         if not self.has("entities"):
-            raise ValueError("window.reconstruction.entities() is missing; the world "
-                             "cannot report what is on screen")
+            raise ValueError(
+                "window.reconstruction.entities() is missing; the world cannot report what is on screen"
+            )
         self.page.evaluate("async t => { await window.reconstruction.seek(t); }", t)
         self.check()
         rows = self.page.evaluate("window.reconstruction.entities()")
@@ -139,11 +150,17 @@ class Stage:
             if not isinstance(row, dict) or not isinstance(row.get("name"), str):
                 continue
             area = row.get("area")
-            out.append({"name": row["name"], "kind": str(row.get("kind") or ""),
-                        "visible": bool(row.get("visible")),
-                        "area": float(area) if isinstance(area, (int, float)) and not isinstance(area, bool) else 0.0})
+            out.append(
+                {
+                    "name": row["name"],
+                    "kind": str(row.get("kind") or ""),
+                    "visible": bool(row.get("visible")),
+                    "area": float(area)
+                    if isinstance(area, (int, float)) and not isinstance(area, bool)
+                    else 0.0,
+                }
+            )
         return out
-
 
 
 @contextmanager
@@ -156,6 +173,8 @@ def open_world(root: str | Path):
         raise FileNotFoundError(f"no case/index.html under {root}")
     origin = "https://worldmax.invalid"
 
+    allowed_roots = (root / "case", root / "vendor")
+
     def serve(route):
         request = route.request
         if not request.url.startswith(origin + "/") or request.method != "GET":
@@ -163,21 +182,31 @@ def open_world(root: str | Path):
             return
         name = unquote(urlsplit(request.url).path).lstrip("/")
         path = (root / name).resolve()
-        allowed = any(path.is_relative_to(root / part) for part in ("case", "vendor"))
+        allowed = any(path.is_relative_to(folder) for folder in allowed_roots)
         if not allowed or path.suffix not in SUFFIXES or not path.is_file():
             route.fulfill(status=404, body="")
             return
-        content_type = ("text/javascript" if path.suffix in {".js", ".mjs"}
-                        else mimetypes.guess_type(name)[0] or "text/plain")
+        content_type = (
+            "text/javascript"
+            if path.suffix in {".js", ".mjs"}
+            else mimetypes.guess_type(name)[0] or "text/plain"
+        )
         route.fulfill(body=path.read_bytes(), content_type=content_type)
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=CHROMIUM, args=[
-            "--disable-dev-shm-usage", "--use-gl=angle",
-            "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        browser = pw.chromium.launch(
+            executable_path=CHROMIUM,
+            args=[
+                "--disable-dev-shm-usage",
+                "--use-gl=angle",
+                "--use-angle=swiftshader",
+                "--enable-unsafe-swiftshader",
+            ],
+        )
         try:
-            page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT},
-                                    device_scale_factor=1, service_workers="block")
+            page = browser.new_page(
+                viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1, service_workers="block"
+            )
             page.context.route("**/*", serve)
             errors: list[str] = []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -186,7 +215,9 @@ def open_world(root: str | Path):
                 raise RuntimeError("page error: " + "; ".join(errors))
             page.wait_for_function(
                 "() => typeof window.reconstruction?.seek === 'function' && "
-                "typeof window.reconstruction?.pause === 'function'", timeout=60_000)
+                "typeof window.reconstruction?.pause === 'function'",
+                timeout=60_000,
+            )
             page.evaluate("window.reconstruction.pause()")
             canvas = page.locator("canvas")
             if canvas.count() != 1:
@@ -196,8 +227,9 @@ def open_world(root: str | Path):
             browser.close()
 
 
-def render(root: str | Path, mode: str, *, output: str | Path | None = None,
-           times: list[float] | None = None) -> Path:
+def render(
+    root: str | Path, mode: str, *, output: str | Path | None = None, times: list[float] | None = None
+) -> Path:
     """``preview`` writes a contact sheet; ``video`` writes the clip and ``camera_trajectory.json``.
 
     Times are clip-local; the directory's ``timeOffset`` is added before seeking.
@@ -211,7 +243,7 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
     output = Path(output) if output else root / ("preview.png" if mode == "preview" else "proxy.mp4")
     if not output.is_absolute():
         output = root / output
-    indices = sorted({round((frames - 1) * f) for f in (0, .25, .5, .75, 1)})
+    indices = sorted({round((frames - 1) * f) for f in (0, 0.25, 0.5, 0.75, 1)})
     times = times if times is not None else [index / FPS for index in indices]
     if any(not 0 <= t <= clip_end for t in times):
         raise ValueError(f"preview times must lie inside the {clip_end:.3f}s clip")
@@ -232,19 +264,46 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
                 raise ValueError("video export requires window.reconstruction.getCameraState()")
             trajectory = []
             output.parent.mkdir(parents=True, exist_ok=True)
-            proc = subprocess.Popen([
-                FFMPEG, "-v", "error", "-y", "-f", "image2pipe", "-vcodec", "png",
-                "-framerate", str(FPS), "-i", "pipe:0", "-an", "-c:v", "libx264",
-                "-pix_fmt", "yuv420p", "-threads", "1", str(temporary)],
-                stdin=subprocess.PIPE)
+            proc = subprocess.Popen(
+                [
+                    FFMPEG,
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "image2pipe",
+                    "-vcodec",
+                    "png",
+                    "-framerate",
+                    str(FPS),
+                    "-i",
+                    "pipe:0",
+                    "-an",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-threads",
+                    "1",
+                    str(temporary),
+                ],
+                stdin=subprocess.PIPE,
+            )
+            assert proc.stdin is not None
             try:
                 for index in range(frames):
                     proc.stdin.write(stage.capture(offset + index / FPS))
                     state = stage.camera(index)
-                    trajectory.append({"frame": index, "time": index / FPS,
-                                       "filmTime": offset + index / FPS,
-                                       "position": state["position"],
-                                       "quaternion": state["quaternion"], "fov": state["fov"]})
+                    trajectory.append(
+                        {
+                            "frame": index,
+                            "time": index / FPS,
+                            "filmTime": offset + index / FPS,
+                            "position": state["position"],
+                            "quaternion": state["quaternion"],
+                            "fov": state["fov"],
+                        }
+                    )
                 proc.stdin.close()
                 if proc.wait() != 0:
                     raise RuntimeError("ffmpeg failed to encode the proxy")
@@ -252,18 +311,37 @@ def render(root: str | Path, mode: str, *, output: str | Path | None = None,
                 if proc.poll() is None:
                     proc.terminate()
                     proc.wait()
-        camera = dict(width=WIDTH, height=HEIGHT, fps=FPS, frames=frames,
-                      timeOffset=offset, trajectory=trajectory)
+        camera = dict(
+            width=WIDTH, height=HEIGHT, fps=FPS, frames=frames, timeOffset=offset, trajectory=trajectory
+        )
         (root / "case" / "camera_trajectory.json").write_text(json.dumps(camera, indent=2), encoding="utf-8")
         temporary.replace(output)
     finally:
         temporary.unlink(missing_ok=True)
 
-    frames = [subprocess.check_output([
-        FFMPEG, "-v", "error", "-i", str(output),
-        "-vf", f"select=eq(n\\,{index})", "-frames:v", "1",
-        "-fps_mode", "passthrough", "-f", "image2pipe", "-vcodec", "png", "-"])
-        for index in indices]
+    frames = [
+        subprocess.check_output(
+            [
+                FFMPEG,
+                "-v",
+                "error",
+                "-i",
+                str(output),
+                "-vf",
+                f"select=eq(n\\,{index})",
+                "-frames:v",
+                "1",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "image2pipe",
+                "-vcodec",
+                "png",
+                "-",
+            ]
+        )
+        for index in indices
+    ]
     contact_sheet(frames, [index / FPS for index in indices], output.with_name(output.stem + "_preview.png"))
     return output
 
@@ -297,8 +375,13 @@ def render_stills(root: str | Path, jobs: list[tuple[dict, Path]]) -> list[Path]
             raw = stage.screenshot()
             with Image.open(io.BytesIO(raw)) as image:
                 extrema = image.convert("L").getextrema()
-                if extrema[1] - extrema[0] < 8:
-                    raise ValueError(f"setView({json.dumps(spec, ensure_ascii=False)}) rendered a blank frame")
+                low, high = extrema
+                if isinstance(low, tuple) or isinstance(high, tuple):
+                    raise ValueError("expected a single grayscale channel")
+                if high - low < 8:
+                    raise ValueError(
+                        f"setView({json.dumps(spec, ensure_ascii=False)}) rendered a blank frame"
+                    )
                 output = Path(output)
                 output.parent.mkdir(parents=True, exist_ok=True)
                 image.convert("RGB").save(output)
@@ -307,6 +390,14 @@ def render_stills(root: str | Path, jobs: list[tuple[dict, Path]]) -> list[Path]
     return written
 
 
-__all__ = ["CLIP_END", "Stage", "contact_sheet", "contract_frames", "open_world", "render",
-           "sample_entities",
-           "render_stills", "time_offset"]
+__all__ = [
+    "CLIP_END",
+    "Stage",
+    "contact_sheet",
+    "contract_frames",
+    "open_world",
+    "render",
+    "sample_entities",
+    "render_stills",
+    "time_offset",
+]

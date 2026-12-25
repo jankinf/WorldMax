@@ -47,7 +47,7 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(request.url.path, "/api/videos/123")
         return httpx.Response(200, json=self.status)
 
-    def render(self):
+    def render(self, timing=shot_timing(5)):
         client = httpx.Client
 
         def offline(**kwargs):
@@ -55,7 +55,17 @@ class VideoTests(unittest.TestCase):
             return client(**kwargs)
 
         with patch.object(httpx, "Client", offline), patch("worldmax.core.ffmpeg.uniform"):
-            return video.api.render(self.settings, self.proxy, self.ref, "test", self.output, shot_timing(5))
+            return video.api.render(self.settings, self.proxy, self.ref, "test", self.output, timing)
+
+    def test_numeric_id_and_default_timing(self):
+        self.create = {"task_id": 123}
+        with patch("worldmax.backends.video.api._poll", side_effect=video.RetryableError("offline")):
+            with self.assertRaises(video.RetryableError):
+                self.render(None)
+        self.assertEqual(json.loads(self.task.read_text())["task_id"], "123")
+        self.assertEqual(self.payload["duration"], round(shot_timing(self.settings.shot_seconds).duration))
+        self.render(None)
+        self.assertEqual(self.calls.count("/api/videos/generations"), 1)
 
     def test_uncertain_create_blocks_resubmission_even_after_restart(self):
         for response in ({"accepted": True}, [], {"id": " "}, {"id": True}):

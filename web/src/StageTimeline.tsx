@@ -37,9 +37,9 @@ export function StageTimeline({catalog, job, lastStage, lastDetail, onPick}: Pro
               <span className="step-label">{meta.label}</span>
               {status === 'running' && <span className="step-detail">{
                 entry?.progress?.total ? `${entry.progress.done}/${entry.progress.total}` :
-                (isCurrent && lastDetail) || entry?.progress?.detail || t('运行中')}</span>}
+                (isCurrent && lastDetail) || entry?.progress?.detail || t('timeline.running')}</span>}
               {status === 'done' && <span className="step-detail">{summarize(key, done[key], t)}</span>}
-              {status === 'failed' && <span className="step-detail">{t('失败 · 可续跑')}</span>}
+              {status === 'failed' && <span className="step-detail">{t('app.failedResumeAvailable')}</span>}
             </button>
           </li>
         );
@@ -59,22 +59,22 @@ function summarize(key: string, stage: Record<string, unknown>, t: Translate): s
   const seconds = Math.round(Number(stage.seconds ?? 0));
   switch (key) {
     case 'script':
-      return `${quantity('beats', '个情节')} · ${quantity('characters', '个角色')}`;
+      return `${quantity('beats', 'workspace.plotBeats')} · ${quantity('characters', 'workspace.characters')}`;
     case 'world':
-      return `${quantity('modules', '个模块')} · ${quantity('sessions', '轮')}`;
+      return `${quantity('modules', 'workspace.modules')} · ${quantity('sessions', 'workspace.sessions')}`;
     case 'storyboard':
-      return `${quantity('shots', '个镜头')} · ${seconds} ${t('秒')}`;
+      return `${quantity('shots', 'workspace.shots')} · ${seconds} ${t('artifact.s')}`;
     case 'assets':
-      return [quantity('characters', '个角色', '0'), quantity('locations', '个场景', '0'),
-        quantity('props', '个道具', '0')].join(' / ');
+      return [quantity('characters', 'workspace.characters', '0'), quantity('locations', 'workspace.locations', '0'),
+        quantity('props', 'workspace.props', '0')].join(' / ');
     case 'shots':
-      return `${stage.coded ?? 0} / ${quantity('total', '个 proxy', '0')}`;
+      return `${stage.coded ?? 0} / ${quantity('total', 'workspace.proxies', '0')}`;
     case 'references':
-      return `${stage.done ?? 0} / ${quantity('total', '张参考帧', '0')}`;
+      return `${stage.done ?? 0} / ${quantity('total', 'rebuild.referenceFrames', '0')}`;
     case 'video':
-      return `${stage.done ?? 0} / ${quantity('total', '个片段', '0')}${stage.degraded ? ' ' + t('· 有降级') : ''}`;
+      return `${stage.done ?? 0} / ${quantity('total', 'workspace.clips', '0')}${stage.degraded ? ' ' + t('timeline.degraded') : ''}`;
     case 'final':
-      return `${seconds} ${t('秒成片')}`;
+      return `${seconds} ${t('workspace.sOfFilm')}`;
     default:
       return '';
   }

@@ -1,0 +1,99 @@
+.studio .workspace { min-height:0; position:relative }
+.studio .sidebar {position:fixed; inset:0 auto 0 0; max-width:90vw; z-index:40; box-shadow:var(--shadow)}
+.studio .sidebar.is-collapsed {display:none}
+.studio .sidebar-shade {display:block; position:fixed; inset:0; z-index:39; border:0; background:#06091466}
+.studio .topbar {padding:0 10px; gap:8px; flex:0 0 44px; flex-wrap:nowrap; min-width:0}
+.studio .title-block h1 {font-size:13px; letter-spacing:0}
+.studio .title-block p {display:none}
+.studio .stage-toggle,.studio .sidebar-toggle {display:inline-flex; align-items:center; gap:5px; padding-inline:6px; color:var(--muted)}
+.studio .topbar-actions {flex:0 1 auto; min-width:0; gap:6px}
+.studio .topbar-actions .hint {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.studio .topbar button:not(.run-menu-pop button),.studio .topbar select {height:30px; padding-block:0; font-size:12px; border-radius:6px; white-space:nowrap}
+.studio-rail {display:flex; flex-direction:column; flex:0 0 58px; min-width:0; background:var(--sidebar); border-right:1px solid var(--line)}
+.rail-logo {align-self:center; margin:9px 0; border-radius:9px}
+.studio .tabs {flex:1; min-height:0; flex-direction:column; gap:3px; padding:5px 3px; border:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin}
+.studio .tabs button {display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; flex:none; min-height:46px; font-size:10px; border:0; padding:4px 0; border-radius:7px; background:transparent; color:var(--muted)}
+.studio .tabs button span {max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.studio .tabs button:last-child {order:-1; margin-bottom:5px}
+.studio .tabs button:hover,.rail-menu button:hover {background:var(--surface-raise); color:var(--ink)}
+.studio .tabs button.is-selected {background:var(--blue-soft); color:var(--blue); box-shadow:inset 2px 0 var(--blue)}
+.rail-menu {position:relative; display:grid; place-items:center; padding:7px 0; border-top:1px solid var(--line); z-index:32}
+.rail-menu button {display:flex; align-items:center; gap:10px; border:0; border-radius:7px; background:transparent; color:var(--ink); height:36px; padding:0 10px; font-size:13px}
+.rail-trigger[aria-expanded=true],.rail-popover button:hover {background:var(--blue-soft); color:var(--blue)}
+.rail-popover {position:absolute; left:calc(100% + 7px); bottom:8px; width:164px; display:grid; padding:5px; border:1px solid var(--line); background:var(--surface); border-radius:11px; box-shadow:var(--shadow)}
+.studio .notice {margin:0; padding:4px 12px; border-radius:0; font-size:12px; max-height:20vh; overflow:auto}
+.studio .content {min-height:0; min-width:0; padding:16px 18px 22px}
+.studio .timeline {padding:6px 12px 4px; border-bottom:1px solid var(--line); flex-shrink:0}
+.studio .timeline {max-height:30dvh; overflow:auto}
+.studio .live-log {max-height:48px}
+.studio.graph-mode .live-log {display:none}
+.studio.graph-mode .content {padding:0; overflow:hidden; position:relative}
+@media(max-width:650px){
+  .studio .title-block p {display:none}
+  .studio .topbar {padding:0 8px; gap:6px}
+  .studio .topbar-actions {gap:3px}
+  .studio .topbar select option {color:var(--ink)}
+  .studio .topbar .primary-button,.studio .topbar .danger-button {padding-inline:6px}
+  .studio-rail {flex-basis:44px}
+  .studio .tabs button {min-height:42px; font-size:9px}
+  .studio .stage-toggle svg {display:none}
+  .studio .notice.is-warning {font-size:11px; padding:3px 6px; gap:4px}
+  .studio .notice.is-warning button {font-size:11px}
+  .studio .content {padding:10px 8px 14px}
+}
+/* The graph has one scroll-free coordinate system. Only the inspector scrolls. */
+.studio .canvas-layout {position:absolute; inset:0; display:flex; max-width:none; gap:0; align-items:stretch; background:var(--surface-soft); color:var(--ink); --grid-dot:#ccd4df; --proxy:#08677b; --reference:#7045aa; --clip:#245cad; --node-shadow:#20385518; --wire:#41879c; --anchor:#8860c4; --order:#8694a7}
+[data-theme='dark'] .studio .canvas-layout {--grid-dot:#393d46; --proxy:#68c9e0; --reference:#c5a2f5; --clip:#7eafff; --node-shadow:#0004; --wire:#82c6da; --anchor:#ba9afe; --order:#717a8b; --surface:#262930; --surface-soft:#1e2127; --surface-raise:#30343d; --line:#3c414c; --line-strong:#535966; --ink:#f1f3f8; --muted:#bbc1cc; --faint:#929bac; --blue:#79adff; --blue-soft:#293b54; --green:#61d6a3; --amber:#ffc06d; --red:#ff8184; --code:#17191d; color:var(--ink)}
+.studio .canvas-main {position:relative; flex:1; overflow:hidden}
+.studio .canvas-viewport {position:absolute; inset:0; height:auto; min-height:0; border:0; border-radius:0; background-color:var(--surface-soft); background-image:radial-gradient(var(--grid-dot) 1px,transparent 1.2px); overflow:clip}
+.canvas-viewport.select {cursor:crosshair}
+.canvas-viewport.pan:active {cursor:grabbing}
+.studio .canvas-tools,.studio .canvas-actions:not(:empty),.studio .canvas-minimap {position:absolute; z-index:2; background:var(--surface); box-shadow:0 5px 18px var(--node-shadow); border:1px solid var(--line-strong); border-radius:10px}
+.studio .canvas-tools,.canvas-actions:not(:empty) {left:50%; transform:translateX(-50%); bottom:12px; display:flex; align-items:center; gap:3px; padding:4px; flex-wrap:nowrap; white-space:nowrap}
+.studio .canvas-tools button,.graph-inspector>button {background:transparent; display:grid; place-items:center; color:var(--ink); padding:0; height:30px; width:30px; border:0; border-radius:6px}
+.studio .canvas-tools button:is(:hover,.is-active,[aria-pressed=true]),.graph-inspector>button:hover {background:var(--blue-soft); color:var(--blue)}
+.studio .canvas-tools output {font:12px ui-monospace,monospace; min-width:44px; text-align:center}
+.canvas-actions:not(:empty) {top:10px; bottom:auto; gap:10px; padding-left:10px}
+.canvas-actions button {font-size:12px; color:white; background:#235fc1; padding:6px 9px; border:0; border-radius:6px}
+.studio .canvas-legend {position:absolute; bottom:24px; left:14px; gap:9px; pointer-events:none}
+.studio .canvas-minimap {width:116px; height:60px; bottom:12px; right:12px; padding:0; opacity:.9}
+.studio .minimap-view {stroke-width:1.5; vector-effect:non-scaling-stroke}
+.studio .canvas-edge {stroke:var(--wire); stroke-width:2.5}
+.studio .canvas-edge.is-order {stroke:var(--order); stroke-width:1.7}
+.studio .canvas-edge.is-anchor {stroke:var(--anchor); stroke-width:2.5}
+.studio .canvas-legend .line.is-anchor {border-color:var(--anchor)}
+.canvas-node {--accent:var(--ink); --status:var(--muted); border:1px solid var(--line-strong); color:var(--ink); background:var(--surface); padding:0; gap:0; overflow:visible; justify-content:flex-start; box-shadow:0 4px 12px var(--node-shadow); text-align:left; animation:none}
+.canvas-node[data-stage=shots] {--accent:var(--proxy)}
+.canvas-node[data-stage=references] {--accent:var(--reference)}
+.canvas-node[data-stage=video],.canvas-node[data-stage=final] {--accent:var(--clip)}
+.studio .canvas-node.is-done {--status:var(--green)}
+.studio .canvas-node.is-stale {--status:var(--amber);border-color:var(--amber)}
+.studio .canvas-node.is-failed {--status:var(--red);border-color:var(--red)}
+.studio .canvas-node.is-running {--status:var(--blue);border-color:var(--blue)}
+.studio .canvas-node:hover {border-color:var(--accent)}
+.canvas-node::before,.canvas-node::after {content:''; position:absolute; top:50%; transform:translateY(-50%); width:8px; height:8px; border:2px solid var(--surface); border-radius:100%; background:var(--accent)}
+.canvas-node::before {left:-6px}.canvas-node::after {right:-6px}
+.canvas-node.is-header::before,.canvas-node.is-header::after {display:none}
+.node-bar {display:flex; width:100%; align-items:center; gap:6px; height:32px; padding:0 10px; border-radius:8px 8px 0 0; background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.canvas-node button {border:0; text-align:left; color:inherit; padding-block:0; flex:none}
+.node-bar:only-child {height:100%; border-radius:8px}
+.canvas-node .node-media {position:relative; width:100%; height:120px; display:grid; place-items:center; background:var(--code); padding:0; border-radius:0 0 8px 8px; overflow:hidden; cursor:zoom-in}
+.node-media>svg {position:absolute; right:7px; top:7px; padding:5px; box-sizing:content-box; color:white; background:#111827a8; border-radius:6px; pointer-events:none; opacity:0; transition:opacity .12s}
+.node-media:is(:hover,:focus-visible)>svg {opacity:1}
+@media(hover:none){.node-media>svg {opacity:1}}
+.canvas-node button:focus-visible {outline-offset:-2px}
+.canvas-node .node-bar:hover strong {text-decoration:underline;text-underline-offset:3px}
+.studio .node-bar strong {font-size:13px; color:var(--accent); flex:1}
+.studio .node-bar small {font-size:11px; color:var(--status)}
+.node-bar small::before {content:''; display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:5px; background:currentColor; vertical-align:1px}
+.canvas-node :is(img,video) {width:100%; height:120px; object-fit:contain; background:var(--code); border-radius:0 0 8px 8px}
+.node-action {padding:14px; color:var(--muted); font-size:13px; line-height:1.6; overflow:hidden; overflow-wrap:anywhere}
+.graph-inspector {width:310px; position:relative; overflow:auto; background:var(--surface-soft); border-left:1px solid var(--line)}
+.graph-inspector>button {position:absolute; top:9px; right:7px}
+.graph-inspector .event-panel {border:0; border-radius:0}
+.graph-inspector header {padding-right:32px}
+.graph-inspector .event-list {max-height:none}
+.canvas-main {container-type:inline-size}
+@container (max-width:1050px){.studio .canvas-legend {display:none}}
+@container (max-width:600px){.studio .canvas-minimap {width:74px;height:42px;bottom:64px}.studio .canvas-tools {gap:0}.canvas-count {display:none}}
+@media(max-width:850px){.graph-inspector {position:absolute; z-index:4; right:0; bottom:0; top:0; max-width:90%}}

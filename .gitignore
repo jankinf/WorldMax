@@ -26,3 +26,10 @@ env.local.sh
 .env
 .env.*
 !.env.example
+/WorldMax.tar.gz
+web/.build.lock
+
+# Local service accounts
+/profiles.json
+/.profiles.lock
+/.profiles.*/
