@@ -1,10 +1,14 @@
 # WorldMax
 
-**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Generate and resume](#generate-and-resume) · [Web workspace](#web-workspace) · [User guide](docs/en/README.md)
+**WorldMax turns an idea or screenplay into a multi-shot film.** When AI generates each shot separately, a character’s outfit or a prop’s position can change between cuts. WorldMax uses one shared 3D world to help keep these details consistent.
 
-WorldMax turns an idea or a screenplay into a multi-shot film. A coding agent stages the action and camera moves in a shared Three.js world. The browser renders a rough animation called a *proxy* to guide motion and framing. A video model combines the proxy with reference images to render each shot, and WorldMax joins the clips into a film.
+- **Plan the shots.** Generate a screenplay from an idea or import your own, then edit the storyboard.
+- **Stage the action.** A coding agent builds the scene in Three.js and plans the movement of subjects and cameras.
+- **Preview motion and framing.** Check a rough animation (*proxy*) in the browser before generating video.
+- **Generate the film.** A video model uses the proxy and reference images for each shot. WorldMax joins the clips into one MP4.
+- **Revise or resume.** Rebuild the shots affected by an edit, or resume an interrupted job using completed clips.
 
-Paper: [WorldMax: Agentic Long Video Generation from a Code World](https://arxiv.org/abs/2612.25832) (arXiv:2612.25832).
+**English** · [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [Generate and resume](#generate-and-resume) · [Web workspace](#web-workspace) · [User guide](docs/en/README.md) · [Paper](https://arxiv.org/abs/2612.25832)
 
 **Midnight Train** · A miniature red tram leaves a snowy forest, crosses a stone viaduct and pulls into a lantern-lit station. The proxy is on the left and the finished film is on the right.
 
